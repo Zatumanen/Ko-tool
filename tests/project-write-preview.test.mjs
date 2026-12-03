@@ -1,6 +1,7 @@
 import test from'node:test';
 import assert from'node:assert/strict';
 import{createProjectFilesystem}from'../js/ep133/projectFilesystem.js';
+import{patchProjectArchiveMembers}from'../js/ep133/projectArchive.js';
 
 const writeText=(bytes,offset,length,text)=>{
   bytes.fill(0,offset,offset+length);
@@ -93,6 +94,20 @@ test('project write preview reads the live destination and creates no checkpoint
   assert.equal(preview.diff.unknown.preserved,1);
   assert.match(preview.original.crc32,/^[0-9a-f]{8}$/i);
   assert.match(preview.candidate.crc32,/^[0-9a-f]{8}$/i);
+  assert.deepEqual(h.stats(),{putCalls:0,checkpointSaves:0});
+});
+
+test('planned sample slots satisfy only the read-only preview and never the actual writer',async()=>{
+  const h=harness();
+  const pad=new Uint8Array(26);pad[16]=100;pad[20]=255;pad[24]=60;
+  const original=patchProjectArchiveMembers(tar(1),{'pads/a/p01':pad});
+  h.setCurrent(original);
+  pad[1]=8;
+  const file=projectFile(patchProjectArchiveMembers(original,{'pads/a/p01':pad}));
+  const options={requireInactive:true,plannedSampleSlots:[8]};
+  const preview=await h.filesystem.previewProjectArchiveWrite(file,options);
+  assert.deepEqual(preview.sampleDependencies.referencedSampleSlots,[8]);
+  await assert.rejects(h.filesystem.uploadProjectArchive(file,options),/missing sample slots: 008/i);
   assert.deepEqual(h.stats(),{putCalls:0,checkpointSaves:0});
 });
 

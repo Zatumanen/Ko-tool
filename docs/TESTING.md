@@ -144,6 +144,11 @@ Refer to [EP FILE hardware capture workflow](testing/ep-file-capture-workflow.md
 - Run `tests/backup-bundle.test.mjs`, `tests/backup-restore-session-approval.test.mjs`,
   the backup dialog and My EP Chromium regressions, and official PAK and FX-MIC
   pack tests for the shared ZIP reader. Physical Restore remains subject to HIL.
+- Legacy ZIP Restore compares manifest dependencies with the validated TAR.
+  Before filling empty sample slots, read-only project preflight checks the
+  inactive target and records CRCs for the guarded write. If the project stage
+  fails, keep verified samples available because rollback readback can retain
+  additional members that still reference those slots.
 
 ### My EP recovery checkpoint approval (ZAT-62)
 

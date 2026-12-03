@@ -6,7 +6,7 @@ import{createOfficialEpPak}from '../officialPak.js?v=20261022-1';
 import{inspectOfficialPak,readOfficialPakZip}from '../officialPakReader.js?v=20261022-1';
 import{stageOfficialPakRestoreReadOnly}from '../officialPakRestoreStaging.js?v=20261117-1';
 import{buildOfficialPakPreviewPlan}from '../officialPakPreviewPlan.js?v=20261114-1';
-import{preflightProjectSampleDependencies}from '../projectArchive.js?v=20261001-1';
+import{preflightProjectSampleDependencies,validateProjectArchive}from '../projectArchive.js?v=20261001-1';
 import{crc32Hex}from '../projectRecovery.js?v=20261001-1';
 
 const PROJECT_TAR_LIMIT=128*1024*1024;
@@ -92,6 +92,7 @@ export function createBackupRestoreController({
 
   let restoreSource=null;
   let restorePlan=null;
+  let restoreSelectionRequest=0;
   let selectedRecoveryId=null;
   let busy=false;
   const pakPreviewInput=dialog.querySelector('#ep133-pak-preview-file');
@@ -422,6 +423,13 @@ export function createBackupRestoreController({
     const profile=getEpProjectProfile(info.sku,firmware);
     if(!profile.projectAuthoring)
       throw new Error('Project restore is not hardware-verified for the connected firmware.');
+    const target=bundle.projects.find(item=>item.number===project);
+    if(!target)throw new Error('Project P'+project+' is not present in the backup.');
+    validateProjectArchive(target.data,{profile});
+    const {referencedSampleSlots:referenced}=preflightProjectSampleDependencies(target.data,[],{profile});
+    const declared=[...(target.dependencies?.referencedSampleSlots||[])].map(Number).sort((a,b)=>a-b);
+    if(referenced.length!==declared.length||referenced.some((slot,index)=>slot!==declared[index]))
+      throw new Error('Backup manifest does not match the project TAR sample dependencies.');
     return withFileTransaction('backup restore preflight',async fileOps=>{
       assertBatchSession(sessionToken);
       const root=await fileOps.listDirectory(0,'/');
@@ -430,9 +438,6 @@ export function createBackupRestoreController({
       const soundNodes=await fileOps.listDirectory(soundsRoot.nodeId,'/sounds');
       assertBatchSession(sessionToken);
       const nodeMap=new Map(soundNodes.map(item=>[Number(item.nodeId),item]));
-      const target=bundle.projects.find(item=>item.number===project);
-      if(!target)throw new Error('Project P'+project+' is not present in the backup.');
-      const referenced=target.dependencies?.referencedSampleSlots||[];
       const authoritative=new Map();
       for(const slot of referenced){
         assertBatchSession(sessionToken);
@@ -748,30 +753,6 @@ export function createBackupRestoreController({
     }
   };
 
-  const cleanupRestoredSamples=async(slots,sessionToken)=>{
-    if(!slots.length)return;
-    assertBatchSession(sessionToken);
-    try{
-      await withFileTransaction('backup restore cleanup',async fileOps=>{
-        assertBatchSession(sessionToken);
-        for(const slot of [...slots].reverse()){
-          assertBatchSession(sessionToken);
-          await fileOps.deleteFile(slot);
-        }
-        const root=await fileOps.listDirectory(0,'/');
-        const sounds=root.find(item=>item.fileName==='/sounds'&&item.fileType==='folder');
-        const remaining=sounds?await fileOps.listDirectory(sounds.nodeId,'/sounds'):[];
-        const occupied=new Set(remaining.map(item=>Number(item.nodeId)));
-        const failed=slots.filter(slot=>occupied.has(Number(slot)));
-        if(failed.length)throw new Error('Restore cleanup left sample slot(s): '+failed.map(pad).join(', '));
-      },{strict:true});
-    }catch(error){
-      try{assertBatchSession(sessionToken);markDeviceUnsafe('Backup restore cleanup failed: '+String(error?.message||error));}
-      catch{}
-      throw error;
-    }
-  };
-
   const executeRestore=async()=>{
     if(!restorePlan||restoreButton.disabled)return;
     const approvedPlan=restorePlan;
@@ -784,23 +765,28 @@ export function createBackupRestoreController({
     assertBatchSession(sessionToken);
     if(restorePlan!==approvedPlan)throw new Error('Restore plan changed during confirmation.');
     setBusy(true);setDialogProgress('RESTORE PRECHECK',5);
-    let addedSamples=[];
     try{
       if(approvedPlan.kind==='bundle'){
         const latest=await authoritativeBundlePlan(approvedPlan.bundle,project,sessionToken);
         if(!latest.canRestore)throw new Error('Restore preflight changed. Resolve conflicts and retry.');
-        addedSamples=await restoreSamples(latest,sessionToken);
-        assertBatchSession(sessionToken);
-        const target=approvedPlan.bundle.projects.find(item=>item.number===project);
-        setDialogProgress('RESTORE PROJECT P'+project,78);
+        const file=makeProjectFile(project,latest.project.data);
+        const assertSession=()=>assertBatchSession(sessionToken);
+        const preview=latest.restore.length?await uploadProjectArchive.preview(file,{
+          requireInactive:true,plannedSampleSlots:latest.restore.map(item=>item.slot),assertSession
+        }):null;
+        assertSession();
+        const addedSamples=await restoreSamples(latest,sessionToken);
         try{
-          await uploadProjectArchive(makeProjectFile(project,target.data),{
-            requireInactive:true,
-            performReload:false,
-            assertSession:()=>assertBatchSession(sessionToken)
+          assertSession();
+          setDialogProgress('RESTORE PROJECT P'+project,78);
+          await uploadProjectArchive(file,{
+            requireInactive:true,performReload:false,assertSession,
+            expectedOriginalCrc32:preview?.original.crc32,
+            expectedCandidateCrc32:preview?.candidate.crc32
           });
         }catch(error){
-          await cleanupRestoredSamples(addedSamples,sessionToken);
+          if(addedSamples.length)
+            throw new Error(String(error?.message||error)+' Restored samples were retained for recovery.',{cause:error});
           throw error;
         }
       }else{
@@ -948,15 +934,20 @@ export function createBackupRestoreController({
   restoreInput?.addEventListener('change',()=>onRestoreFile(restoreInput.files?.[0]||null).catch(error=>reportDialogError('RESTORE PREFLIGHT FAILED.',error)));
   pakPreviewInput?.addEventListener('change',()=>onOfficialPakPreview(pakPreviewInput.files?.[0]||null));
   restoreProjectSelect?.addEventListener('change',async()=>{
-    if(restoreSource?.kind!=='bundle')return;
+    const source=restoreSource;
+    if(source?.kind!=='bundle')return;
+    const project=restoreProjectSelect.value;
+    const request=++restoreSelectionRequest;
+    const isCurrent=()=>restoreSource===source&&restoreSelectionRequest===request;
+    restorePlan=null;
+    renderRestorePlan(null);
     try{
-      const source=restoreSource;
-      const project=restoreProjectSelect.value;
       const plan=await authoritativeBundlePlan(source.bundle,project,source.sessionToken);
-      if(restoreSource!==source)throw new Error('Restore source changed during preflight.');
+      if(!isCurrent())return;
       restorePlan={kind:'bundle',bundle:source.bundle,project,plan,sessionToken:source.sessionToken};
       renderRestorePlan(restorePlan);
-    }catch(error){reportDialogError('RESTORE PREFLIGHT FAILED.',error);}
+      updateBackupProgress('RESULT',{detail:'RESTORE PLAN READY · NO DEVICE WRITES'},'done');
+    }catch(error){if(isCurrent())reportDialogError('RESTORE PREFLIGHT FAILED.',error);}
   });
   restoreButton?.addEventListener('click',()=>executeRestore().catch(error=>reportDialogError('RESTORE FAILED.',error)));
   recoveryRestoreButton?.addEventListener('click',()=>restoreRecovery().catch(error=>reportDialogError('RECOVERY RESTORE FAILED.',error)));

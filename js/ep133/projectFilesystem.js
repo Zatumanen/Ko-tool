@@ -176,7 +176,7 @@ export function createProjectFilesystem({
   };
 
   const resolveProjectWritePreflight=async({
-    project,data,profile,requireInactive=false,expectedActiveProjectFid=null
+    project,data,profile,requireInactive=false,expectedActiveProjectFid=null,plannedSampleSlots=[]
   }={})=>{
     await initRead();
     const root=await listDirectory(0,'/');
@@ -188,6 +188,8 @@ export function createProjectFilesystem({
         .map(item=>Number(item.nodeId))
         .filter(id=>Number.isInteger(id)&&id>=1&&id<=999)
       :[];
+    // Only the read-only preview supplies projected slots. The writer uses the actual directory.
+    occupiedSampleSlots.push(...plannedSampleSlots);
     const sampleDependencies=profile.projectAuthoring
       ?preflightProjectSampleDependencies(data,occupiedSampleSlots,{profile,strict:true})
       :{referencedSampleSlots:null,missingSampleSlots:null,allSamplesAvailable:null,semanticPreflight:false};
@@ -281,14 +283,17 @@ export function createProjectFilesystem({
     },'project reload'),'project reload',{mode:'mutation'});
 
   const previewProjectArchiveWrite=async(file,{
-    requireInactive=false,expectedActiveProjectFid=null
+    requireInactive=false,expectedActiveProjectFid=null,plannedSampleSlots=[],assertSession=null
   }={})=>runFileOperation(async()=>{
+    assertSession?.();
     assertProjectRuntimeSettled('project write preview');
     const prepared=await readProjectWriteCandidate(file);
+    assertSession?.();
     const preflight=await resolveProjectWritePreflight({
       project:prepared.project,data:prepared.data,profile:prepared.profile,
-      requireInactive,expectedActiveProjectFid
+      requireInactive,expectedActiveProjectFid,plannedSampleSlots
     });
+    assertSession?.();
     const originalCrc32=crc32Hex(preflight.backup.data);
     const candidateCrc32=crc32Hex(prepared.data);
     return Object.freeze({
