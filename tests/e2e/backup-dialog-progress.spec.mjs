@@ -296,6 +296,27 @@ test('truncated legacy ZIP fails before remote Restore preflight or authorizatio
   expect(requests.filter(item=>item.command===TE_SYSEX_FILE)).toEqual([]);
 });
 
+test('selecting a project with inconsistent ZIP dependencies disables the previous Restore plan',async({page})=>{
+  await openBackup(page,{selectProject02:true});
+  const {blob}=await createEpBackupBundle({scope:'project+samples',projects:[
+    {project:'02',data:new Uint8Array(1024),dependencies:{referencedSampleSlots:[]}},
+    {project:'03',data:new Uint8Array(1024),dependencies:{referencedSampleSlots:[8]}}
+  ],samples:[{slot:8,data:Uint8Array.of(1,2)}]});
+  await page.locator('#ep133-restore-file').setInputFiles({
+    name:'backup.zip',mimeType:'application/zip',buffer:Buffer.from(await blob.arrayBuffer())
+  });
+  await expect(page.locator('#ep133-restore-run')).toBeEnabled();
+  const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.locator('#ep133-restore-project-select').selectOption('03');
+  await expect(page.locator('#ep133-backup-phase')).toHaveText('FAILED');
+  await expect(page.locator('#ep133-backup-detail')).toContainText('manifest does not match the project TAR');
+  await expect(page.locator('#ep133-restore-run')).toBeDisabled();
+  const requests=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start),before);
+  expect(requests.filter(item=>item.command===TE_SYSEX_FILE)).toEqual([]);
+  await page.locator('#ep133-restore-project-select').selectOption('02');
+  await expect(page.locator('#ep133-restore-run')).toBeEnabled();
+});
+
 test('official project PPAK exports deflated WAV/TAR without changing legacy backup or FILE state',async({page})=>{
   await openBackup(page,{selectProject02:true});
   await page.evaluate(()=>{

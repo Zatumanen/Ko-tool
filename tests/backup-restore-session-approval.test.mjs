@@ -2,13 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEpBackupBundle} from '../js/ep133/backupBundle.js';
 import {createBackupRestoreController} from '../js/ep133/ui/backupRestoreController.js';
+import {patchProjectArchiveMembers} from '../js/ep133/projectArchive.js';
+
+const emptyTar=()=>new Uint8Array(1024);
+const tarWithSample=slot=>{
+  const pad=new Uint8Array(26);
+  pad[1]=slot;pad[16]=100;pad[20]=255;pad[24]=60;
+  return patchProjectArchiveMembers(emptyTar(),{'pads/a/p01':pad});
+};
 
 const fakeElement=()=>({
   hidden:true,disabled:false,dataset:{},innerHTML:'',textContent:'',value:'',
   addEventListener(){},append(){},querySelector(){return null;}
 });
 
-async function fixture({deferPreflight=false}={}){
+async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewError,writeError,select=true}={}){
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>fakeElement()};
   let session='device-a:epoch-1',approved=null,queueWait=null,queueEnter=null,afterConfirmation=false;
@@ -17,11 +25,25 @@ async function fixture({deferPreflight=false}={}){
   const queued=new Promise(resolve=>{queueEnter=resolve;});
   const stalled=new Promise(resolve=>{queueWait=resolve;});
   const device={sku:'TE032AS001',metadata:{os_version:'2.5.1'}};
+  const sample=Uint8Array.of(1,2);
   const {blob}=await createEpBackupBundle({
-    scope:'project',device,projects:[{project:'02',data:Uint8Array.from([1,2,3]),
-      dependencies:{referencedSampleSlots:[]}}]
+    scope:'project',device,projects:[{project:'02',data:archive,
+      dependencies:{referencedSampleSlots:refs}}],
+    samples:refs.map(slot=>({slot,data:sample,metadata:{}}))
   });
   const button=fakeElement();
+  const previewCalls=[];
+  const uploadProjectArchive=Object.assign(async(file,options)=>{
+    options.assertSession?.();
+    if(writeError)throw writeError;
+    writes.push({name:file.name,session,options});
+  },{
+    preview:async(file,options)=>{
+      previewCalls.push({file,options});
+      if(previewError)throw previewError;
+      return{original:{crc32:'01234567'},candidate:{crc32:'89abcdef'}};
+    }
+  });
   const controller=createBackupRestoreController({
     dialog:fakeElement(),restoreButton:button,restoreSummary:fakeElement(),
     restoreProjectSelect:fakeElement(),getConnectedDeviceInfo:()=>device,
@@ -38,28 +60,78 @@ async function fixture({deferPreflight=false}={}){
         listDirectory:async(nodeId)=>nodeId===0
           ?[{nodeId:1000,fileName:'/sounds',fileType:'folder'}]:[],
         getFileMetadata:async()=>({}),
+        getFile:async()=>({data:sample}),
+        uploadSampleToSlot:async({destinationId})=>{writes.push('SAMPLE '+destinationId);return destinationId;},
         deleteFile:async()=>{writes.push('DELETE');}
       });
     },
-    uploadProjectArchive:async(file,options)=>{
-      options.assertSession?.();
-      writes.push({name:file.name,session,options});
-    },
+    uploadProjectArchive,prepareSampleTransferMetadata:data=>data,
     confirmAction:()=>new Promise(resolve=>{approved=resolve;}),
     readDevice:async()=>{},refreshProjects:async()=>{},listProjectRecoveryCheckpoints:async()=>[],markDeviceUnsafe:()=>{},
     setStatus(){},setGlobalProgress(){},hideGlobalProgress(){}
   });
   const restoreFile=new File([blob],'backup.zip',{type:'application/zip'});
-  await controller.onRestoreFile(restoreFile);
-  assert.equal(button.disabled,false,'preflight permits an empty-dependency project');
+  if(select){
+    await controller.onRestoreFile(restoreFile);
+    assert.equal(button.disabled,false,'preflight permits a restorable project');
+  }
   return{
-    controller,writes,transactions,
+    controller,writes,transactions,previewCalls,restoreFile,
     swap:()=>{session='device-b:epoch-2';},
     accept:()=>{afterConfirmation=true;assert.ok(approved);approved(true);},
     queued,release:()=>queueWait(),
     cleanup:()=>{globalThis.document=previousDocument;}
   };
 }
+
+test('legacy ZIP rejects a manifest dependency absent from its project before FILE',async()=>{
+  const f=await fixture({refs:[8],select:false});
+  try{
+    await assert.rejects(f.controller.onRestoreFile(f.restoreFile),/manifest.*project.*dependencies/i);
+    assert.deepEqual(f.transactions,[]);
+    assert.deepEqual(f.writes,[]);
+  }finally{f.cleanup();}
+});
+
+test('legacy ZIP verifies the inactive project before writing any bundled sample',async()=>{
+  const f=await fixture({archive:tarWithSample(8),refs:[8],previewError:Error('destination currently active')});
+  try{
+    const pending=f.controller.executeRestore();
+    f.accept();
+    await assert.rejects(pending,/currently active/i);
+    assert.deepEqual(f.writes,[]);
+    assert.deepEqual(f.previewCalls[0].options.plannedSampleSlots,[8]);
+    assert.equal(f.previewCalls[0].options.requireInactive,true);
+  }finally{f.cleanup();}
+});
+
+for(const writeError of [
+  Error('project PUT outcome unknown'),
+  Object.assign(Error('project write rolled back'),{projectRollbackSucceeded:true})
+]){
+  test('legacy ZIP keeps verified samples after '+writeError.message,async()=>{
+    const f=await fixture({archive:tarWithSample(8),refs:[8],writeError});
+    try{
+      const pending=f.controller.executeRestore();
+      f.accept();
+      await assert.rejects(pending,/Restored samples were retained for recovery/);
+      assert.deepEqual(f.writes,['SAMPLE 8']);
+    }finally{f.cleanup();}
+  });
+}
+
+test('legacy ZIP binds the project write to preview CRCs after sample readback',async()=>{
+  const f=await fixture({archive:tarWithSample(8),refs:[8]});
+  try{
+    const pending=f.controller.executeRestore();
+    f.accept();
+    await pending;
+    assert.equal(f.writes[0],'SAMPLE 8');
+    assert.equal(f.writes[1].options.expectedOriginalCrc32,'01234567');
+    assert.equal(f.writes[1].options.expectedCandidateCrc32,'89abcdef');
+    assert.equal(f.previewCalls.length,1);
+  }finally{f.cleanup();}
+});
 
 test('restore confirmation cannot authorize another connected session with the same SKU/firmware',async()=>{
   const f=await fixture();
