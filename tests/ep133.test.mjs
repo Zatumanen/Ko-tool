@@ -2336,17 +2336,18 @@ test('EP sample filename normalization matches the device naming rules',async()=
   assert.equal(normalizeFileName('Long sample filename here.wav'),'long sa.ame here');
 });
 
-import{getTargetSampleRate,parseWavAudioMeta,parseKo2Metadata,prepareTeenageMetadata,buildEp133DownloadAudioMeta,inspectEpReadyWav}from '../js/ep133/audio.js';
+import{getTargetSampleRate,parseWavAudioMeta,parseKo2Metadata,prepareTeenageMetadata,buildEp133DownloadAudioMeta,inspectEpReadyWav,prepareEp133Sample}from '../js/ep133/audio.js';
+import{writeWav}from '../js/audio/independent/wav.js';
 
-test('EP audio pipeline checks the local s16 WAV fast path before loading the WASM resampler',async()=>{
-  const fs=await import('node:fs/promises');
-  const source=await fs.readFile(new URL('../js/ep133/audio.js',import.meta.url),'utf8');
-  const ready=source.indexOf('const ready=inspectEpReadyWav(bytes,{formats,targetSampleRate})');
-  const wasm=source.indexOf('const resampler=await getReferenceAudioModule()');
-  assert.ok(ready>=0&&wasm>ready);
-  assert.match(source,/resampler\.getAudioMeta\(name,bytes\)/);
-  assert.match(source,/Maximum EP-series sample length is 40 seconds/);
-  assert.doesNotMatch(source,/decodeMetaFallback/);
+test('EP audio pipeline uses the local s16 WAV fast path without fetching the resampler',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',()=>assert.fail('Fast-path WAV requested WASM'));
+  const stages=[];
+  const pcm=new Uint8Array([1,0,2,0]);
+  const file=new File([writeWav({channels:1,sample_rate:46875,format:'s16'},pcm)],'native.wav');
+  const result=await prepareEp133Sample(file,{onProgress:(percent,stage)=>stages.push([percent,stage])});
+  assert.deepEqual(result.data,pcm);
+  assert.deepEqual(stages,[[100,{status:'ready',fastPath:true}]]);
+  assert.equal(fetch.mock.callCount(),0);
 });
 test('EP WAV metadata parser ignores null terminator and padding inside TNGE payload',()=>{
   const json=JSON.stringify({'sound.playmode':'loop','sound.pitch':-12});

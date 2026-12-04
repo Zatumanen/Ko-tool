@@ -24,7 +24,7 @@
   "releaseGates": {
     "distributionRights": {
       "status": "BLOCKED",
-      "reason": "Document distribution rights and applicable notices for the five reference WASM files and the extracted js/ep133/resampleModule.js loader before publication."
+      "reason": "The standalone candidate packages notices for its linked code and excludes the five historical WASM files and extracted loader. Review candidate distribution and resolve rights for any historical artifacts or deployments separately before publication."
     },
     "hostAcceptance": {
       "status": "PENDING",
@@ -72,11 +72,21 @@
       "paths": [
         "js/ep133/ui/sampleUploadController.js",
         "js/ep133/audio.js",
-        "tests/e2e/sample-upload-pcm-readback.spec.mjs"
+        "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+        "js/audio/independent/containers.js",
+        "tests/independent-audio-containers.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208"
+      "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
+      "evidenceUpdate": {
+        "baseSha": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+        "tests": [
+          "tests/independent-audio-containers.test.mjs",
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs"
+        ],
+        "note": "CRC/readback guard coverage is preserved. Exact PCM duration and supported AIFC variants have container regressions. The private browser comparison exercises REPITCH OFF and direct import."
+      }
     },
     {
       "id": "MEP-MOVE",
@@ -301,10 +311,20 @@
         "js/ep133/repitchProvenance.js",
         "tests/e2e/my-ep-repitch.spec.mjs",
         "js/ep133/audio.js",
-        "js/audio/processor.js"
+        "js/audio/processor.js",
+        "js/audio/independent/wav.js",
+        "tests/independent-audio-containers.test.mjs"
       ],
       "verification": "actual device playback/CRC acceptance open.",
-      "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763"
+      "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
+      "evidenceUpdate": {
+        "baseSha": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+        "tests": [
+          "tests/e2e/my-ep-repitch.spec.mjs",
+          "tests/independent-audio-containers.test.mjs"
+        ],
+        "note": "Browser REPITCH coverage includes OFF, ON and trusted KORP bypass. WAV tests check loop, Unicode, pitch, time mode, root and tempo."
+      }
     },
     {
       "id": "SUC-X2",
@@ -319,10 +339,24 @@
         "js/audio/processor.js",
         "tests/audio-pipeline-golden.test.mjs",
         "js/audio/audioEngine.js",
-        "js/ep133/resampler.js"
+        "js/audio/independent/engine.js",
+        "js/audio/independent/src.js",
+        "js/audio/independent/src.wasm",
+        "scripts/audio-src/bridge.c",
+        "tests/e2e/audio-startup-lazy.spec.mjs",
+        "tests/resampler-zip.test.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
-      "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763"
+      "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
+      "evidenceUpdate": {
+        "baseSha": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+        "tests": [
+          "tests/audio-pipeline-golden.test.mjs",
+          "tests/e2e/audio-startup-lazy.spec.mjs",
+          "tests/resampler-zip.test.mjs"
+        ],
+        "note": "A fresh smoke vector exercises the real standalone WASM. An additional 56-case private Chromium comparison checks x2, PCM bytes, frames and WAV metadata across both engines. Physical playback remains pending."
+      }
     },
     {
       "id": "SUC-FOLDERS",

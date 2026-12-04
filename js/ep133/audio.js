@@ -1,4 +1,6 @@
 import{getReferenceAudioModule,resampleReferenceAudioData,createReferenceWav}from '../audio/audioEngine.js?v=20261001-1';
+import{readAiff,readCompressedRate}from '../audio/independent/containers.js?v=20261204-1';
+import{readWavSamplerMetadata}from '../audio/independent/wav.js?v=20261204-1';
 
 const DEFAULT_SAMPLE_RATE=46875;
 const DEVICE_AUDIO_FORMAT='s16';
@@ -174,12 +176,12 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null}={}){
   };
 }
 
-async function decode(file,sourceRate){
+async function decode(bytes,sourceRate){
   const C=window.AudioContext||window.webkitAudioContext;
   if(!C)throw new Error('Web Audio API is not supported by this browser.');
   const options=Number.isFinite(sourceRate)&&sourceRate>0?{sampleRate:sourceRate}:undefined;
   const ctx=new C(options);
-  try{return await ctx.decodeAudioData((await file.arrayBuffer()).slice(0));}
+  try{return await ctx.decodeAudioData(bytes.slice().buffer);}
   finally{try{await ctx.close();}catch{}}
 }
 
@@ -196,7 +198,7 @@ function flattenAudioBuffer(buffer){
 export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,onProgress}={}){
   if(!file)throw new Error('No audio file supplied.');
   const name=String(file.name||'sample.wav');
-  if(!/\.(wav|mp3|aac|ogg|flac|m4a)$/i.test(name)&&!String(file.type||'').startsWith('audio/'))throw new Error('Unsupported audio file.');
+  if(!/\.(wav|aif|aiff|aifc|mp3|aac|ogg|flac|m4a)$/i.test(name)&&!String(file.type||'').startsWith('audio/'))throw new Error('Unsupported audio file.');
   const bytes=new Uint8Array(await file.arrayBuffer());
   const ready=inspectEpReadyWav(bytes,{formats,targetSampleRate});
   if(ready){
@@ -205,25 +207,33 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
     const{audioMeta,...prepared}=ready;
     return prepared;
   }
-  const resampler=await getReferenceAudioModule();
-  let audioMeta;
-  try{audioMeta=resampler.getAudioMeta(name,bytes);}catch{throw new Error('Could not read audio metadata.');}
-  if(!audioMeta?.channels||!audioMeta?.sample_rate)throw new Error('Could not read audio metadata.');
-  if(Number.isFinite(Number(audioMeta.length))&&Number(audioMeta.length)>40)throw new Error('Maximum EP-series sample length is 40 seconds.');
-  if(audioMeta.rate&&!audioMeta.sample_rate)audioMeta={...audioMeta,sample_rate:audioMeta.rate,container:'WAV',format:audioMeta.format===1?'pcm':audioMeta.format,bits:audioMeta.bits,extra:{data_start:audioMeta.dataOffset,data_end:audioMeta.dataOffset+audioMeta.dataSize}};
-  if(!Number.isInteger(audioMeta.channels)||audioMeta.channels<1||audioMeta.channels>2)throw new Error('EP-series samples must be mono or stereo.');
-  if(audioMeta.sample_rate<3000||audioMeta.sample_rate>768000)throw new Error('Invalid sample rate.');
-  const target=targetSampleRate??getTargetSampleRate(audioMeta,formats);
-  let inputData=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),channels=audioMeta.channels,inputFormat=audioMeta.container==='AIFF'?'aiff':'pcm';
-  if(inputFormat==='pcm'){
+  const wav=parseWavAudioMeta(bytes);
+  const aiff=wav?null:readAiff(bytes);
+  const sourceRate=wav?.rate??aiff?.rate??readCompressedRate(bytes);
+  if(!sourceRate)throw new Error('Could not read audio metadata.');
+  if(sourceRate<3000||sourceRate>768000)throw new Error('Invalid sample rate.');
+  const validateLength=(frames,rate)=>{
+    if(frames>rate*40)throw new Error('Maximum EP-series sample length is 40 seconds.');
+  };
+  const headerChannels=wav?.channels??aiff?.channels;
+  if(headerChannels&&headerChannels>2)throw new Error('EP-series samples must be mono or stereo.');
+  if(wav?.frameSize)validateLength(wav.dataSize/wav.frameSize,sourceRate);
+  if(aiff)validateLength(aiff.frames,sourceRate);
+  let inputData=bytes,channels=headerChannels;
+  const inputFormat=aiff?'aiff':'pcm';
+  if(!aiff){
     onProgress?.(0,{status:'decoding'});
-    const decoded=await decode(file,audioMeta.sample_rate);
+    const decoded=await decode(bytes,sourceRate);
+    validateLength(decoded.length,decoded.sampleRate);
+    if(decoded.numberOfChannels>2)throw new Error('EP-series samples must be mono or stereo.');
     const flattened=flattenAudioBuffer(decoded);
     inputData=flattened.data.buffer;
     channels=flattened.channels;
   }
+  const audioMeta={channels,sample_rate:sourceRate,extra:wav?readWavSamplerMetadata(bytes,parseKo2Metadata(bytes)):{}};
+  const target=targetSampleRate??getTargetSampleRate(audioMeta,formats);
   onProgress?.(35,{status:'resampling'});
-  const output=await resampleReferenceAudioData(inputData,{sourceSampleRate:audioMeta.sample_rate,targetSampleRate:target,inputFormat,outputFormat:'pcm',bitDepth:16,channels,module:resampler});
+  const output=await resampleReferenceAudioData(inputData,{sourceSampleRate:sourceRate,targetSampleRate:target,inputFormat,outputFormat:'pcm',bitDepth:16,channels});
   const data=output instanceof Uint8Array?output:new Uint8Array(output.buffer||output);
   onProgress?.(80,{status:'encoding'});
   onProgress?.(100,{status:'ready'});
