@@ -5,8 +5,8 @@ import {getReferenceAudioModule} from '../js/audio/audioEngine.js';
 
 test('reference runtime is imported dynamically, not at module startup',async()=>{
   const source=await readFile(new URL('../js/audio/audioEngine.js',import.meta.url),'utf8');
-  assert.doesNotMatch(source,/^import[^\n]*resampler\.js/m);
-  assert.match(source,/await import\('\.\.\/ep133\/resampler\.js\?v=[^']+'\)/);
+  assert.doesNotMatch(source,/^import[^\n]*independent\/engine\.js/m);
+  assert.match(source,/await import\('\.\/independent\/engine\.js\?v=[^']+'\)/);
 });
 
 test('injected reference modules retain precedence and incompatible modules fail closed',async()=>{
