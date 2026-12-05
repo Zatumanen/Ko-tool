@@ -148,11 +148,23 @@ and Ogg and AIFF MARK/INST had empty effective My EP metadata with both
 engines. The original names and protocol behavior remain independent of
 these container checks.
 
-A preamble MP3 imported in Chromium produced 5,015 output frames at 32 kHz
-with both engines. Its decoded input was identical, but eight near-silent
-samples were 0 in the reference and −1 in the candidate. The maximum error
-was 1 LSB, so this input is outside the current exact equivalence evidence.
-The review does not change the DSP.
+**Owner decision, 2026-12-05.** The 0 LSB criterion remains in force. The
+owner accepted one exception for the measured My EP direct-import MP3 with
+a preamble on Chromium 156.0.8078.79, using the implementation tested at
+[`d2ddfc6`](https://github.com/Zatumanen/Ko-tool/actions/runs/47534628992).
+
+- Both engines received bit-identical decoded mono PCM at 44.1 kHz and
+  produced 5,015 bit-identical Float32 samples after SRC to 32 kHz. Frame
+  counts matched and the effective My EP metadata was empty for both.
+- The only s16 differences were at zero-based frame indices 0, 2, 3, 4,
+  5, 8, 9 and 11. The reference returned `0` and the candidate returned
+  `-1` at each, with a maximum absolute difference of 1 LSB. The shared
+  Float32 values at those indices were between `-2.21e-10` and
+  `-3.04e-11`.
+- The exception covers those eight near-zero quantization results. The
+  other samples in this probe and all 56 original scenarios retain their
+  earlier criteria. Any new PCM difference requires its own evidence and
+  decision. The DSP and the comparator remain unchanged.
 
 The registry checkpoint records verified merged main #218. The feature
 rows retain their historical test SHA and CI when that is the recorded
