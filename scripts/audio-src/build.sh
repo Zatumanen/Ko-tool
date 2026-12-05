@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Usage: build.sh libsamplerate-0.2.2.tar.gz wasi-sdk-25.0-x86_64-linux.tar.gz [output.wasm]
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+source_archive=$(realpath -- "$1")
+sdk_archive=$(realpath -- "$2")
+output=$(realpath -m -- "${3:-"$root/js/audio/independent/src.wasm"}")
+printf '%s  %s\n' 16e881487f184250deb4fcb60432d7556ab12cb58caea71ef23960aec6c0405a "$source_archive" 52640dde13599bf127a95499e61d6d640256119456d1af8897ab6725bcf3d89c "$sdk_archive" | sha256sum -c --status
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+tar -xf "$source_archive" -C "$staging"
+tar -xf "$sdk_archive" -C "$staging"
+cd "$staging/libsamplerate-0.2.2"
+"$staging/wasi-sdk-25.0-x86_64-linux/bin/clang" -O3 -ffp-contract=off -DNDEBUG -DHAVE_STDBOOL_H \
+  -DENABLE_SINC_BEST_CONVERTER '-DPACKAGE="libsamplerate"' '-DVERSION="0.2.2"' -Iinclude \
+  -nostartfiles -Wl,--no-entry,--export=malloc,--export=free,--export=resample,--export=quantize,--strip-all \
+  src/samplerate.c src/src_sinc.c src/src_linear.c src/src_zoh.c "$root/scripts/audio-src/bridge.c" -o "$output"
+sha256sum "$output"

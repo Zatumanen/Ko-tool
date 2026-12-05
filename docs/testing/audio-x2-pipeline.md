@@ -38,7 +38,7 @@ stage list, in this order:
 2. **Optional silence trim** — -60 dB threshold, 100 ms minimum quiet edge.
 3. **Channel layout** — mono averages available source channels; stereo
    duplicates mono or uses source L/R.
-4. **Speed ×2 and resample** — call the shared TE reference
+4. **Speed ×2 and resample** — call the shared standalone
    `resampleAudioData`, with effective source rate `sourceRate * 2` and
    preset target rate `46875` (HI), `32000` (MID), or `26250` (LO).
 5. **Peak normalization** — normalize to 1 only for non-silent peak below 1.
@@ -56,8 +56,8 @@ and in long-running CPU loops.
 
 ## Decoding, WASM, and equivalence rules
 
-- **Production resampling:** the dynamic Emscripten TE WASM reference module
-  is required. `getReferenceAudioModule` fails on a missing/incompatible
+- **Production resampling:** the standalone browser build of libsamplerate
+  0.2.2 is required. See [the build and license inventory](../../scripts/audio-src/README.md). `getReferenceAudioModule` fails on a missing/incompatible
   module. There is **no silent linear/interpolation substitute** in production.
   Source/binary/ABI integrity is separately pinned in
   `tests/resampler-zip.test.mjs`.
@@ -100,6 +100,72 @@ and in long-running CPU loops.
 The suite detects output drift for the pinned *deterministic adapter* vectors,
 including channel mixing and normalization. It does not currently prove
 bitwise output identity of the real TE WASM reference implementation across
-machines or across alternative browser decoders. That is a separate evidence
-task, and no fallback equivalence is asserted where the two implementations
-are not equivalent.
+machines or across alternative browser decoders.
+
+## Phase 2 browser comparison
+
+The private Phase 1 corpus stays outside the repository and Pages-dist.
+On Chromium 156.0.8078.79, all 56 scenarios produced the required outcomes.
+When comparable, PCM bytes and frame counts matched, as did validated RIFF
+chunks and metadata. The intentional difference is that a slow-path WAV of
+40.1 seconds is rejected before conversion. The real WASM smoke test includes
+a fresh synthetic vector independent of the private corpus and the fake
+adapter.
+
+The checked import paths include RIFF/WAV, AIFF and AIFC, MP3, raw AAC where
+decoded, AAC in M4A, Ogg Vorbis and Opus, and FLAC. AIFC PCM, float, raw
+unsigned 8-bit, μ-law, A-law and mono/stereo IMA4 were compared separately.
+Codec support still depends on the actual container, bitstream and browser.
+Playback on physical EP and other browser/host combinations require their
+own evidence. A maintainer with the private captures can run
+`node scripts/audio-src/compare-captures.mjs <reference.json> <candidate.json>`.
+
+### Local performance evidence
+
+Both engines ran on the same Linux host and Chromium version with separate
+browser processes and the same inputs. Measurements include decoding, x2 and
+WAV/KORP export. Renderer RSS was sampled from Linux and JS heap plus backing
+storage from Chromium. Time uses the median and nearest-rank p95.
+
+| Workload | Old p50 / p95 | New p50 / p95 | Peak renderer RSS, old → new | Peak JS memory, old → new |
+| --- | ---: | ---: | ---: | ---: |
+| 5 cold runs, 1 s stereo | 336 / 377 ms | 207 / 226 ms | 99 → 90 MiB | 19 → 13 MiB |
+| 10 warm runs, 1 s stereo | 87 / 96 ms | 81 / 88 ms | 119 → 101 MiB | 36 → 27 MiB |
+| 10 sequential warm runs, 40 s stereo | 3112 / 3200 ms | 3086 / 3326 ms | 213 → 197 MiB | 126 → 77 MiB |
+
+The highest new/old ratios were 0.99 for p50 and 1.04 for p95. After GC, tracked
+JS heap plus backing storage stabilized at 1.02 MiB for the new engine during
+the long batch. The browser regression also checks ten cancellations with zero
+exports, a failed WASM fetch and a successful retry.
+
+### Pre-merge review
+
+The Phase 2 comparison applies to the private 56-case corpus and the tested
+head [cd5e0054](https://github.com/Zatumanen/Ko-tool/actions/runs/47433806575).
+Follow-up probes confirmed identical import PCM for aligned SSND, 12/20-bit
+AIFF, ID3-prefixed FLAC and leading-free-box M4A. Tagged MP3, FLAC, M4A
+and Ogg and AIFF MARK/INST had empty effective My EP metadata with both
+engines. The original names and protocol behavior remain independent of
+these container checks.
+
+**Owner decision, 2026-12-05.** The 0 LSB criterion remains in force. The
+owner accepted one exception for the measured My EP direct-import MP3 with
+a preamble on Chromium 156.0.8078.79, using the implementation tested at
+[`d2ddfc6`](https://github.com/Zatumanen/Ko-tool/actions/runs/47534628992).
+
+- Both engines received bit-identical decoded mono PCM at 44.1 kHz and
+  produced 5,015 bit-identical Float32 samples after SRC to 32 kHz. Frame
+  counts matched and the effective My EP metadata was empty for both.
+- The only s16 differences were at zero-based frame indices 0, 2, 3, 4,
+  5, 8, 9 and 11. The reference returned `0` and the candidate returned
+  `-1` at each, with a maximum absolute difference of 1 LSB. The shared
+  Float32 values at those indices were between `-2.21e-10` and
+  `-3.04e-11`.
+- The exception covers those eight near-zero quantization results. The
+  other samples in this probe and all 56 original scenarios retain their
+  earlier criteria. Any new PCM difference requires its own evidence and
+  decision. The DSP and the comparator remain unchanged.
+
+The registry checkpoint records verified merged main #218. The feature
+rows retain their historical test SHA and CI when that is the recorded
+evidence. Draft CI is separate from the merged and published checkpoints.

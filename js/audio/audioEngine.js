@@ -1,9 +1,8 @@
 import{quantizePcmSample}from './pcm.js';
-// Defer the large reference Emscripten runtime until audio conversion needs it.
-// Keep the same canonical module, ABI and error semantics; no DSP fallback.
+// Load the independent engine only when conversion needs it.
 async function loadDefaultReferenceModule(){
-  const{getLibSampleRateModule}=await import('../ep133/resampler.js?v=20261001-1');
-  return getLibSampleRateModule();
+  const{independentAudioEngine}=await import('./independent/engine.js?v=20261204-1');
+  return independentAudioEngine;
 }
 
 const asUint8=value=>value instanceof Uint8Array?value:new Uint8Array(value?.buffer||value||[]);
