@@ -69,20 +69,21 @@ export function readAiff(bytes, { decode = false } = {}) {
       const companded = ['alaw', 'ulaw'].includes(codec.toLowerCase());
       const ima = codec === 'ima4';
       const supportedSize = floating ? bits === Number(codec.slice(2)) :
-        (pcm && [8, 16, 24, 32].includes(bits)) || (companded && [8, 16].includes(bits)) ||
+        (pcm && bits >= 1 && bits <= 32) || (companded && [8, 16].includes(bits)) ||
         (codec === 'raw ' && bits === 8) || (ima && bits === 4);
       if (!validChannels(channels) || !frames || (exponent & 0x8000) || !(mantissa >> 63n) ||
           !Number.isInteger(rate) || rate < 3000 || rate > 768000 ||
           !supportedSize)
         throw new Error('Unsupported AIFF encoding.');
-      const width = companded ? 1 : bits / 8;
+      // AIFF stores integer samples left-justified in complete bytes.
+      const width = companded ? 1 : Math.ceil(bits / 8);
       format = { channels, frames: ima ? frames * IMA_PACKET_FRAMES : frames, rate,
         floating, littleEndian: codec === 'sowt', codec, companded, ima, bits, width,
         dataBytes: frames * channels * (ima ? IMA_PACKET_BYTES : width) };
     } else if (id === 'SSND') {
       if (sound || length < 8) throw new Error('Invalid AIFF SSND.');
       const dataStart = start + 8 + v.getUint32(start);
-      if (dataStart > start + length || v.getUint32(start + 4)) throw new Error('Unsupported AIFF SSND layout.');
+      if (dataStart > start + length) throw new Error('Unsupported AIFF SSND layout.');
       sound = { dataStart, end: start + length };
     }
   }
@@ -100,9 +101,9 @@ export function readAiff(bytes, { decode = false } = {}) {
     if (companded) sample = readCompandedSample(v.getUint8(p), codec.toLowerCase());
     else if (codec === 'raw ') sample = (v.getUint8(p) - 128) / 128;
     else if (floating) sample = bits === 32 ? v.getFloat32(p, littleEndian) : v.getFloat64(p, littleEndian);
-    else if (bits === 8) sample = v.getInt8(p) / 128;
-    else if (bits === 16) sample = v.getInt16(p, littleEndian) / 32768;
-    else if (bits === 32) sample = v.getInt32(p, littleEndian) / 2147483648;
+    else if (width === 1) sample = v.getInt8(p) / 128;
+    else if (width === 2) sample = v.getInt16(p, littleEndian) / 32768;
+    else if (width === 4) sample = v.getInt32(p, littleEndian) / 2147483648;
     else {
       const value = littleEndian ? v.getUint8(p + 2) << 16 | v.getUint16(p, true) : v.getUint8(p) << 16 | v.getUint16(p + 1);
       sample = (value << 8 >> 8) / 8388608;
@@ -135,27 +136,54 @@ function readMp4Rate(bytes, v, start, end, parent = '') {
 
 export function readCompressedRate(bytes) {
   const v = view(bytes);
-  if (bytes.length >= 26 && text(bytes, 0) === 'fLaC' && (bytes[4] & 127) === 0)
-    return v.getUint32(18) >>> 12;
   if (bytes.length >= 28 && text(bytes, 0) === 'OggS') {
     const p = 27 + bytes[26];
     if (p + 16 <= bytes.length && text(bytes, p, 7) === '\x01vorbis') return v.getUint32(p + 12, true);
     if (text(bytes, p, 8) === 'OpusHead') return 48000;
   }
-  if (bytes.length >= 8 && text(bytes, 4) === 'ftyp') return readMp4Rate(bytes, v, 0, bytes.length);
+  if (bytes.length >= 8 && ['ftyp', 'free'].includes(text(bytes, 4)))
+    return readMp4Rate(bytes, v, 0, bytes.length);
   let start = 0;
   if (bytes.length >= 10 && text(bytes, 0, 3) === 'ID3') {
     const size = (bytes[6] & 127) * 2097152 + (bytes[7] & 127) * 16384 + (bytes[8] & 127) * 128 + (bytes[9] & 127);
     start = 10 + size + (bytes[5] & 16 ? 10 : 0);
   }
+  if (start + 42 <= bytes.length && text(bytes, start) === 'fLaC' &&
+      (bytes[start + 4] & 127) === 0 && (v.getUint32(start + 4) & 0xffffff) === 34)
+    return v.getUint32(start + 18) >>> 12;
   if (start + 7 <= bytes.length && bytes[start] === 0xff && (bytes[start + 1] & 0xf6) === 0xf0) {
     const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
     return rates[bytes[start + 2] >> 2 & 15] ?? null;
   }
-  if (start + 4 <= bytes.length && bytes[start] === 0xff && (bytes[start + 1] & 0xe0) === 0xe0) {
-    const version = bytes[start + 1] >> 3 & 3, layer = bytes[start + 1] >> 1 & 3;
-    const rate = [44100, 48000, 32000][bytes[start + 2] >> 2 & 3];
-    if (version !== 1 && layer && rate) return rate / (version === 3 ? 1 : version === 2 ? 2 : 4);
+  const header = readMpegHeader(bytes, start);
+  if (header) return header.rate;
+  // Some MP3s have a preamble before the first frame. Search a bounded
+  // prefix and require a second header at the computed frame boundary.
+  const end = Math.min(bytes.length - 4, start + 64 * 1024);
+  for (let offset = start + 1; offset <= end; offset++) {
+    const first = readMpegHeader(bytes, offset);
+    if (first?.layer !== 1) continue;
+    const kbps = (first.version === 3 ? MPEG1_LAYER3_KBPS : MPEG2_LAYER3_KBPS)[first.bitrate];
+    if (!kbps) continue;
+    const length = Math.floor((first.version === 3 ? 144000 : 72000) * kbps / first.rate) + first.padding;
+    const second = readMpegHeader(bytes, offset + length);
+    if (second?.layer === 1 && second.rate === first.rate && second.bitrate > 0 && second.bitrate < 15)
+      return first.rate;
   }
   return null;
+}
+
+const MPEG_RATES = [44100, 48000, 32000];
+const MPEG1_LAYER3_KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MPEG2_LAYER3_KBPS = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+
+function readMpegHeader(bytes, offset) {
+  if (offset + 4 > bytes.length || bytes[offset] !== 0xff || (bytes[offset + 1] & 0xe0) !== 0xe0)
+    return null;
+  const version = bytes[offset + 1] >> 3 & 3, layer = bytes[offset + 1] >> 1 & 3;
+  const baseRate = MPEG_RATES[bytes[offset + 2] >> 2 & 3];
+  const bitrate = bytes[offset + 2] >> 4;
+  if (version === 1 || !layer || !baseRate || bitrate === 15) return null;
+  return { version, layer, bitrate, padding: bytes[offset + 2] >> 1 & 1,
+    rate: baseRate / (version === 3 ? 1 : version === 2 ? 2 : 4) };
 }

@@ -137,3 +137,23 @@ The highest new/old ratios were 0.99 for p50 and 1.04 for p95. After GC, tracked
 JS heap plus backing storage stabilized at 1.02 MiB for the new engine during
 the long batch. The browser regression also checks ten cancellations with zero
 exports, a failed WASM fetch and a successful retry.
+
+### Pre-merge review
+
+The Phase 2 comparison applies to the private 56-case corpus and the tested
+head [cd5e0054](https://github.com/Zatumanen/Ko-tool/actions/runs/47433806575).
+Follow-up probes confirmed identical import PCM for aligned SSND, 12/20-bit
+AIFF, ID3-prefixed FLAC and leading-free-box M4A. Tagged MP3, FLAC, M4A
+and Ogg and AIFF MARK/INST had empty effective My EP metadata with both
+engines. The original names and protocol behavior remain independent of
+these container checks.
+
+A preamble MP3 imported in Chromium produced 5,015 output frames at 32 kHz
+with both engines. Its decoded input was identical, but eight near-silent
+samples were 0 in the reference and −1 in the candidate. The maximum error
+was 1 LSB, so this input is outside the current exact equivalence evidence.
+The review does not change the DSP.
+
+The registry checkpoint records verified merged main #218. The feature
+rows retain their historical test SHA and CI when that is the recorded
+evidence. Draft CI is separate from the merged and published checkpoints.
