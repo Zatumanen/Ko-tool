@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
-    "TESTED_SHA": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
-    "MERGED_SHA": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+    "SOURCE_SHA": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+    "TESTED_SHA": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+    "MERGED_SHA": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/47174569339",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/218",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/47574738194",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/219",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -75,18 +75,22 @@
         "js/ep133/audio.js",
         "tests/e2e/sample-upload-pcm-readback.spec.mjs",
         "js/audio/independent/containers.js",
-        "tests/independent-audio-containers.test.mjs"
+        "tests/independent-audio-containers.test.mjs",
+        "js/ep133/sampleFilesystem.js",
+        "js/audio/inputLimits.js",
+        "tests/sample-upload-name-normalization.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
         "tests": [
-          "tests/independent-audio-containers.test.mjs",
-          "tests/e2e/sample-upload-pcm-readback.spec.mjs"
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+          "tests/sample-upload-name-normalization.test.mjs",
+          "tests/independent-audio-containers.test.mjs"
         ],
-        "note": "Preserves CRC/readback coverage. Container regressions cover exact duration, AIFF SSND alignment and packed sample widths, preamble MP3, ID3-prefixed FLAC and free-first M4A. This evidence does not change the merged or live checkpoint."
+        "note": "Fake EP regressions reject reserved imported metadata and truncated LIST/TNGE before FILE PUT. Transport tests reject partial frames and mismatched local PCM CRC before writes. Physical upload HIL remains pending."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -118,11 +122,21 @@
       "sourceSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "paths": [
         "js/ep133/ui/sampleCopyController.js",
-        "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+        "js/ep133/sampleFilesystem.js",
+        "tests/sample-upload-name-normalization.test.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+        "tests": [
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/sample-upload-name-normalization.test.mjs"
+        ],
+        "note": "The shared PUT guard requires whole s16 frames and the metadata writer forwards only supported keys. Existing copy PCM readback coverage remains active."
+      }
     },
     {
       "id": "MEP-DELETE",
@@ -326,17 +340,18 @@
         "js/ep133/audio.js",
         "js/audio/processor.js",
         "js/audio/independent/wav.js",
-        "tests/independent-audio-containers.test.mjs"
+        "tests/independent-audio-containers.test.mjs",
+        "js/audio/inputLimits.js"
       ],
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
         "tests": [
-          "tests/e2e/my-ep-repitch.spec.mjs",
-          "tests/independent-audio-containers.test.mjs"
+          "tests/independent-audio-containers.test.mjs",
+          "tests/e2e/my-ep-repitch.spec.mjs"
         ],
-        "note": "Browser REPITCH coverage includes OFF, ON and trusted KORP bypass. WAV tests check loop, Unicode, pitch, time mode, root and tempo."
+        "note": "File-size preflight precedes reads and decoded duration remains exact. REPITCH, KORP and imported WAV validation retain existing Chromium coverage. No physical device test."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -359,19 +374,19 @@
         "scripts/audio-src/bridge.c",
         "tests/e2e/audio-startup-lazy.spec.mjs",
         "tests/resampler-zip.test.mjs",
-        "tests/independent-src-memory.test.mjs"
+        "tests/independent-src-memory.test.mjs",
+        "js/audio/inputLimits.js",
+        "tests/independent-audio-containers.test.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "55db9e51276cedd1fcb12e80fdffdbc0489ed706",
+        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
         "tests": [
           "tests/audio-pipeline-golden.test.mjs",
-          "tests/e2e/audio-startup-lazy.spec.mjs",
-          "tests/resampler-zip.test.mjs",
-          "tests/independent-src-memory.test.mjs"
+          "tests/independent-audio-containers.test.mjs"
         ],
-        "note": "Real WASM smoke and partial allocator failure/retry coverage. The original 56-case parity applies to the Phase 2 corpus. A later preamble MP3 probe measures an additional near-silent s16 discrepancy. See the audio contract."
+        "note": "Input and decode budgets have targeted regressions. Synthetic pipeline coverage and original Phase 2 comparison remain separate. DSP and the scoped owner exception are unchanged."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

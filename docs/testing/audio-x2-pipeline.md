@@ -28,6 +28,18 @@ Malformed input is rejected before decoder fallback, x2 processing or FILE PUT.
 Both products delegate actual resampling and WAV encoding to the shared
 `js/audio/audioEngine.js` reference ABI.
 
+Audio imports check a 256 MiB limit per file before reading. Browser-decoded
+inputs are limited to 64 MiB before calling Web Audio. The 256 MiB Float32
+budget matches the resampler's transfer ceiling and applies before known
+allocations, including WAV buffers, declared FLAC output and channel
+expansion. Browser output is checked again before processing. Web Audio
+allocates internally for compressed streams whose decoded size is unknown.
+These limits apply to individual inputs, and the folder pipeline continues
+to handle files sequentially with its existing per-file failure policy.
+My EP retains the 40-second limit and validates imported technical fields,
+whole PCM frames and the local PCM checksum before FILE PUT. The checksum
+is for the prepared PCM and does not substitute for device readback.
+
 ## Ordered canonical stages
 
 `EP_AUDIO_PIPELINE_STAGES` in `js/audio/processor.js` is the authoritative

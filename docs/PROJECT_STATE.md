@@ -5,15 +5,15 @@
 
 | Checkpoint | SHA |
 | --- | --- |
-| SOURCE_SHA | `55db9e51276cedd1fcb12e80fdffdbc0489ed706` |
-| TESTED_SHA | `55db9e51276cedd1fcb12e80fdffdbc0489ed706` |
-| MERGED_SHA | `55db9e51276cedd1fcb12e80fdffdbc0489ed706` |
+| SOURCE_SHA | `7ef286fcedac90d318d41b35c1aa1e02c23c4a3b` |
+| TESTED_SHA | `7ef286fcedac90d318d41b35c1aa1e02c23c4a3b` |
+| MERGED_SHA | `7ef286fcedac90d318d41b35c1aa1e02c23c4a3b` |
 | PUBLISHED_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 | LIVE_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 
 Pages evidence · MATCH.
 
-[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/47174569339) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/218) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-11-25](https://zatumanen.github.io/Ko-tool/build-version.json)
+[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/47574738194) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/219) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-11-25](https://zatumanen.github.io/Ko-tool/build-version.json)
 <!-- RELEASE_EVIDENCE_END -->
 
 **24 November software checkpoint.** `main@e4ee8efadf4015463d4545d6cdc45e3ce5e7c43f` includes D-01 WAV validation from [PR #208](https://github.com/Zatumanen/Ko-tool/pull/208). [Post-merge CI #45391253978](https://github.com/Zatumanen/Ko-tool/actions/runs/45391253978) passed all four jobs (1097 Node, 173 Chromium source, 2 Chromium Pages-dist). Physical upload and REPITCH playback acceptance are HIL PENDING.

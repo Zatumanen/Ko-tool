@@ -1,6 +1,7 @@
 import {prepareEp133Sample, prepareTeenageMetadata} from './audio.js?v=20261001-1';
 import {processAudio} from '../audio/processor.js?v=20261001-1';
 import {classifyRepitchInput} from './repitchProvenance.js?v=20261113-1';
+import {readAudioFile} from '../audio/inputLimits.js';
 
 // Fields whose meaning is unchanged after ×2 PCM + −12 playback compensation.
 // All other nontrivial source sample settings must be explicitly handled or
@@ -63,8 +64,7 @@ export async function preflightRepitchBatch(files,{
   const ambiguous=new Set();
   for(const file of entries){
     assertSession();
-    if(!file||typeof file.arrayBuffer!=='function')throw new TypeError('Audio File required.');
-    const bytes=new Uint8Array(await file.arrayBuffer());
+    const bytes=new Uint8Array(await readAudioFile(file));
     assertSession();
     const verdict=await classify(bytes,{filename:file.name});
     assertSession();
@@ -88,8 +88,7 @@ export async function prepareMyEpRepitchSample(file, {
   prepareDirect = prepareEp133Sample,
   convert = processAudio
 } = {}) {
-  if (!file || typeof file.arrayBuffer !== 'function') throw new TypeError('Audio File required.');
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = new Uint8Array(await readAudioFile(file));
   const verdict = await classifyRepitchInput(bytes, {filename: file.name});
   if (verdict.kind === 'trusted') {
     onProgress?.(5, {status: 'already repitched'});
@@ -116,7 +115,7 @@ export async function prepareMyEpRepitchSample(file, {
   });
   if (!transformed?.blob || typeof transformed.blob.arrayBuffer !== 'function')
     throw new Error('REPITCH processor did not produce a valid WAV.');
-  const transformedBytes = new Uint8Array(await transformed.blob.arrayBuffer());
+  const transformedBytes = new Uint8Array(await readAudioFile(transformed.blob));
   const verified = await classifyRepitchInput(transformedBytes, {filename: 'repitched.wav'});
   if (verified.kind !== 'trusted')
     throw new Error('REPITCH output has no matching content-bound provenance; upload denied.');

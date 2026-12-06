@@ -36,6 +36,33 @@ const puts=log=>log.filter(r=>r.sub===2&&r.type===0);
 const gets=log=>log.filter(r=>r.sub===3&&r.type===0);
 const id=r=>(r.raw[2]<<8)|r.raw[3];
 
+function wavWithTag(metadata,{pastList=false}={}){
+  const source=Buffer.from(wav());
+  const json=Buffer.from(JSON.stringify(metadata));
+  const list=Buffer.alloc(20+json.length+(json.length&1));
+  list.write('LIST',0);list.writeUInt32LE(list.length-8,4);
+  list.write('INFOTNGE',8);
+  list.writeUInt32LE(pastList?list.length-20+8:json.length,16);
+  json.copy(list,20);
+  const output=Buffer.concat([source.subarray(0,36),list,source.subarray(36)]);
+  output.writeUInt32LE(output.length-8,4);
+  return [...output];
+}
+
+for(const [label,bytes] of [
+  ['transport fields in embedded metadata',wavWithTag({channels:2,samplerate:32000,format:'s16',crc:123})],
+  ['TNGE length crossing the LIST boundary',wavWithTag({'sound.rootnote':64},{pastList:true})]
+]){
+  test('REPITCH off rejects '+label+' before FILE PUT',async({page})=>{
+    await open(page);
+    await drop(page,2,{firstBytes:bytes});
+    await expect(page.locator('[data-slot="51"]')).toHaveAttribute('draggable','true');
+    await expect(page.locator('#ep133-global-progress')).toBeHidden();
+    expect(puts(await requests(page)).map(r=>(r.raw[3]<<8)|r.raw[4])).toEqual([51]);
+    expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(50))).toBeNull();
+  });
+}
+
 test('REPITCH off never sends PUT for a truncated WAV and preserves the next valid file',async({page})=>{
   await open(page);
   const truncated=Buffer.from(wav().slice(0,-1));

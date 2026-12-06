@@ -1,6 +1,7 @@
 import{prepareEp133Sample}from '../audio.js?v=20261001-1';
 import{preflightRepitchBatch,prepareMyEpRepitchSample}from '../myEpRepitch.js?v=20261113-1';
-import{stripSampleUploadPrefix}from '../sampleFilesystem.js?v=20261001-1';
+import{assertImportedSampleMetadata,stripSampleUploadPrefix}from '../sampleFilesystem.js?v=20261001-1';
+import{crc32Hex}from '../projectRecovery.js?v=20261001-1';
 import{numberedSampleSlot,planSampleUploadTargets}from './sampleUploadPlan.js?v=20261001-1';
 import{verifySamplePcm}from './samplePcmVerification.js?v=20261001-1';
 
@@ -196,11 +197,13 @@ export function createSampleUploadController({
             assertBatchSession(sessionToken);
             const preparingMs=Math.max(0,clock()-preparingStart);
             const expectedPcm=prepared.data;
+            if(!(expectedPcm instanceof Uint8Array))throw new Error('Sample preparation did not return PCM bytes.');
+            assertImportedSampleMetadata(prepared.metadata);
             const metadata={
+              ...(prepared.metadata||{}),
               channels:prepared.channels,
               samplerate:prepared.samplerate,
               format:prepared.format,
-              ...(prepared.metadata||{}),
               name:deviceSampleName
             };
 
@@ -216,6 +219,7 @@ export function createSampleUploadController({
             const fileId=await fileOps.uploadSampleToSlot({
               file:item.file,
               data:expectedPcm,
+              expectedPcmCrc32:crc32Hex(expectedPcm),
               filename:deviceSampleName,
               parentId:soundsParentId,
               destinationId:target.id,

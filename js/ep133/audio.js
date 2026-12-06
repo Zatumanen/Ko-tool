@@ -1,6 +1,7 @@
 import{getReferenceAudioModule,resampleReferenceAudioData,createReferenceWav}from '../audio/audioEngine.js?v=20261001-1';
-import{readAiff,readCompressedRate}from '../audio/independent/containers.js?v=20261204-1';
+import{readAiff,readCompressedRate,readFlacStreamInfo}from '../audio/independent/containers.js?v=20261204-1';
 import{readWavSamplerMetadata}from '../audio/independent/wav.js?v=20261204-1';
+import{assertAudioFrameBudget,assertAudioInputSize,readAudioFile}from '../audio/inputLimits.js';
 
 const DEFAULT_SAMPLE_RATE=46875;
 const DEVICE_AUDIO_FORMAT='s16';
@@ -71,29 +72,38 @@ export function parseWavAudioMeta(bytes){
 
 function parseKo2Metadata(bytes){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  if(view.byteLength<12)return null;
-  const text=(offset,length)=>String.fromCharCode(...bytes.slice(offset,offset+length));
-  let offset=12;
-  while(offset+8<=view.byteLength){
-    const id=text(offset,4),size=view.getUint32(offset+4,true),end=offset+8+size+(size&1);
-    if(end>view.byteLength)break;
-    if(id==='LIST'&&size>=12&&text(offset+8,4)==='INFO'&&text(offset+12,4)==='TNGE'){
-      const jsonLength=view.getUint32(offset+16,true);
-      if(jsonLength>0&&offset+20+jsonLength<=view.byteLength){
-        const jsonBytes=bytes.slice(offset+20,offset+20+jsonLength);
-        const terminator=jsonBytes.indexOf(0);
-        const json=new TextDecoder().decode(terminator>=0?jsonBytes.slice(0,terminator):jsonBytes).trim();
-        try{
-          const metadata=JSON.parse(json);
-          return metadata&&typeof metadata==='object'?metadata:null;
-        }catch(error){
-          throw new Error('Invalid embedded Teenage Engineering metadata JSON: '+String(error?.message||error));
-        }
+  if(view.byteLength<12||readAscii(view,0,4)!=='RIFF'||readAscii(view,8,4)!=='WAVE')return null;
+  if(view.getUint32(4,true)+8!==view.byteLength)throw new Error('Malformed RIFF/WAVE length.');
+  let metadata=null;
+  for(let offset=12;offset<view.byteLength;){
+    if(offset+8>view.byteLength)throw new Error('Truncated RIFF chunk header.');
+    const id=readAscii(view,offset,4),size=view.getUint32(offset+4,true);
+    const start=offset+8,end=start+size,next=end+(size&1);
+    if(next>view.byteLength)throw new Error('Truncated RIFF chunk.');
+    offset=next;
+    if(id!=='LIST'||size<4||readAscii(view,start,4)!=='INFO')continue;
+    for(let entry=start+4;entry<end;){
+      if(entry+8>end)throw new Error('Truncated WAV INFO entry.');
+      const tag=readAscii(view,entry,4),length=view.getUint32(entry+4,true);
+      const payload=entry+8,payloadEnd=payload+length;
+      if(payloadEnd>end)throw new Error('WAV INFO entry extends past its LIST chunk.');
+      // Some writers use the parent pad for the final odd entry. It is
+      // alignment only and is never part of the declared JSON payload.
+      entry=payloadEnd===end?end:payloadEnd+(length&1);
+      if(tag!=='TNGE')continue;
+      if(metadata||!length||length>256*1024)throw new Error('Invalid WAV TNGE metadata size or duplicate entry.');
+      const json=bytes.subarray(payload,payloadEnd);
+      const terminator=json.indexOf(0);
+      try{
+        metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true})
+          .decode(terminator<0?json:json.subarray(0,terminator)));
+        if(!metadata||typeof metadata!=='object'||Array.isArray(metadata))throw new Error();
+      }catch{
+        throw new Error('Invalid embedded Teenage Engineering metadata JSON.');
       }
     }
-    offset=end;
   }
-  return null;
+  return metadata;
 }
 
 const TEENAGE_META_VALIDATORS={
@@ -143,12 +153,13 @@ export function prepareTeenageMetadata(audioMeta,targetSampleRate){
   return cleanTeenageMetadata(metadata);
 }
 
-export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null}={}){
+export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDurationSeconds=Infinity}={}){
   const source=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes||[]);
   const wav=parseWavAudioMeta(source);
   if(!wav||wav.format!==1||wav.bits!==16||wav.channels<1||wav.channels>2||!(wav.rate>0)||!(wav.dataSize>0))
     return null;
   const frames=Math.floor(wav.dataSize/(wav.channels*2));
+  if(frames>wav.rate*maxDurationSeconds)throw new Error('Maximum EP-series sample length is '+maxDurationSeconds+' seconds.');
   const audioMeta={
     channels:wav.channels,
     sample_rate:wav.rate,
@@ -177,6 +188,7 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null}={}){
 }
 
 async function decode(bytes,sourceRate){
+  assertAudioInputSize(bytes.byteLength,{webAudio:true});
   const C=window.AudioContext||window.webkitAudioContext;
   if(!C)throw new Error('Web Audio API is not supported by this browser.');
   const options=Number.isFinite(sourceRate)&&sourceRate>0?{sampleRate:sourceRate}:undefined;
@@ -199,26 +211,28 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
   if(!file)throw new Error('No audio file supplied.');
   const name=String(file.name||'sample.wav');
   if(!/\.(wav|aif|aiff|aifc|mp3|aac|ogg|flac|m4a)$/i.test(name)&&!String(file.type||'').startsWith('audio/'))throw new Error('Unsupported audio file.');
-  const bytes=new Uint8Array(await file.arrayBuffer());
-  const ready=inspectEpReadyWav(bytes,{formats,targetSampleRate});
+  const bytes=new Uint8Array(await readAudioFile(file));
+  const ready=inspectEpReadyWav(bytes,{formats,targetSampleRate,maxDurationSeconds:40});
   if(ready){
-    if(Number.isFinite(Number(ready.audioMeta.length))&&Number(ready.audioMeta.length)>40)throw new Error('Maximum EP-series sample length is 40 seconds.');
     onProgress?.(100,{status:'ready',fastPath:true});
     const{audioMeta,...prepared}=ready;
     return prepared;
   }
   const wav=parseWavAudioMeta(bytes);
   const aiff=wav?null:readAiff(bytes);
-  const sourceRate=wav?.rate??aiff?.rate??readCompressedRate(bytes);
+  const flac=wav||aiff?null:readFlacStreamInfo(bytes);
+  const sourceRate=wav?.rate??aiff?.rate??flac?.rate??readCompressedRate(bytes);
   if(!sourceRate)throw new Error('Could not read audio metadata.');
   if(sourceRate<3000||sourceRate>768000)throw new Error('Invalid sample rate.');
   const validateLength=(frames,rate)=>{
     if(frames>rate*40)throw new Error('Maximum EP-series sample length is 40 seconds.');
   };
-  const headerChannels=wav?.channels??aiff?.channels;
+  const headerChannels=wav?.channels??aiff?.channels??flac?.channels;
   if(headerChannels&&headerChannels>2)throw new Error('EP-series samples must be mono or stereo.');
   if(wav?.frameSize)validateLength(wav.dataSize/wav.frameSize,sourceRate);
   if(aiff)validateLength(aiff.frames,sourceRate);
+  if(flac?.frames)validateLength(flac.frames,sourceRate);
+  const extra=wav?readWavSamplerMetadata(bytes,parseKo2Metadata(bytes)):{};
   let inputData=bytes,channels=headerChannels;
   const inputFormat=aiff?'aiff':'pcm';
   if(!aiff){
@@ -226,11 +240,12 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
     const decoded=await decode(bytes,sourceRate);
     validateLength(decoded.length,decoded.sampleRate);
     if(decoded.numberOfChannels>2)throw new Error('EP-series samples must be mono or stereo.');
+    assertAudioFrameBudget(decoded.length,decoded.numberOfChannels);
     const flattened=flattenAudioBuffer(decoded);
     inputData=flattened.data.buffer;
     channels=flattened.channels;
   }
-  const audioMeta={channels,sample_rate:sourceRate,extra:wav?readWavSamplerMetadata(bytes,parseKo2Metadata(bytes)):{}};
+  const audioMeta={channels,sample_rate:sourceRate,extra};
   const target=targetSampleRate??getTargetSampleRate(audioMeta,formats);
   onProgress?.(35,{status:'resampling'});
   const output=await resampleReferenceAudioData(inputData,{sourceSampleRate:sourceRate,targetSampleRate:target,inputFormat,outputFormat:'pcm',bitDepth:16,channels});

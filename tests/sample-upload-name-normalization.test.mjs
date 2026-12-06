@@ -77,6 +77,24 @@ test('copying an EP sample preserves its already normalized name, not a faux ext
   assert.equal(calls[1][2].name,preparedName);
 });
 
+test('sample transport rejects partial frames and a mismatching prepared CRC before PUT',async()=>{
+  const writes=[];
+  const transport={
+    putFile:async()=>{writes.push('PUT');return 9;},
+    setFileMetadata:async()=>{},
+    initFileSystem:async()=>{}
+  };
+  const common={file:{name:'sample.wav'},parentId:1000,destinationId:9,
+    metadata:{name:'sample',channels:2,samplerate:46875,format:'s16'}};
+  await assert.rejects(uploadSampleToSlotWithTransport({
+    ...common,data:Uint8Array.of(1,2)
+  },transport),/frame/);
+  await assert.rejects(uploadSampleToSlotWithTransport({
+    ...common,data:Uint8Array.of(1,2,3,4),expectedPcmCrc32:'00000000'
+  },transport),/checksum/);
+  assert.deepEqual(writes,[]);
+});
+
 test('ordinary raw-name metadata formatting remains extension aware',()=>{
   const raw={name:'Long sample filename here.wav',channels:1,samplerate:46875,format:'s16'};
   assert.equal(prepareSampleCreateMetadata(raw).name,'long sa.ame here');

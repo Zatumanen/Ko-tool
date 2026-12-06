@@ -134,6 +134,23 @@ function readMp4Rate(bytes, v, start, end, parent = '') {
   return null;
 }
 
+function startAfterId3(bytes) {
+  if (bytes.length < 10 || text(bytes, 0, 3) !== 'ID3') return 0;
+  const size = (bytes[6] & 127) * 2097152 + (bytes[7] & 127) * 16384 +
+    (bytes[8] & 127) * 128 + (bytes[9] & 127);
+  return 10 + size + (bytes[5] & 16 ? 10 : 0);
+}
+
+export function readFlacStreamInfo(bytes, start = startAfterId3(bytes)) {
+  if (start + 42 > bytes.length || text(bytes, start) !== 'fLaC' ||
+      (bytes[start + 4] & 127) !== 0) return null;
+  const v = view(bytes);
+  if ((v.getUint32(start + 4) & 0xffffff) !== 34) return null;
+  const layout = v.getUint32(start + 18);
+  return {rate: layout >>> 12, channels: ((layout >>> 9) & 7) + 1,
+    frames: (layout & 15) * 0x100000000 + v.getUint32(start + 22)};
+}
+
 export function readCompressedRate(bytes) {
   const v = view(bytes);
   if (bytes.length >= 28 && text(bytes, 0) === 'OggS') {
@@ -143,14 +160,9 @@ export function readCompressedRate(bytes) {
   }
   if (bytes.length >= 8 && ['ftyp', 'free'].includes(text(bytes, 4)))
     return readMp4Rate(bytes, v, 0, bytes.length);
-  let start = 0;
-  if (bytes.length >= 10 && text(bytes, 0, 3) === 'ID3') {
-    const size = (bytes[6] & 127) * 2097152 + (bytes[7] & 127) * 16384 + (bytes[8] & 127) * 128 + (bytes[9] & 127);
-    start = 10 + size + (bytes[5] & 16 ? 10 : 0);
-  }
-  if (start + 42 <= bytes.length && text(bytes, start) === 'fLaC' &&
-      (bytes[start + 4] & 127) === 0 && (v.getUint32(start + 4) & 0xffffff) === 34)
-    return v.getUint32(start + 18) >>> 12;
+  const start = startAfterId3(bytes);
+  const flac = readFlacStreamInfo(bytes, start);
+  if (flac) return flac.rate;
   if (start + 7 <= bytes.length && bytes[start] === 0xff && (bytes[start + 1] & 0xf6) === 0xf0) {
     const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
     return rates[bytes[start + 2] >> 2 & 15] ?? null;
