@@ -187,8 +187,8 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDur
   };
 }
 
-async function decode(bytes,sourceRate){
-  assertAudioInputSize(bytes.byteLength,{webAudio:true});
+async function decode(bytes,sourceRate,hasPcmLayout){
+  assertAudioInputSize(bytes.byteLength,{webAudio:!hasPcmLayout});
   const C=window.AudioContext||window.webkitAudioContext;
   if(!C)throw new Error('Web Audio API is not supported by this browser.');
   const options=Number.isFinite(sourceRate)&&sourceRate>0?{sampleRate:sourceRate}:undefined;
@@ -237,7 +237,7 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
   const inputFormat=aiff?'aiff':'pcm';
   if(!aiff){
     onProgress?.(0,{status:'decoding'});
-    const decoded=await decode(bytes,sourceRate);
+    const decoded=await decode(bytes,sourceRate,Boolean(wav?.frameSize));
     validateLength(decoded.length,decoded.sampleRate);
     if(decoded.numberOfChannels>2)throw new Error('EP-series samples must be mono or stereo.');
     assertAudioFrameBudget(decoded.length,decoded.numberOfChannels);

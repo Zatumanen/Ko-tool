@@ -44,8 +44,7 @@ export const PRESETS=Object.freeze({
 export const getPreset=(name='hi')=>PRESETS[name]||PRESETS.hi;
 export function createAudioContext(){const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio API is not supported in this browser.');return new C();}
 function readAscii(view,offset,len){let s='';for(let i=0;i<len;i++)s+=String.fromCharCode(view.getUint8(offset+i));return s;}
-function decodeWav(arrayBuffer){
-  const wav=parseWavAudioMeta(new Uint8Array(arrayBuffer));
+function decodeWav(arrayBuffer,wav){
   if(!wav)return null;
   const {subtype,channels,rate,bits,frameSize,dataOffset,dataSize}=wav;
   if(!(subtype===1&&[8,16,24,32].includes(bits))&&!(subtype===3&&bits===32))return null;
@@ -58,16 +57,20 @@ function decodeWav(arrayBuffer){
 }
 export async function decodeAudio(arrayBuffer,ctx){
   assertAudioInputSize(arrayBuffer.byteLength);
-  const wav=decodeWav(arrayBuffer);
+  const bytes=new Uint8Array(arrayBuffer);
+  const header=parseWavAudioMeta(bytes);
+  const wav=decodeWav(arrayBuffer,header);
   if(wav)return wav;
-  assertAudioInputSize(arrayBuffer.byteLength,{webAudio:true});
-  const flac=readFlacStreamInfo(new Uint8Array(arrayBuffer));
-  if(flac?.frames)assertAudioFrameBudget(flac.frames,flac.channels);
+  const layout=header?.frameSize
+    ?{frames:header.dataSize/header.frameSize,rate:header.rate,channels:header.channels}
+    :readFlacStreamInfo(bytes);
+  if(!header?.frameSize)assertAudioInputSize(arrayBuffer.byteLength,{webAudio:true});
+  if(layout?.frames)assertAudioFrameBudget(layout.frames,layout.channels);
   const ownedContext=ctx?null:createAudioContext();
   const decoder=ctx||ownedContext;
   try{
-    if(flac?.frames&&flac.rate&&decoder.sampleRate>flac.rate)
-      assertAudioFrameBudget(Math.ceil(flac.frames*decoder.sampleRate/flac.rate),flac.channels);
+    if(layout?.frames&&layout.rate&&decoder.sampleRate>layout.rate)
+      assertAudioFrameBudget(Math.ceil(layout.frames*decoder.sampleRate/layout.rate),layout.channels);
     const decoded=await decoder.decodeAudioData(arrayBuffer.slice(0));
     assertAudioFrameBudget(decoded.length,decoded.numberOfChannels);
     return decoded;

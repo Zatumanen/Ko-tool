@@ -28,8 +28,9 @@ Malformed input is rejected before decoder fallback, x2 processing or FILE PUT.
 Both products delegate actual resampling and WAV encoding to the shared
 `js/audio/audioEngine.js` reference ABI.
 
-Audio imports check a 256 MiB limit per file before reading. Browser-decoded
-inputs are limited to 64 MiB before calling Web Audio. The 256 MiB Float32
+Audio imports check a 256 MiB limit per file before reading. Inputs without
+a validated WAV PCM layout are limited to 64 MiB before calling Web Audio.
+The 256 MiB Float32
 budget matches the resampler's transfer ceiling and applies before known
 allocations, including WAV buffers, declared FLAC output and channel
 expansion. Browser output is checked again before processing. Web Audio
