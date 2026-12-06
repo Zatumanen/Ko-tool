@@ -734,13 +734,13 @@ test('EP post-upload metadata preserves TE start end mode and regions',()=>{
 });
 
 
-test('EP writable metadata preserves unknown TE fields but excludes transport-only fields',()=>{
+test('EP writable metadata excludes unverified keys and transport-only fields',()=>{
   assert.deepEqual(
     prepareSampleWritableMetadata({
       name:'kick',channels:2,samplerate:46875,format:'s16',crc:123,
-      'sound.future':{enabled:true},'sample.experimental':[1,2,3]
+      'sound.future':{enabled:true},'sample.experimental':[1,2,3],'sound.rootnote':64
     }),
-    {name:'kick','sound.future':{enabled:true},'sample.experimental':[1,2,3]}
+    {name:'kick','sound.rootnote':64}
   );
   assert.deepEqual(
     prepareSampleWritableMetadata({'sound.future':1},{allowAdvancedMetadata:false}),

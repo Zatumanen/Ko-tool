@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readAiff,readCompressedRate} from '../js/audio/independent/containers.js';
 import {writeWav,readWavSamplerMetadata} from '../js/audio/independent/wav.js';
 import {parseWavAudioMeta,parseKo2Metadata,prepareEp133Sample} from '../js/ep133/audio.js';
+import {convertChannels,decodeAudio,processAudioInputs} from '../js/audio/processor.js';
+import {preflightRepitchBatch} from '../js/ep133/myEpRepitch.js';
 
 function aifc(codec,bits,payload,frames=payload.length,{offset=0,blockSize=0}={}){
   const dataSize=offset+payload.length;
@@ -118,6 +120,32 @@ test('My EP checks exact frame count before fast playback or slow decoding',asyn
   }
 });
 
+test('TNGE checks UTF-8, the parent LIST boundary and the outer padding',()=>{
+  const tag={'sound.playmode':'loop',label:'яркий'};
+  const wav=writeWav({channels:1,sample_rate:46875,format:'s16',extra:{json:JSON.stringify(tag)}},
+    new Uint8Array(32));
+  const entry=Buffer.from(wav).indexOf('TNGE');
+  const wrongUtf8=wav.slice();
+  wrongUtf8[entry+8]=0xff;
+  assert.deepEqual(parseKo2Metadata(wav),tag);
+  assert.throws(()=>parseKo2Metadata(wrongUtf8),/metadata JSON/);
+  const crossing=wav.slice();
+  const view=new DataView(crossing.buffer);
+  view.setUint32(entry+4,view.getUint32(entry+4,true)+1,true);
+  assert.throws(()=>parseKo2Metadata(crossing),/past its LIST/);
+  assert.throws(()=>parseKo2Metadata(wav.subarray(0,-1)),/RIFF\/WAVE length/);
+});
+
+test('oversized file is rejected before reading or running the decoder',async()=>{
+  const oversized={name:'large.wav',size:256*1024*1024+1,arrayBuffer:async()=>assert.fail('read oversized file')};
+  await assert.rejects(prepareEp133Sample(oversized),/per-file limit/);
+  await assert.rejects(preflightRepitchBatch([oversized]),/per-file limit/);
+  await assert.rejects(processAudioInputs([oversized]).next(),/per-file limit/);
+  const context={decodeAudioData:async()=>assert.fail('called decoder for oversized input')};
+  await assert.rejects(decodeAudio(new ArrayBuffer(64*1024*1024+1),context),/64 MiB per-file limit/);
+  await assert.rejects(convertChannels({length:33_554_433,sampleRate:48000,numberOfChannels:1},2),/Float32 limit/);
+});
+
 test('My EP rejects a compressed file by decoded duration and closes the decoder',async t=>{
   const rate=44100;
   const bytes=new Uint8Array(42);
@@ -135,4 +163,11 @@ test('My EP rejects a compressed file by decoded duration and closes the decoder
   const file=new File([bytes],'long.flac',{type:'audio/flac'});
   await assert.rejects(prepareEp133Sample(file),/40 seconds/);
   assert.equal(closed,1);
+  new DataView(bytes.buffer).setUint32(22,40*rate+1);
+  await assert.rejects(prepareEp133Sample(new File([bytes],'declared-long.flac')),/40 seconds/);
+  assert.equal(closed,1,'declared duration is rejected before Web Audio is opened');
+  new DataView(bytes.buffer).setUint32(22,67_108_865);
+  await assert.rejects(decodeAudio(bytes.buffer,{
+    sampleRate:rate,decodeAudioData:async()=>assert.fail('Called Web Audio for oversized FLAC')
+  }),/Float32 limit/);
 });

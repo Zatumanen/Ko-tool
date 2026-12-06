@@ -1,3 +1,5 @@
+import{crc32Hex}from './projectRecovery.js?v=20261001-1';
+
 /**
  * A filename may request EP slot 1–999 with one to three digits (leading
  * zeroes are allowed) and a space/tab or underscore separator.
@@ -42,6 +44,13 @@ const SAMPLE_WRITABLE_METADATA_KEYS=new Set([
 ]);
 const SAMPLE_TRANSPORT_METADATA_KEYS=new Set(['channels','samplerate','format','crc']);
 
+export function assertImportedSampleMetadata(metadata){
+  for(const key of SAMPLE_TRANSPORT_METADATA_KEYS){
+    if(Object.hasOwn(metadata||{},key))
+      throw new Error('Imported sample metadata contains a reserved PCM field: '+key);
+  }
+}
+
 export function prepareSampleCreateMetadata(metadata={},options={}){
   const result={};
   if(metadata?.name!=null)result.name=options?.nameIsPrepared?normalizeSampleName(metadata.name):normalizeFileName(metadata.name);
@@ -50,7 +59,7 @@ export function prepareSampleCreateMetadata(metadata={},options={}){
   const format=String(metadata?.format||'');
   const crc=Number(metadata?.crc);
   if(Number.isInteger(channels)&&(channels===1||channels===2))result.channels=channels;
-  if(Number.isFinite(samplerate)&&samplerate>=3000&&samplerate<=768000)result.samplerate=samplerate;
+  if(Number.isInteger(samplerate)&&samplerate>=3000&&samplerate<=768000)result.samplerate=samplerate;
   if(format==='s16')result.format=format;
   if(Number.isInteger(crc)&&crc>=0&&crc<=0xffffffff)result.crc=crc;
   return result;
@@ -80,7 +89,7 @@ export function prepareSampleWritableMetadata(metadata={},options={}){
     if(key==='name'){result.name=options?.nameIsPrepared?normalizeSampleName(value):normalizeFileName(value);continue;}
     if(SAMPLE_TRANSPORT_METADATA_KEYS.has(key))continue;
     if(!allowAdvancedMetadata)continue;
-    if(!SAMPLE_WRITABLE_METADATA_KEYS.has(key)){result[key]=value;continue;}
+    if(!SAMPLE_WRITABLE_METADATA_KEYS.has(key))continue;
     if(key==='sample.start'||key==='sample.end'){
       if(integerRange(value,-1,0x7fffffff))result[key]=Number(value);
       continue;
@@ -195,7 +204,7 @@ export function createTransferFileName(sourceId,targetId){
 }
 
 export async function uploadSampleToSlotWithTransport({
-  file,data,filename,parentId,destinationId,metadata={},
+  file,data,filename,parentId,destinationId,metadata={},expectedPcmCrc32,
   allowedPlayModes=null,allowAdvancedMetadata=true,allowedBarValues=null,barWriteMode='preserve',
   metadataNameIsPrepared=false,
   onProgress,onCreated
@@ -205,8 +214,7 @@ export async function uploadSampleToSlotWithTransport({
   if(typeof putFile!=='function'||typeof setFileMetadata!=='function'||typeof initFileSystem!=='function')
     throw new TypeError('Sample upload transport is incomplete.');
 
-  const bytes=data instanceof Uint8Array?data:new Uint8Array(await file.arrayBuffer());
-  if(bytes.byteLength===0)throw new Error('Cannot upload an empty sample.');
+  if(!(data instanceof Uint8Array)||!data.byteLength)throw new Error('Sample upload requires prepared PCM bytes.');
   const name=filename||file?.name||'sample.wav';
   const wireName=normalizeFileName(name);
   const displayName=metadataNameIsPrepared
@@ -216,6 +224,13 @@ export async function uploadSampleToSlotWithTransport({
   const createMetadata=prepareSampleCreateMetadata(uploadMetadata,{nameIsPrepared:true});
   if(!createMetadata.name||!createMetadata.channels||!createMetadata.samplerate||createMetadata.format!=='s16')
     throw new Error('EP-series upload metadata is incomplete or unsupported.');
+  if(data.byteLength%(createMetadata.channels*2)!==0)throw new Error('Incomplete s16 PCM frame.');
+  // The checksum verifies local prepared PCM. Device CRC metadata has a
+  // separate firmware contract and must not be populated from the WAV tag.
+  const bytes=expectedPcmCrc32===undefined?data:data.slice();
+  if(expectedPcmCrc32!==undefined&&
+      (Object.hasOwn(uploadMetadata,'crc')||crc32Hex(bytes)!==expectedPcmCrc32))
+    throw new Error('Prepared PCM checksum or CRC metadata is invalid.');
   const writableMetadata=prepareSampleWritableMetadata(uploadMetadata,{
     allowedPlayModes,allowAdvancedMetadata,allowedBarValues,barWriteMode,nameIsPrepared:true
   });
