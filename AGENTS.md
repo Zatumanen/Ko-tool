@@ -1,11 +1,6 @@
 # K.O. Tool — agent instructions
 
-**Third-party attribution.** K.O. Tool modified these instructions for this
-repository, retaining parts of the working agreement adapted from
-[Vibe's AGENTS.md](https://github.com/di-sukharev/vibe/blob/d3a028be361e2cf8a28c832022a68c5548612457/AGENTS.md).
-Vibe Coding Template is copyright 2026 Dima Sukharev.
-[Apache-2.0 license](docs/third-party-licenses/vibe/LICENSE) ·
-[Upstream NOTICE](docs/third-party-licenses/vibe/NOTICE).
+**Modified from Vibe.** [Attribution](docs/REFERENCE_SOURCES.md#g17-attribution-scope).
 
 ## Scope, permission and architecture
 
@@ -60,7 +55,7 @@ Read [23-Oct owner decisions](docs/roadmap/KO_TOOL_1_0_DECISIONS_2026-10-23.md) 
 | Saved/Live project views | [Sequencer](docs/SEQUENCER.md), owner decisions and device safety/testing |
 | Owner roadmap/future audio/community | Relevant [research](docs/PRODUCT_RESEARCH.md) section; proposals do not authorize implementation |
 
-[Original AGENTS](docs/history/AGENTS-2026-10-18-before-token-efficient.md) preserves all owner choices verbatim. Unique decisions remain binding unless superseded by the owner. Consult only the needed archived passage if canonical docs omit/conflict; never auto-load the archive. [Codex setup](docs/CODEX.md) indexes decision homes.
+[Archived AGENTS](docs/history/AGENTS-2026-10-18-before-token-efficient.md) retains verbatim owner decisions. They bind until superseded. If current docs omit or conflict, read only the relevant passage. [Decision index](docs/CODEX.md).
 
 ## Checks and report
 
