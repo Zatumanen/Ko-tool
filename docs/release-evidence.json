@@ -91,18 +91,19 @@
         "tests/independent-audio-containers.test.mjs",
         "js/ep133/sampleFilesystem.js",
         "js/audio/inputLimits.js",
-        "tests/sample-upload-name-normalization.test.mjs"
+        "tests/sample-upload-name-normalization.test.mjs",
+        "tests/ep133-audio-metadata.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
+        "baseSha": "afda18abf392a5ff2588d5d1ef8bc8ac55a58eea",
         "tests": [
-          "tests/sample-upload-name-normalization.test.mjs",
+          "tests/ep133-audio-metadata.test.mjs",
           "tests/e2e/sample-upload-pcm-readback.spec.mjs"
         ],
-        "note": "Canonical name matches FILE PUT, metadata and fake EP readback after removing filename delimiters. Existing PCM/CRC checks remain in place."
+        "note": "WAV/TNGE metadata validates own fields, finite numeric values and loop pairs while preserving confirmed priority, numeric strings and export metadata. Existing PCM readback and REPITCH hardware gates stay distinct."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -361,17 +362,18 @@
         "js/audio/processor.js",
         "js/audio/independent/wav.js",
         "tests/independent-audio-containers.test.mjs",
-        "js/audio/inputLimits.js"
+        "js/audio/inputLimits.js",
+        "tests/ep133-audio-metadata.test.mjs"
       ],
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+        "baseSha": "afda18abf392a5ff2588d5d1ef8bc8ac55a58eea",
         "tests": [
-          "tests/independent-audio-containers.test.mjs",
+          "tests/ep133-audio-metadata.test.mjs",
           "tests/e2e/my-ep-repitch.spec.mjs"
         ],
-        "note": "File-size preflight precedes reads and decoded duration remains exact. REPITCH, KORP and imported WAV validation retain existing Chromium coverage. No physical device test."
+        "note": "WAV/TNGE metadata validates own fields, finite numeric values and loop pairs while preserving confirmed priority, numeric strings and export metadata. Existing PCM readback and REPITCH hardware gates stay distinct."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

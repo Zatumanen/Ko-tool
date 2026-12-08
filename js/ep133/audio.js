@@ -106,51 +106,88 @@ function parseKo2Metadata(bytes){
   return metadata;
 }
 
-const TEENAGE_META_VALIDATORS={
-  "sound.loopstart":value=>value!=null&&value>=0,
-  "sound.loopend":value=>value!=null&&value>=0,
-  "sound.rootnote":value=>value!=null&&value>0&&value<=127,
-  "sound.bpm":value=>value!=null&&value>=60&&value<=180,
-  "sound.pitch":value=>value!=null&&value>=-12&&value<=12,
-  "sound.pan":value=>value!=null&&value>=-16&&value<=16,
-  "sound.amplitude":value=>value!=null&&value>=0&&value<=200,
-  "envelope.attack":value=>value!=null&&value>=0&&value<=255,
-  "envelope.release":value=>value!=null&&value>=0&&value<=255,
-  "sound.playmode":value=>value!=null&&String(value).length>0,
-  "time.mode":value=>value!=null&&String(value).length>0
-};
+const MAX_SAMPLE_OFFSET=0x7fffffff;
+const PROTOTYPE_KEYS=new Set(['__proto__','constructor','prototype']);
+const own=(object,key)=>Object.hasOwn(object??{},key)?object[key]:undefined;
+
+function metadataNumber(value){
+  if(typeof value==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))
+    value=Number(value);
+  return typeof value==='number'&&Number.isFinite(value)?value:undefined;
+}
+
+function boundedNumber(value,min,max,integer=false){
+  const number=metadataNumber(value);
+  if(number===undefined||number<min||number>max||(integer&&!Number.isSafeInteger(number)))
+    return undefined;
+  return number;
+}
+
+const NUMBER_FIELDS=new Map([
+  ['sound.rootnote',[1,127,true]],
+  ['sound.bpm',[60,180]],
+  ['sound.pitch',[-12,12]],
+  ['sound.pan',[-16,16]],
+  ['sound.amplitude',[0,200]],
+  ['envelope.attack',[0,255]],
+  ['envelope.release',[0,255]],
+  ['sample.start',[-1,MAX_SAMPLE_OFFSET,true]],
+  ['sample.end',[-1,MAX_SAMPLE_OFFSET,true]]
+]);
+const LOOP_START='sound.loopstart';
+const LOOP_END='sound.loopend';
+
+function loopPair(start,end){
+  const first=boundedNumber(start,0,MAX_SAMPLE_OFFSET,true);
+  const last=boundedNumber(end,0,MAX_SAMPLE_OFFSET,true);
+  return first!==undefined&&last!==undefined&&last>first?[first,last]:null;
+}
+
+function supportedMode(value,max){
+  return typeof value==='string'?value.trim().length>0:
+    Number.isInteger(value)&&value>=0&&value<=max;
+}
 
 function cleanTeenageMetadata(metadata){
-  const out={};
-  for(const[key,value]of Object.entries(metadata||{})){
-    const validator=TEENAGE_META_VALIDATORS[key];
-    if(validator&&!validator(value))continue;
-    out[key]=value;
-  }
-  return out;
+  const pair=loopPair(own(metadata,LOOP_START),own(metadata,LOOP_END));
+  return Object.fromEntries(Object.entries(metadata??{}).filter(([key,value])=>{
+    if(PROTOTYPE_KEYS.has(key))return false;
+    if(key===LOOP_START||key===LOOP_END)return pair!==null;
+    const range=NUMBER_FIELDS.get(key);
+    if(range)return boundedNumber(value,...range)!==undefined;
+    if(key==='sound.playmode')return supportedMode(value,3);
+    if(key==='time.mode')return supportedMode(value,2);
+    if(key==='regions')return Array.isArray(value);
+    return true;
+  }));
 }
 
 export function prepareTeenageMetadata(audioMeta,targetSampleRate){
-  const extra=audioMeta?.extra||{};
+  const extra=own(audioMeta,'extra');
+  const json=own(extra,'json');
   let metadata={};
-  if(typeof extra.json==='string'&&extra.json){
+  if(typeof json==='string'&&json){
     let parsed;
-    try{parsed=JSON.parse(extra.json);}
+    try{parsed=JSON.parse(json);}
     catch(error){throw new Error('Invalid embedded Teenage Engineering metadata JSON: '+String(error?.message||error));}
-    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))metadata={...parsed};
+    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))metadata=cleanTeenageMetadata(parsed);
   }
-  const sourceRate=Number(audioMeta?.sample_rate);
-  const scale=Number.isFinite(sourceRate)&&sourceRate>0&&Number.isFinite(targetSampleRate)&&targetSampleRate>0
-    ? targetSampleRate/sourceRate : 1;
-  if(TEENAGE_META_VALIDATORS["sound.loopstart"](extra.loop_start)&&TEENAGE_META_VALIDATORS["sound.loopend"](extra.loop_end)){
-    metadata["sound.loopstart"]=Math.floor(extra.loop_start*scale);
-    metadata["sound.loopend"]=Math.floor(extra.loop_end*scale);
+  const sourceRate=metadataNumber(own(audioMeta,'sample_rate'));
+  const scale=sourceRate>0&&Number.isFinite(targetSampleRate)&&targetSampleRate>0
+    ?targetSampleRate/sourceRate:1;
+  const sourceLoop=loopPair(own(extra,'loop_start'),own(extra,'loop_end'));
+  if(sourceLoop){
+    const [start,end]=sourceLoop.map(frame=>Math.floor(frame*scale));
+    if(loopPair(start,end)){
+      metadata[LOOP_START]=start;
+      metadata[LOOP_END]=end;
+    }
   }
-  if(TEENAGE_META_VALIDATORS["sound.rootnote"](extra.midi_root_note))
-    metadata["sound.rootnote"]=extra.midi_root_note;
-  if(TEENAGE_META_VALIDATORS["sound.bpm"](extra.bpm))
-    metadata["sound.bpm"]=extra.bpm;
-  return cleanTeenageMetadata(metadata);
+  const root=own(extra,'midi_root_note');
+  const bpm=own(extra,'bpm');
+  if(boundedNumber(root,1,127,true)!==undefined)metadata['sound.rootnote']=root;
+  if(boundedNumber(bpm,60,180)!==undefined)metadata['sound.bpm']=bpm;
+  return metadata;
 }
 
 export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDurationSeconds=Infinity}={}){
@@ -266,15 +303,17 @@ const DOWNLOAD_TE_METADATA_KEYS=[
 ];
 
 export function buildEp133DownloadAudioMeta(metadata={}){
-  const channels=Number(metadata?.channels);
-  const samplerate=Number(metadata?.samplerate??metadata?.sample_rate);
-  const format=String(metadata?.format||'');
-  if(!Number.isInteger(channels)||channels<1||channels>2||!Number.isFinite(samplerate)||samplerate<=0||!format)
+  const channels=boundedNumber(own(metadata,'channels'),1,2,true);
+  const samplerate=boundedNumber(own(metadata,'samplerate')??own(metadata,'sample_rate'),1,768000,true);
+  const format=own(metadata,'format');
+  if(channels===undefined||samplerate===undefined||format!=='s16')
     throw new Error('Missing required sample metadata.');
-  const teenage={};
-  for(const key of DOWNLOAD_TE_METADATA_KEYS){
-    if(Object.prototype.hasOwnProperty.call(metadata,key))teenage[key]=metadata[key];
-  }
+  const teenage=cleanTeenageMetadata(Object.fromEntries(
+    DOWNLOAD_TE_METADATA_KEYS.filter(key=>Object.hasOwn(metadata,key)).map(key=>[key,metadata[key]])
+  ));
+  const loop=loopPair(own(teenage,LOOP_START),own(teenage,LOOP_END));
+  const bpm=metadataNumber(own(metadata,'sound.bpm'));
+  const encodedBpm=Math.fround(bpm);
   return{
     channels,
     sample_rate:samplerate,
@@ -283,11 +322,12 @@ export function buildEp133DownloadAudioMeta(metadata={}){
     bit_rate:0,
     container:'',
     extra:{
-      midi_root_note:metadata['sound.rootnote'],
-      loop_start:metadata['sound.loopstart'],
-      loop_end:metadata['sound.loopend'],
-      bpm:metadata['sound.bpm'],
-      json:JSON.stringify(cleanTeenageMetadata(teenage))
+      midi_root_note:metadataNumber(own(teenage,'sound.rootnote')),
+      loop_start:loop?.[0],
+      loop_end:loop?.[1],
+      // ACID stores device tempo even outside the TNGE import range.
+      bpm:encodedBpm>0&&Number.isFinite(encodedBpm)?bpm:undefined,
+      json:JSON.stringify(teenage)
     }
   };
 }

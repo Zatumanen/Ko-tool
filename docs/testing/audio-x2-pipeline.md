@@ -41,6 +41,38 @@ My EP retains the 40-second limit and validates imported technical fields,
 whole PCM frames and the local PCM checksum before FILE PUT. The checksum
 is for the prepared PCM and does not substitute for device readback.
 
+## My EP sample metadata contract
+
+The WAV metadata helper uses the existing FILE/TNGE behavior and a recorded
+EP-133 metadata reply as evidence. The recorded fields include numeric
+channels, sample rate, pitch, pan and amplitude, string format and playmode,
+and the two `-1` loop sentinels. The capture exposes those field values and
+does not establish the types or bounds of fields it does not show.
+[Recorded FILE trace](../../tests/fixtures/ep-series/file-traces/v1/real/ep133-official-metadata-001.json)
+
+- Root note is an integer from 1 to 127. TNGE BPM, pitch, pan, amplitude and
+  envelope values retain their existing bounds. Finite decimals, including
+  decimal strings, are supported. JSON preserves those strings. Blank
+  strings, booleans, arrays and nonfinite numbers cannot stand in for
+  numeric fields.
+- Loop markers form an ordered pair of nonnegative integer positions within
+  the signed 32-bit sample offset range. A missing, reversed or collapsed
+  pair is omitted. The `-1` loop values mean absence. Sample trim offsets
+  still allow `-1`. Region arrays retain their contents.
+- On direct compatible WAV import, the embedded TNGE values are used.
+  When WAV sampler chunks are read on the conversion path, a complete
+  valid `smpl` pair scaled to the target rate, root note and eligible
+  `acid` BPM override their embedded fields. Invalid overrides leave
+  valid embedded metadata in place.
+- Import retains ordinary unknown own TNGE keys for consumers. Prototype
+  control names are discarded. Device-write authorization and the writable
+  field list are separate. Download keeps its existing TNGE allowlist
+  and emits numeric `smpl` and `acid` fields. ACID can still represent a
+  positive Float32 tempo outside the TNGE window.
+
+The validators were written from the repository contracts, fixture evidence
+and regression cases. No U02 implementation was imported.
+
 ## Ordered canonical stages
 
 `EP_AUDIO_PIPELINE_STAGES` in `js/audio/processor.js` is the authoritative
