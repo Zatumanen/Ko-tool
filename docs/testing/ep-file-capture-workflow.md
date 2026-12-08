@@ -1,5 +1,23 @@
 # EP-series FILE/SysEx hardware capture workflow
 
+## Packed7 codec provenance
+
+The codec in `js/ep133/packing.js` was written from the documented wire
+layout and golden vectors. Each block starts with one flag byte for up to
+seven data bytes. Flag bit zero corresponds to the first data byte. The
+encoder assigns every flag byte even when the destination buffer is reused.
+The decoder compacts into the input view and returns a subarray of that
+same storage. The reference files supply protocol facts and byte examples.
+No source implementation was imported from them or from U02.
+[G02 protocol (MIT)](https://github.com/kmorrill/ep-series-sysex/blob/891a905c5faf8b5c7b0ae1bdfee260c21f7417eb/docs/sysex-protocol.md#packed7-payload-encoding) ·
+[G03 vector (MIT)](https://github.com/icherniukh/ep133-krate/blob/40359e000484885e46b3402c0bf3eccb6e576825/tests/unit/test_protocol_packing.py)
+
+The existing real-device FILE fixtures supply 120 frames across INIT/LIST,
+PUT, DELETE and metadata. One captured metadata response sets an unused
+flag bit for the last partial block. Decoding ignores that bit and
+re-encoding clears it, as the previous codec did. The stored capture stays
+intact. The tests replay existing evidence without contacting an EP.
+
 This workflow is the only accepted path for closing ZAT-8 real-device coverage gaps. Synthetic fixtures remain useful regressions but never become hardware evidence by relabeling.
 
 ## Evidence baseline
