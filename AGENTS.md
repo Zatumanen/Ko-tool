@@ -1,5 +1,7 @@
 # K.O. Tool — agent instructions
 
+**Modified from Vibe.** [Attribution](docs/REFERENCE_SOURCES.md#g17-attribution-scope).
+
 ## Scope, permission and architecture
 
 - Use Russian with the owner, concise English for technical references. README describes shipped features; engineering belongs in AGENTS/docs.
@@ -53,7 +55,7 @@ Read [23-Oct owner decisions](docs/roadmap/KO_TOOL_1_0_DECISIONS_2026-10-23.md) 
 | Saved/Live project views | [Sequencer](docs/SEQUENCER.md), owner decisions and device safety/testing |
 | Owner roadmap/future audio/community | Relevant [research](docs/PRODUCT_RESEARCH.md) section; proposals do not authorize implementation |
 
-[Original AGENTS](docs/history/AGENTS-2026-10-18-before-token-efficient.md) preserves all owner choices verbatim. Unique decisions remain binding unless superseded by the owner. Consult only the needed archived passage if canonical docs omit/conflict; never auto-load the archive. [Codex setup](docs/CODEX.md) indexes decision homes.
+[Archived AGENTS](docs/history/AGENTS-2026-10-18-before-token-efficient.md) retains verbatim owner decisions. They bind until superseded. If current docs omit or conflict, read only the relevant passage. [Decision index](docs/CODEX.md).
 
 ## Checks and report
 

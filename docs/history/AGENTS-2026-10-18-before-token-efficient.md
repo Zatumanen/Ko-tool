@@ -4,6 +4,13 @@ These rules apply to the existing `Zatumanen/Ko-tool` repository. They adapt the
 working agreement of [`di-sukharev/vibe`](https://github.com/di-sukharev/vibe)
 to this project. **Do not replace the stack or copy the template architecture.**
 
+**Third-party attribution.** K.O. Tool modified these instructions for its own
+working agreement and project procedures. The upstream reference is
+[Vibe's AGENTS.md](https://github.com/di-sukharev/vibe/blob/d3a028be361e2cf8a28c832022a68c5548612457/AGENTS.md).
+Vibe Coding Template is copyright 2026 Dima Sukharev.
+[Apache-2.0 license](../third-party-licenses/vibe/LICENSE) ·
+[Upstream NOTICE](../third-party-licenses/vibe/NOTICE).
+
 ## Working agreement
 
 - The owner decides product behavior and approves changes. A question, source
