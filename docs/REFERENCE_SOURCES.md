@@ -147,7 +147,7 @@ URLs below identify the source snapshot examined in the research. `GitHub licens
 | G14 | [audiojs/loudness @ 40622e45de](https://github.com/audiojs/loudness/tree/40622e45deb6ef42e61219a53c575c807e84be99) | NOASSERTION | LUFS/true peak implementations; check subpackage licenses |
 | G15 | [CrabbTech/ko-bridge @ d40fa3e275](https://github.com/CrabbTech/ko-bridge/tree/d40fa3e2752e1a2921a4fe9a8ec5e8ca27f36ff3) | MIT | EP-133 MCP/HIL methodology, checkpoints and readback |
 | G16 | [wil-gerard/ep133-mcp @ 26395091de](https://github.com/wil-gerard/ep133-mcp/tree/26395091de84fb18be4a0a8caa7a45a8711b5dae) | MIT | EP-133 MCP, sample/project IO, backup and restore |
-| G17 | [di-sukharev/vibe @ d3a028be36](https://github.com/di-sukharev/vibe/tree/d3a028be361e2cf8a28c832022a68c5548612457) | Apache-2.0 | Historical template; verify imported-content attribution |
+| G17 | [di-sukharev/vibe @ d3a028be36](https://github.com/di-sukharev/vibe/tree/d3a028be361e2cf8a28c832022a68c5548612457) | Apache-2.0 | Working agreement adapted in the K.O. Tool agent instructions. See the scoped attribution below. |
 
 **Additional field lead, not yet pinned as a GitHub repository:** [GOROman EP-136 MIDI CC gist](https://gist.github.com/GOROman/9d47019539823b119c663e1bb1034445). Treat controller maps as unofficial and firmware-unverified until a complete capture is assessed. The source and reuse conditions must be checked before any adoption.
 
@@ -181,8 +181,28 @@ These six URLs were collected in earlier research. Direct content retrieval in t
 - Before each implementation: pin repo commit and file/function, record license of **actual** code/assets, compare to current K.O. Tool module/tests and firmware evidence, write a narrow regression scenario and identify needed HIL separately.
 - For reproducibility record: source ID, URL or original file hash, observation at exact code location, applicability by device and firmware, conflicting findings, intended K.O. Tool module, regression, HIL state and Linear ticket.
 - Security: preserve transaction ownership, readback, recovery and exact firmware gating; no third-party MCP server with EP write access without explicit scenario-specific owner authorization.
-- Licensing remains unresolved for third-party binary redistribution and missing/ambiguous licenses. Preserve notices and verify any Vibe-derived work/Apache-2.0 conditions before release; no external source code, installers or firmware were added by this documentation update.
+- Distribution rights for historical third-party binaries and other unresolved provenance remain open. Retain the scoped Vibe attribution when redistributing the adapted instructions.
 - Canonical home is this file; Linear [ZAT-70](https://linear.app/clouded/issue/ZAT-70) tracks documentation and licensing, while [ZAT-76](https://linear.app/clouded/issue/ZAT-76) tracks the MOVE-specific follow-up. This registry update does not close either issue or authorize application-code changes.
+
+### G17 attribution scope
+
+The archived [K.O. Tool agent instructions](history/AGENTS-2026-10-18-before-token-efficient.md)
+declare the adaptation of the Vibe working agreement. The current
+[AGENTS.md](../AGENTS.md) is the shortened and subsequently revised successor
+of those instructions. Both files identify the adaptation and describe the
+project-specific changes.
+
+For those materials, Apache-2.0 §4(a)–(d) calls for the license copy, prominent
+modified-file notices, and preservation of applicable attribution. Vibe's
+upstream [LICENSE](third-party-licenses/vibe/LICENSE) and
+[NOTICE](third-party-licenses/vibe/NOTICE) are preserved verbatim from G17.
+The NOTICE identifies Vibe Coding Template and Dima Sukharev, copyright 2026.
+
+The targeted check found no confirmed separate adaptation in the reviewed
+K.O. Tool skills or engineering docs. Project and template references alone
+do not establish copied content. This record covers the confirmed adapted
+instructions. The project's overall license status, historical binaries,
+and other unresolved distribution rights remain open.
 
 ## FX-MIC implementation evidence
 

@@ -1,5 +1,12 @@
 # K.O. Tool — agent instructions
 
+**Third-party attribution.** K.O. Tool modified these instructions for this
+repository, retaining parts of the working agreement adapted from
+[Vibe's AGENTS.md](https://github.com/di-sukharev/vibe/blob/d3a028be361e2cf8a28c832022a68c5548612457/AGENTS.md).
+Vibe Coding Template is copyright 2026 Dima Sukharev.
+[Apache-2.0 license](docs/third-party-licenses/vibe/LICENSE) ·
+[Upstream NOTICE](docs/third-party-licenses/vibe/NOTICE).
+
 ## Scope, permission and architecture
 
 - Use Russian with the owner, concise English for technical references. README describes shipped features; engineering belongs in AGENTS/docs.
