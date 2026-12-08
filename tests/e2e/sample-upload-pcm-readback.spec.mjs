@@ -19,13 +19,13 @@ const open=async(page,{repitch=false}={})=>{
   if(!repitch)await page.locator('#ep133-repitch-enabled').uncheck();
   await page.evaluate(()=>{window.__uploadReadbackStart=window.__fakeEp.requestLog.length;});
 };
-const drop=async(page,count=1,{firstBytes=wav()}={})=>{
+const drop=async(page,count=1,{firstBytes=wav(),firstName='incoming-0.wav'}={})=>{
   await page.locator('[data-slot="50"]').scrollIntoViewIfNeeded();
-  await page.evaluate(({bytes,firstBytes,count})=>{
+  await page.evaluate(({bytes,firstBytes,firstName,count})=>{
     const dt=new DataTransfer();
-    for(let i=0;i<count;i++)dt.items.add(new File([new Uint8Array(i===0?firstBytes:bytes)],`incoming-${i}.wav`,{type:'audio/wav'}));
+    for(let i=0;i<count;i++)dt.items.add(new File([new Uint8Array(i===0?firstBytes:bytes)],i===0?firstName:`incoming-${i}.wav`,{type:'audio/wav'}));
     document.querySelector('[data-slot="50"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));
-  },{bytes:wav(),firstBytes,count});
+  },{bytes:wav(),firstBytes,firstName,count});
   if(count>1){
     await expect(page.locator('.ep133-upload-choice-dialog')).toBeVisible();
     await page.locator('[data-upload-mode="sequential"]').click();
@@ -35,6 +35,19 @@ const requests=page=>page.evaluate(()=>window.__fakeEp.requestLog.slice(window._
 const puts=log=>log.filter(r=>r.sub===2&&r.type===0);
 const gets=log=>log.filter(r=>r.sub===3&&r.type===0);
 const id=r=>(r.raw[2]<<8)|r.raw[3];
+
+test('Upload verifies one canonical name after removing filename delimiters',async({page})=>{
+  await open(page);
+  await drop(page,1,{firstName:'" Kick ".wav'});
+  await expect(page.locator('[data-slot="50"]')).toHaveAttribute('draggable','true');
+  await expect(page.locator('#ep133-global-progress')).toBeHidden();
+  const log=await requests(page);
+  expect(puts(log)).toHaveLength(1);
+  expect(gets(log).map(id)).toEqual([50]);
+  expect(log.some(r=>r.sub===6)).toBe(false);
+  const sample=await page.evaluate(()=>window.__fakeEp.snapshot().find(s=>s.id===50));
+  expect(sample).toMatchObject({name:'kick',meta:{name:'kick'}});
+});
 
 function wavWithTag(metadata,{pastList=false}={}){
   const source=Buffer.from(wav());

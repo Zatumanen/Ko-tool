@@ -84,13 +84,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
         "tests": [
-          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
           "tests/sample-upload-name-normalization.test.mjs",
-          "tests/independent-audio-containers.test.mjs"
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs"
         ],
-        "note": "Fake EP regressions reject reserved imported metadata and truncated LIST/TNGE before FILE PUT. Transport tests reject partial frames and mismatched local PCM CRC before writes. Physical upload HIL remains pending."
+        "note": "Canonical name matches FILE PUT, metadata and fake EP readback after removing filename delimiters. Existing PCM/CRC checks remain in place."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -130,12 +129,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
         "tests": [
-          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
-          "tests/sample-upload-name-normalization.test.mjs"
+          "tests/sample-upload-name-normalization.test.mjs",
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
         ],
-        "note": "The shared PUT guard requires whole s16 frames and the metadata writer forwards only supported keys. Existing copy PCM readback coverage remains active."
+        "note": "Prepared dotted EP names retain their suffix and transfer names remain separate; fake EP still verifies copied PCM."
       }
     },
     {
@@ -232,14 +231,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
+        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
         "tests": [
-          "tests/backup-restore-session-approval.test.mjs",
-          "tests/e2e/backup-dialog-progress.spec.mjs",
           "tests/e2e/my-ep.spec.mjs",
-          "tests/project-write-preview.test.mjs"
+          "tests/backup-restore-session-approval.test.mjs"
         ],
-        "note": "Validate manifest dependencies against the TAR and invalidate a previous project selection. Preview the inactive target and bind both CRCs without relaxing actual FILE admission. Retain verified samples if the project stage fails."
+        "note": "Fake EP legacy ZIP round-trip retains the stored dotted name in FILE PUT and metadata. Existing restore rollback and verification remain active."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -255,12 +252,22 @@
       "paths": [
         "js/ep133/ui/sampleRenameController.js",
         "js/ep133/ui/createEpWorkspace.js",
-        "tests/sample-rename-authority.test.mjs"
+        "tests/sample-rename-authority.test.mjs",
+        "tests/e2e/my-ep.spec.mjs",
+        "js/ep133/sampleFilesystem.js"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
+        "tests": [
+          "tests/sample-rename-authority.test.mjs",
+          "tests/e2e/my-ep.spec.mjs"
+        ],
+        "note": "Fake EP verifies the raw name edit and strict readback of the canonical dotted sample name. Firmware permission remains required."
+      }
     },
     {
       "id": "MEP-PAK-EXPORT",
@@ -315,12 +322,12 @@
       "verification": "**offline integrity staging only, Restore disabled**.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
+        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
         "tests": [
           "tests/official-pak-restore-staging-integration.test.mjs",
           "tests/e2e/backup-dialog-progress.spec.mjs"
         ],
-        "note": "The shared dialog keeps official PAK and PPAK preview read-only. Fake EP observes no mutating FILE traffic when preview rejects an invalid official archive."
+        "note": "Only the legacy ZIP sample path supplies prepared-name flags. Official PAK/PPAK remains offline staging and Restore remains disabled."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

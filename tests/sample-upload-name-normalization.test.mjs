@@ -12,12 +12,21 @@ const CASES=[
   ['SMOKEY KICK 7.wav','smokey kick 7'],
   ['A.Very.Long.File.Name.WAV','a.very..ile.name'],
   ['Snärë/Bad\\Name.wav','snarebadname'],
-  ['Kick.wav','kick']
+  ['Kick.wav','kick'],
+  ['" Kick ".wav','kick'],
+  ['\\ Kick \\.wav','kick'],
+  ['" ".wav','sample'],
+  ['Kick..wav','kick.'],
+  ['Kick.','kick'],
+  ['.wav','.wav'],
+  ['élan🔔.wav','elan??']
 ];
 
 test('original WAV filenames use the official EP 16-character naming scheme',()=>{
   for(const [filename,expected]of CASES){
-    assert.equal(normalizeFileName(filename),expected,filename);
+    const prepared=normalizeFileName(filename);
+    assert.equal(normalizeSampleName(prepared),prepared,filename);
+    assert.equal(prepared,expected,filename);
     assert.ok(expected.length<=16);
   }
 });
@@ -51,6 +60,8 @@ test('upload passes the same normalized name to FILE_PUT, create metadata and ME
     });
     assert.equal(id,9);
     assert.deepEqual(calls.map(c=>c[0]),['PUT','SET','INIT']);
+    assert.equal(calls[0][1].filename,calls[0][1].metadata.name,filename);
+    assert.equal(calls[0][1].metadata.name,calls[1][2].name,filename);
     assert.equal(calls[0][1].filename,expected);
     assert.equal(calls[0][1].metadata.name,expected);
     assert.equal(calls[1][2].name,expected);

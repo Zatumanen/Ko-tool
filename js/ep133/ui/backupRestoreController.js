@@ -698,6 +698,8 @@ export function createBackupRestoreController({
           const fileId=await fileOps.uploadSampleToSlot({
             data:sample.data,
             filename:sample.name||('sample-'+pad(item.slot)),
+            filenameIsPrepared:true,
+            metadataNameIsPrepared:true,
             parentId:sounds.nodeId,
             destinationId:item.slot,
             metadata,
