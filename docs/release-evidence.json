@@ -54,12 +54,25 @@
         "js/ep133/deviceOperationCoordinator.js",
         "js/ep133/fileTransport.js",
         "js/ep133/evidenceRegistry.js",
-        "tests/filesystem-intent-session.behavior.test.mjs"
+        "tests/filesystem-intent-session.behavior.test.mjs",
+        "js/ep133/packing.js",
+        "tests/ep133-packing.test.mjs",
+        "tests/ep-file-golden-replay.behavior.test.mjs",
+        "tests/filesystem-capture-replay.behavior.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "82bc6ce0e429dbd2f0b6d5fb1c61cf002f600d1f",
+        "tests": [
+          "tests/ep133-packing.test.mjs",
+          "tests/ep-file-golden-replay.behavior.test.mjs",
+          "tests/filesystem-capture-replay.behavior.test.mjs"
+        ],
+        "note": "Packed7 preserves the documented wire layout and in-place decode. Buffer reuse, all 256 byte values, boundaries, 120 recorded FILE frames and production-session replay are verified separately from hardware acceptance."
+      }
     },
     {
       "id": "MEP-UPLOAD",
