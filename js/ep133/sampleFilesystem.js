@@ -23,18 +23,29 @@ export function stripSampleUploadPrefix(name){
  * Never mistake that dot for a file extension during a second normalization.
  */
 export function normalizeSampleName(name){
-  let value=String(name||'sample');
-  value=value.replace(/\//g,'').trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[^\x20-\x7F]/g,'?').replace(/[\\"]/g,'');
-  if(value.length>16)value=value.substring(0,7)+'.'+value.substring(value.length-8);
-  return value.toLowerCase()||'sample';
+  const decomposed=String(name||'').normalize('NFD');
+  let text='';
+  for(const character of decomposed){
+    if(character==='/'||character==='\\'||character==='"'||/\p{Diacritic}/u.test(character))continue;
+    text+=character;
+  }
+  // Strip edge whitespace once delimiters can no longer hide it.
+  const trimmed=text.trim();
+  let ascii='';
+  for(let index=0;index<trimmed.length;index++){
+    const unit=trimmed.charCodeAt(index);
+    ascii+=unit>=0x20&&unit<=0x7f?trimmed[index].toLowerCase():'?';
+  }
+  if(ascii.length>16)return ascii.slice(0,7)+'.'+ascii.slice(-8);
+  return ascii||'sample';
 }
 
 /** Convert an original filename (with optional extension) to an EP name once. */
 export function normalizeFileName(name,stripSlotPrefix=false){
-  let value=String(name||'sample.wav');
-  if(stripSlotPrefix)value=stripSampleUploadPrefix(value);
-  value=value.split('.').slice(0,-1).join('.')||value;
-  return normalizeSampleName(value);
+  const filename=String(name||'sample.wav');
+  const basename=stripSlotPrefix?stripSampleUploadPrefix(filename):filename;
+  const extension=basename.lastIndexOf('.');
+  return normalizeSampleName(extension>0?basename.slice(0,extension):basename);
 }
 
 const SAMPLE_WRITABLE_METADATA_KEYS=new Set([
@@ -206,7 +217,7 @@ export function createTransferFileName(sourceId,targetId){
 export async function uploadSampleToSlotWithTransport({
   file,data,filename,parentId,destinationId,metadata={},expectedPcmCrc32,
   allowedPlayModes=null,allowAdvancedMetadata=true,allowedBarValues=null,barWriteMode='preserve',
-  metadataNameIsPrepared=false,
+  filenameIsPrepared=false,metadataNameIsPrepared=false,
   onProgress,onCreated
 },{
   putFile,setFileMetadata,initFileSystem
@@ -216,7 +227,7 @@ export async function uploadSampleToSlotWithTransport({
 
   if(!(data instanceof Uint8Array)||!data.byteLength)throw new Error('Sample upload requires prepared PCM bytes.');
   const name=filename||file?.name||'sample.wav';
-  const wireName=normalizeFileName(name);
+  const wireName=filenameIsPrepared?normalizeSampleName(name):normalizeFileName(name);
   const displayName=metadataNameIsPrepared
     ?normalizeSampleName(metadata?.name||name)
     :normalizeFileName(metadata?.name||name);

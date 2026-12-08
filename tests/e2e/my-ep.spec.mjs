@@ -337,6 +337,13 @@ test('My EP Projects view lists and inspects projects without sending any mutati
 test('My EP backup restore and recovery UI safely restores inactive P02 plus an empty sample dependency',async({page})=>{
   await installFake(page);
   await openMyEp(page);
+  const name=page.locator('[data-slot="8"] [data-name-input]');
+  await name.dblclick();
+  await name.fill('bright..kick.wav');
+  await name.press('Enter');
+  const sampleName=()=>page.evaluate(()=>window.__fakeEp.snapshot().find(s=>s.id===8));
+  await expect.poll(async()=>(await sampleName())?.meta?.name).toBe('bright..kick');
+  const backupStart=await page.evaluate(()=>window.__fakeEp.requestLog.length);
   await page.evaluate(()=>{
     window.__savedBackupFiles=[];
     window.showSaveFilePicker=async options=>{
@@ -391,9 +398,9 @@ test('My EP backup restore and recovery UI safely restores inactive P02 plus an 
   expect(deviceBackup.name).toContain('device');
   expect(deviceBackup.size).toBeGreaterThan(saved.size);
 
-  const backupMutationLog=await page.evaluate(()=>window.__fakeEp.requestLog.filter(item=>
+  const backupMutationLog=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).filter(item=>
     item.command===5&&(item.sub===2||item.sub===6||item.sub===12||(item.sub===7&&item.type===1))
-  ));
+  ),backupStart);
   expect(backupMutationLog).toEqual([]);
 
   await page.evaluate(()=>window.__fakeEp.removeSample(8));
@@ -415,6 +422,7 @@ test('My EP backup restore and recovery UI safely restores inactive P02 plus an 
 
   await expect.poll(()=>page.evaluate(()=>window.__fakeEp.snapshot().some(item=>item.id===8)),{timeout:15000}).toBe(true);
   await expect(page.locator('#ep133-status')).toContainText('RESTORE P02 VERIFIED',{timeout:15000});
+  expect(await sampleName()).toMatchObject({name:'bright..kick',meta:{name:'bright..kick'}});
 
   const mutationLog=await page.evaluate(()=>window.__fakeEp.requestLog.filter(item=>
     item.command===5&&(item.sub===2||item.sub===6||(item.sub===7&&item.type===1))
