@@ -237,7 +237,7 @@
     name:'sounds',
     max_capacity:capacity,
     free_space_in_bytes:capacity-used,
-    formats:[{type:'pcm',formats:[{format:'s16',channels:[1,2],samplerate:{native:46875,range:[8000,46875]}}]}],
+    formats:[{type:'pcm',formats:[{format:'s16',channels:[1,2],'samplerate.native':46875,'samplerate.range':[8000,46875]}]}],
     tabs:[
       {name:'KICK',range:[1,99],color:1},
       {name:'SNARE',range:[100,199],color:1},

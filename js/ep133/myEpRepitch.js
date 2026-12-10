@@ -1,5 +1,5 @@
-import {prepareEp133Sample, prepareTeenageMetadata} from './audio.js?v=20261001-1';
-import {processAudio} from '../audio/processor.js?v=20261001-1';
+import {assertEpSampleRate, getTargetSampleRate, parseWavAudioMeta, prepareEp133Sample, prepareTeenageMetadata} from './audio.js?v=20261001-1';
+import {PRESETS, processAudio} from '../audio/processor.js?v=20261001-1';
 import {classifyRepitchInput} from './repitchProvenance.js?v=20261113-1';
 import {readAudioFile} from '../audio/inputLimits.js';
 
@@ -88,6 +88,7 @@ export async function prepareMyEpRepitchSample(file, {
   prepareDirect = prepareEp133Sample,
   convert = processAudio
 } = {}) {
+  if (targetSampleRate != null) assertEpSampleRate(targetSampleRate, 'target sample rate');
   const bytes = new Uint8Array(await readAudioFile(file));
   const verdict = await classifyRepitchInput(bytes, {filename: file.name});
   if (verdict.kind === 'trusted') {
@@ -105,10 +106,20 @@ export async function prepareMyEpRepitchSample(file, {
   // Repeat the preflight rule at preparation time: the file may have been
   // replaced between user confirmation and the guarded device transaction.
   assertRawRepitchMetadataSafe(verdict);
+  const validateOutputChannels = channels => {
+    if (targetSampleRate == null)
+      getTargetSampleRate({channels, sample_rate: PRESETS.hi.sampleRate}, formats);
+  };
+  const wav = parseWavAudioMeta(bytes);
+  if (wav) {
+    assertEpSampleRate(wav.rate, 'source sample rate');
+    validateOutputChannels(Math.min(wav.channels, 2));
+  }
   onProgress?.(5, {status: 'repitch x2'});
   const transformed = await convert(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), {
     fidelity: 'hi', channels: 'original', playmode: 'original', autoTrim: false
   }, {
+    validateOutputChannels,
     progress: (progress, label) => onProgress?.(Math.min(75, progress * 75), {
       status: 'repitch x2', label
     })

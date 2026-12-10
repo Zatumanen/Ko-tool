@@ -150,6 +150,8 @@ export async function processAudio(input,{
   };
   stage(0,.05,'Decoding');
   let buffer=await decodeAudio(input,ctx);
+  const outputChannels=resolveOutputChannels(buffer.numberOfChannels,channels);
+  hooks.validateOutputChannels?.(outputChannels);
   const sourceStorage=estimateDirectEpStorage({
     frames:buffer.length,sampleRate:buffer.sampleRate,channels:buffer.numberOfChannels
   });
@@ -159,7 +161,7 @@ export async function processAudio(input,{
     buffer=await trimSilence(buffer,-60,.1,hooks);
   }
   stage(2,.35,'Channels');
-  buffer=await convertChannels(buffer,resolveOutputChannels(buffer.numberOfChannels,channels),hooks);
+  buffer=await convertChannels(buffer,outputChannels,hooks);
   stage(3,.55,'Speed ×2 · reference resampler');
   buffer=await speedAndResample(buffer,EP_REPITCH_FACTOR,preset.sampleRate,hooks);
   stage(4,.82,'Normalize');
