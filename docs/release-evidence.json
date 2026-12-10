@@ -92,18 +92,20 @@
         "js/ep133/sampleFilesystem.js",
         "js/audio/inputLimits.js",
         "tests/sample-upload-name-normalization.test.mjs",
-        "tests/ep133-audio-metadata.test.mjs"
+        "tests/ep133-audio-metadata.test.mjs",
+        "tests/ep133-target-sample-rate.test.mjs",
+        "tests/e2e/ep-target-sample-rate.spec.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "afda18abf392a5ff2588d5d1ef8bc8ac55a58eea",
+        "baseSha": "fb6d4239ac155d112ce3c13853fca9a9f25ef400",
         "tests": [
-          "tests/ep133-audio-metadata.test.mjs",
-          "tests/e2e/sample-upload-pcm-readback.spec.mjs"
+          "tests/ep133-target-sample-rate.test.mjs",
+          "tests/e2e/ep-target-sample-rate.spec.mjs"
         ],
-        "note": "WAV/TNGE metadata validates own fields, finite numeric values and loop pairs while preserving confirmed priority, numeric strings and export metadata. Existing PCM readback and REPITCH hardware gates stay distinct."
+        "note": "Independent PCM rate selection uses dotted EP fields, covers HI/MID/LO direct WAV and blocks FILE PUT for invalid rates with REPITCH on or off. The capability fixture is synthetic. Physical acceptance remains pending."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -363,17 +365,19 @@
         "js/audio/independent/wav.js",
         "tests/independent-audio-containers.test.mjs",
         "js/audio/inputLimits.js",
-        "tests/ep133-audio-metadata.test.mjs"
+        "tests/ep133-audio-metadata.test.mjs",
+        "tests/ep133-target-sample-rate.test.mjs",
+        "tests/e2e/ep-target-sample-rate.spec.mjs"
       ],
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "afda18abf392a5ff2588d5d1ef8bc8ac55a58eea",
+        "baseSha": "fb6d4239ac155d112ce3c13853fca9a9f25ef400",
         "tests": [
-          "tests/ep133-audio-metadata.test.mjs",
-          "tests/e2e/my-ep-repitch.spec.mjs"
+          "tests/ep133-target-sample-rate.test.mjs",
+          "tests/e2e/ep-target-sample-rate.spec.mjs"
         ],
-        "note": "WAV/TNGE metadata validates own fields, finite numeric values and loop pairs while preserving confirmed priority, numeric strings and export metadata. Existing PCM readback and REPITCH hardware gates stay distinct."
+        "note": "Independent PCM rate selection uses dotted EP fields, covers HI/MID/LO direct WAV and blocks FILE PUT for invalid rates with REPITCH on or off. The capability fixture is synthetic. Physical acceptance remains pending."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -398,17 +402,18 @@
         "tests/resampler-zip.test.mjs",
         "tests/independent-src-memory.test.mjs",
         "js/audio/inputLimits.js",
-        "tests/independent-audio-containers.test.mjs"
+        "tests/independent-audio-containers.test.mjs",
+        "tests/ep133-target-sample-rate.test.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "7ef286fcedac90d318d41b35c1aa1e02c23c4a3b",
+        "baseSha": "fb6d4239ac155d112ce3c13853fca9a9f25ef400",
         "tests": [
           "tests/audio-pipeline-golden.test.mjs",
-          "tests/independent-audio-containers.test.mjs"
+          "tests/ep133-target-sample-rate.test.mjs"
         ],
-        "note": "Input and decode budgets have targeted regressions. Synthetic pipeline coverage and original Phase 2 comparison remain separate. DSP and the scoped owner exception are unchanged."
+        "note": "My EP validates the decoded output layout before the shared PCM pipeline. SpeedUppercut HI/MID/LO, presets, DSP stages and PCM goldens are unchanged. Physical playback remains pending."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

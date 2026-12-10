@@ -73,6 +73,25 @@ does not establish the types or bounds of fields it does not show.
 The validators were written from the repository contracts, fixture evidence
 and regression cases. No U02 implementation was imported.
 
+### My EP sample rate selection
+
+The ZAT-70 provenance review records the literal `samplerate.range` and
+`samplerate.native` keys within each format descriptor. The independent
+selector uses that description and the existing golden cases, and fake EP
+advertises those same keys. The recorded FILE fixture above confirms the
+sample's `samplerate` field. It does not contain a format descriptor.
+[ZAT-70 decision](https://linear.app/clouded/issue/ZAT-70#comment-a7ca7b3f-e73c-4159-9329-76257677fd38)
+
+- Use the first PCM `s16` entry for the source channel count. A valid range
+  keeps the source rate up to the upper endpoint. Rates below the lower
+  endpoint fail before conversion. A native rate alone is a ceiling.
+- If rate fields are absent, use the existing 46,875 Hz fallback. An invalid
+  applicable rate or range is an error. Source, target and bound rates are
+  whole Hz within the existing FILE write limits.
+- Synthetic regressions cover direct WAV byte preservation at HI/MID/LO
+  rates and no FILE PUT for an invalid advertised rate with My EP REPITCH
+  enabled or disabled. Compatibility on a physical EP remains HIL PENDING.
+
 ## Ordered canonical stages
 
 `EP_AUDIO_PIPELINE_STAGES` in `js/audio/processor.js` is the authoritative

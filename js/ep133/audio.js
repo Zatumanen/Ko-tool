@@ -6,15 +6,32 @@ import{assertAudioFrameBudget,assertAudioInputSize,readAudioFile}from '../audio/
 const DEFAULT_SAMPLE_RATE=46875;
 const DEVICE_AUDIO_FORMAT='s16';
 
+export function assertEpSampleRate(rate,label='sample rate'){
+  if(!Number.isInteger(rate)||rate<3000||rate>768000)
+    throw new Error('Invalid '+label+'.');
+  return rate;
+}
+
 export function getTargetSampleRate(audioMeta,formats=[],fallback=DEFAULT_SAMPLE_RATE){
+  const sourceRate=assertEpSampleRate(audioMeta?.sample_rate,'source sample rate');
   const supported=(Array.isArray(formats)?formats:[])
     .filter(group=>group?.type==='pcm')
     .flatMap(group=>Array.isArray(group.formats)?group.formats:[])
-    .find(format=>String(format?.format||'').includes(DEVICE_AUDIO_FORMAT)&&Array.isArray(format?.channels)&&format.channels.includes(audioMeta?.channels));
-  const rangeMax=Array.isArray(supported?.['samplerate.range'])?supported['samplerate.range'][1]:undefined;
-  const native=supported?.['samplerate.native'];
-  const max=rangeMax||native;
-  return max?Math.min(audioMeta.sample_rate,max):fallback;
+    .find(format=>format?.format===DEVICE_AUDIO_FORMAT&&Array.isArray(format.channels)&&format.channels.includes(audioMeta?.channels));
+  if(supported&&Object.hasOwn(supported,'samplerate.range')){
+    const range=supported['samplerate.range'];
+    if(!Array.isArray(range)||range.length!==2)throw new Error('Invalid EP sample rate range.');
+    const min=assertEpSampleRate(range[0],'EP sample rate range minimum');
+    const max=assertEpSampleRate(range[1],'EP sample rate range maximum');
+    if(min>max)throw new Error('Invalid EP sample rate range.');
+    if(sourceRate<min)throw new Error('Source sample rate is below the EP sample rate range.');
+    return Math.min(sourceRate,max);
+  }
+  if(supported&&Object.hasOwn(supported,'samplerate.native'))
+    return Math.min(sourceRate,assertEpSampleRate(supported['samplerate.native'],'EP native sample rate'));
+  if(supported&&Object.hasOwn(supported,'samplerate'))
+    throw new Error('Invalid EP sample rate descriptor.');
+  return assertEpSampleRate(fallback,'fallback sample rate');
 }
 
 function readAscii(view,offset,length){let s='';for(let i=0;i<length;i++)s+=String.fromCharCode(view.getUint8(offset+i));return s;}
@@ -191,10 +208,13 @@ export function prepareTeenageMetadata(audioMeta,targetSampleRate){
 }
 
 export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDurationSeconds=Infinity}={}){
+  if(targetSampleRate!=null)assertEpSampleRate(targetSampleRate,'target sample rate');
   const source=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes||[]);
   const wav=parseWavAudioMeta(source);
   if(!wav||wav.format!==1||wav.bits!==16||wav.channels<1||wav.channels>2||!(wav.rate>0)||!(wav.dataSize>0))
     return null;
+  assertEpSampleRate(wav.rate,'source sample rate');
+  const target=targetSampleRate??getTargetSampleRate({channels:wav.channels,sample_rate:wav.rate},formats);
   const frames=Math.floor(wav.dataSize/(wav.channels*2));
   if(frames>wav.rate*maxDurationSeconds)throw new Error('Maximum EP-series sample length is '+maxDurationSeconds+' seconds.');
   const audioMeta={
@@ -212,7 +232,6 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDur
   };
   const embedded=parseKo2Metadata(source);
   if(embedded)audioMeta.extra.json=JSON.stringify(embedded);
-  const target=targetSampleRate??getTargetSampleRate(audioMeta,formats);
   if(audioMeta.sample_rate!==target)return null;
   return{
     data:source.slice(wav.dataOffset,wav.dataOffset+wav.dataSize),
@@ -246,6 +265,7 @@ function flattenAudioBuffer(buffer){
 
 export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,onProgress}={}){
   if(!file)throw new Error('No audio file supplied.');
+  if(targetSampleRate!=null)assertEpSampleRate(targetSampleRate,'target sample rate');
   const name=String(file.name||'sample.wav');
   if(!/\.(wav|aif|aiff|aifc|mp3|aac|ogg|flac|m4a)$/i.test(name)&&!String(file.type||'').startsWith('audio/'))throw new Error('Unsupported audio file.');
   const bytes=new Uint8Array(await readAudioFile(file));
@@ -260,12 +280,14 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
   const flac=wav||aiff?null:readFlacStreamInfo(bytes);
   const sourceRate=wav?.rate??aiff?.rate??flac?.rate??readCompressedRate(bytes);
   if(!sourceRate)throw new Error('Could not read audio metadata.');
-  if(sourceRate<3000||sourceRate>768000)throw new Error('Invalid sample rate.');
+  assertEpSampleRate(sourceRate,'source sample rate');
   const validateLength=(frames,rate)=>{
     if(frames>rate*40)throw new Error('Maximum EP-series sample length is 40 seconds.');
   };
   const headerChannels=wav?.channels??aiff?.channels??flac?.channels;
   if(headerChannels&&headerChannels>2)throw new Error('EP-series samples must be mono or stereo.');
+  const selectRate=channels=>targetSampleRate??getTargetSampleRate({channels,sample_rate:sourceRate},formats);
+  let target=headerChannels?selectRate(headerChannels):targetSampleRate;
   if(wav?.frameSize)validateLength(wav.dataSize/wav.frameSize,sourceRate);
   if(aiff)validateLength(aiff.frames,sourceRate);
   if(flac?.frames)validateLength(flac.frames,sourceRate);
@@ -277,13 +299,13 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
     const decoded=await decode(bytes,sourceRate,Boolean(wav?.frameSize));
     validateLength(decoded.length,decoded.sampleRate);
     if(decoded.numberOfChannels>2)throw new Error('EP-series samples must be mono or stereo.');
+    if(target==null||decoded.numberOfChannels!==headerChannels)target=selectRate(decoded.numberOfChannels);
     assertAudioFrameBudget(decoded.length,decoded.numberOfChannels);
     const flattened=flattenAudioBuffer(decoded);
     inputData=flattened.data.buffer;
     channels=flattened.channels;
   }
   const audioMeta={channels,sample_rate:sourceRate,extra};
-  const target=targetSampleRate??getTargetSampleRate(audioMeta,formats);
   onProgress?.(35,{status:'resampling'});
   const output=await resampleReferenceAudioData(inputData,{sourceSampleRate:sourceRate,targetSampleRate:target,inputFormat,outputFormat:'pcm',bitDepth:16,channels});
   const data=output instanceof Uint8Array?output:new Uint8Array(output.buffer||output);
