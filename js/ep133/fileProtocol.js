@@ -21,13 +21,26 @@ const writeString=(view,offset,text,terminate=false)=>{
   if(terminate)view.setUint8(offset+text.length,0);
 };
 
-const TE_SYSEX_HEADER_OVERHEAD=8,TE_SYSEX_FOOTER_OVERHEAD=1;
+const FILE_PAGE_PACKET_RESERVE=12;
+const MAX_FILE_PAGE_INDEX=0xffff;
 
 export function calculateMaxPayloadLength(maxPacketLength){
-  const overhead=TE_SYSEX_HEADER_OVERHEAD+2+TE_SYSEX_FOOTER_OVERHEAD;
-  if(maxPacketLength<=overhead)return 0;
-  const available=maxPacketLength-1-overhead;
-  return available-Math.floor(available/8);
+  if(!Number.isInteger(maxPacketLength)||maxPacketLength<=FILE_PAGE_PACKET_RESERVE||maxPacketLength>0xffffffff)
+    return 0;
+  // Keep the established FILE reserve and round the Packed7 budget up to
+  // a raw byte. Using the full wire budget would change the page boundaries.
+  return Math.ceil((maxPacketLength-FILE_PAGE_PACKET_RESERVE)*7/8);
+}
+
+export function planFileWrite(byteLength,maxPacketLength,operation){
+  assertUnsigned(byteLength,operation+' payload size');
+  if(byteLength===0)throw new Error('EP-series '+operation+' payload is empty.');
+  const maxPayload=calculateMaxPayloadLength(maxPacketLength);
+  if(maxPayload===0)throw new Error('EP-series returned an unusable FILE chunk size.');
+  // Data pages start at index zero. EOF occupies the next index.
+  const eofPage=Math.ceil(byteLength/maxPayload);
+  if(eofPage>MAX_FILE_PAGE_INDEX)throw new Error('EP-series '+operation+' page limit exceeded.');
+  return{maxPayload,eofPage};
 }
 
 export function buildFileInitPayload(maxResponseLength=4*1024*1024){

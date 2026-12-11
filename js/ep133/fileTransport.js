@@ -12,7 +12,7 @@ import{createDeviceOperationCoordinator}from './deviceOperationCoordinator.js?v=
 import{deviceRuntime}from './deviceRuntime.js';
 import{
   readU16 as u16,readU32 as u32,
-  calculateMaxPayloadLength,buildFileInitPayload,buildFileListPayload,parseMetadataResponse,
+  planFileWrite,buildFileInitPayload,buildFileListPayload,parseMetadataResponse,
   buildMetadataGetPayload,parseFileListEntries,buildFileInfoPayload,parseFileInfoResponse,
   buildFileDeletePayload,buildFileMovePayload,parseFileMoveResponse,buildFilePutInitPayload,
   buildFilePutDataPayload,buildMetadataSetPayload,buildMetadataPagedInitPayload,
@@ -190,9 +190,11 @@ async function putFileUnlocked({data,filename,parentId,destinationId,metadata=nu
   if(!Number.isInteger(destinationId)||destinationId<1||destinationId>0xffff)throw new Error('Invalid EP-series destination id.');
   if(!Number.isInteger(parentId)||parentId<0||parentId>65535)throw new Error('Invalid EP-series sample parent.');
   const chunkSize=getCachedChunkSize()||await initFileSystemUnlocked();
+  const byteLength=data.byteLength;
+  const {maxPayload,eofPage}=planFileWrite(byteLength,chunkSize-6,'FILE_PUT');
   let init;
   try{
-    init=await requestFile(TE_SYSEX_FILE,buildFilePutInitPayload(destinationId,parentId,data.byteLength,filename,metadata,{isDirectory,capabilities}),timeout);
+    init=await requestFile(TE_SYSEX_FILE,buildFilePutInitPayload(destinationId,parentId,byteLength,filename,metadata,{isDirectory,capabilities}),timeout);
   }catch(error){
     if(isRequestTimeoutError(error))markDeviceUnsafe('FILE_PUT init timed out after request dispatch; device write state is unknown: '+String(error?.message||error));
     throw error;
@@ -200,20 +202,18 @@ async function putFileUnlocked({data,filename,parentId,destinationId,metadata=nu
   streamOpened=true;
   if(init.rawData.length<2)throw new Error('Invalid EP-series FILE_PUT init response.');
   const fileId=u16(init.rawData,0);
-  const maxPayload=calculateMaxPayloadLength(chunkSize-6);
-  if(maxPayload<=0)throw new Error('EP-series returned an unusable FILE chunk size.');
-  let offset=0,page=0;
-  onProgress?.(0,data.byteLength,{status:'sending',fileId});
-  while(offset<data.byteLength){
-    if(page>0xffff)throw new Error('EP-series FILE_PUT page limit exceeded.');
-    const size=Math.min(maxPayload,data.byteLength-offset);
-    const payload=buildFilePutDataPayload(page,data.subarray(offset,offset+size));
+  let offset=0;
+  onProgress?.(0,byteLength,{status:'sending',fileId});
+  for(let page=0;page<eofPage;page++){
+    const end=Math.min(offset+maxPayload,byteLength);
+    const pageData=data.subarray(offset,end);
+    if(pageData.byteLength!==end-offset)throw new Error('FILE_PUT data length changed after preflight.');
+    const payload=buildFilePutDataPayload(page,pageData);
     await requestFile(TE_SYSEX_FILE,payload,timeout);
-    offset+=size;page+=1;
-    onProgress?.(offset,data.byteLength,{status:'sending',fileId});
+    offset=end;
+    onProgress?.(offset,byteLength,{status:'sending',fileId});
   }
-  if(page>0xffff)throw new Error('EP-series FILE_PUT page limit exceeded.');
-  await requestFile(TE_SYSEX_FILE,buildFilePutDataPayload(page,new Uint8Array(0)),timeout);
+  await requestFile(TE_SYSEX_FILE,buildFilePutDataPayload(eofPage,new Uint8Array(0)),timeout);
   streamClosed=true;
   return fileId;
   }catch(error){
@@ -282,9 +282,10 @@ async function setFileMetadataUnlocked(fileId,metadata,{timeout=2000}={}){
   assertWireFid(fileId,{label:'METADATA_SET id'});
   assertFileMetadata(metadata);
   const chunkSize=getCachedChunkSize()||await initFileSystemUnlocked();
-  const json=JSON.stringify(metadata),jsonBytes=new TextEncoder().encode(json);
+  const json=JSON.stringify(metadata);
   if(json.length<=chunkSize-8){await requestFile(TE_SYSEX_FILE,buildMetadataSetPayload(fileId,metadata),timeout);return;}
-  const data=jsonBytes,maxPayload=calculateMaxPayloadLength(chunkSize-8);
+  const data=new TextEncoder().encode(json);
+  const {maxPayload,eofPage}=planFileWrite(data.byteLength,chunkSize-8,'METADATA SET');
   let streamOpened=false,streamClosed=false;
   try{
     try{
@@ -294,10 +295,13 @@ async function setFileMetadataUnlocked(fileId,metadata,{timeout=2000}={}){
       throw error;
     }
     streamOpened=true;
-    let offset=0,page=0;
-    while(offset<data.byteLength){if(page>0xffff)throw new Error('EP-series metadata SET page limit exceeded.');const size=Math.min(maxPayload,data.byteLength-offset);await requestFile(TE_SYSEX_FILE,buildMetadataPagedDataPayload(page,data.subarray(offset,offset+size)),timeout);offset+=size;page+=1;}
-    if(page>0xffff)throw new Error('EP-series metadata SET page limit exceeded.');
-    await requestFile(TE_SYSEX_FILE,buildMetadataPagedDataPayload(page,new Uint8Array(0)),timeout);
+    let offset=0;
+    for(let page=0;page<eofPage;page++){
+      const end=Math.min(offset+maxPayload,data.byteLength);
+      await requestFile(TE_SYSEX_FILE,buildMetadataPagedDataPayload(page,data.subarray(offset,end)),timeout);
+      offset=end;
+    }
+    await requestFile(TE_SYSEX_FILE,buildMetadataPagedDataPayload(eofPage,new Uint8Array(0)),timeout);
     streamClosed=true;
   }catch(error){
     if(streamOpened&&!streamClosed)markDeviceUnsafe('Paged METADATA SET was interrupted before EOF: '+String(error?.message||error));

@@ -18,6 +18,27 @@ flag bit for the last partial block. Decoding ignores that bit and
 re-encoding clears it, as the previous codec did. The stored capture stays
 intact. The tests replay existing evidence without contacting an EP.
 
+## FILE write page sizing and admission
+
+The independent sizing helper uses the established Packed7 byte budget
+and the approved FILE reserves. For negotiated chunks of 512 and 1024
+bytes, it preserves PUT payloads of 433 and 881 bytes and paged METADATA
+SET payloads of 431 and 879 bytes. The recorded PUT trace shows 433-byte
+data pages and an empty EOF page. The other sizes are regression
+expectations. No implementation was imported from U02.
+[G02 FILE protocol (MIT)](https://github.com/kmorrill/ep-series-sysex/blob/891a905c5faf8b5c7b0ae1bdfee260c21f7417eb/docs/file-protocol.md#writing-a-project-tar) ·
+[ZAT-70 decision](https://linear.app/clouded/issue/ZAT-70#comment-afa6d4a1-e276-41df-bc73-e8a827709321)
+
+The transport obtains the chunk size before opening a write stream. It
+rejects empty transfers, zero-capacity pages and transfers requiring more
+than 65,535 data pages. Page indices start at zero, and EOF consumes the
+next index. At the limit EOF uses index 65,535. The existing single-packet
+METADATA SET selection and encoding are unchanged.
+
+The tests cover rejection before a mutating INIT, the page-count boundary,
+and production replay of the captured PUT. They exercise the FILE stack
+against fake responses. New physical acceptance remains pending.
+
 This workflow is the only accepted path for closing ZAT-8 real-device coverage gaps. Synthetic fixtures remain useful regressions but never become hardware evidence by relabeling.
 
 ## Evidence baseline
