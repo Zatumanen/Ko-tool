@@ -16,4 +16,4 @@ This is not a mandatory interview before every coding task. Existing approved de
 
 Keep conversations in Russian. Avoid repeated discussion of settled details.
 
-Approach credit: https://github.com/mattpocock/skills/tree/main/skills/engineering/grill-with-docs
+Approach credit: https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/grill-with-docs

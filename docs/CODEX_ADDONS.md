@@ -17,7 +17,17 @@ These optional skills complement the compact AGENTS.md and core domain skills al
 
 **REA.** Upstream: https://github.com/morluto/rea. Requires Node 22.x >= 22.19 (or supported newer major) and additional analysis providers for some targets. Static extracted JS/ASAR can be investigated through a reviewed/pinned `rea-agents` CLI without registering a persistent MCP. Do not run `npx ... setup` or edit cloud-wide Codex configuration by default. Native, firmware, WASM, Android and capture analysis have separate prerequisites. See [reference intake](REFERENCE_ANALYSIS.md).
 
-**Matt Pocock.** Adapted workflow concepts, not vendored files: https://github.com/mattpocock/skills . These skills avoid upstream auto issue publishing, mandatory interviews and dependencies on Claude's Skill tool. No full plugin installation.
+**Matt Pocock.** [Feature spec](../.agents/skills/feature-spec/SKILL.md) and
+[session handoff](../.agents/skills/session-handoff/SKILL.md) identify adapted
+workflows; [feature discovery](../.agents/skills/feature-discovery/SKILL.md)
+credits the interview concept as inspiration. Their upstream links pin
+the [reviewed MIT-licensed snapshot](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336),
+not a verified original adaptation revision. The upstream
+[MIT notice](third-party-licenses/matt-pocock/LICENSE) applies to the attributed
+upstream material, not the K.O. Tool repository as a whole. These repository
+instructions are not shipped in Pages. They avoid upstream automatic issue
+publishing, mandatory interviews and dependencies on Claude's Skill tool.
+No upstream plugin is installed.
 
 ## Token and trust limits
 

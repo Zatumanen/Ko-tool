@@ -18,4 +18,4 @@ Produce a document with:
 
 Keep the spec brief unless the feature is genuinely large. Link to canonical docs rather than duplicating their details. Separate simulated evidence from captured or physical-device evidence. Do not automatically post to Linear, create a GitHub issue, commit, push or modify product code.
 
-Credit: https://github.com/mattpocock/skills/tree/main/skills/engineering/to-spec
+Credit: https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/to-spec

@@ -5,16 +5,18 @@
 
 | Checkpoint | SHA |
 | --- | --- |
-| SOURCE_SHA | `379f806c12c362eac258588ab10897a92a8ab2fd` |
-| TESTED_SHA | `379f806c12c362eac258588ab10897a92a8ab2fd` |
-| MERGED_SHA | `379f806c12c362eac258588ab10897a92a8ab2fd` |
+| SOURCE_SHA | `40ff214b33de7b43a4af3b0001d0157258e362c2` |
+| TESTED_SHA | `40ff214b33de7b43a4af3b0001d0157258e362c2` |
+| MERGED_SHA | `40ff214b33de7b43a4af3b0001d0157258e362c2` |
 | PUBLISHED_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 | LIVE_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 
 Pages evidence · MATCH.
 
-[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/48869899181) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/226) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-12-20](https://zatumanen.github.io/Ko-tool/build-version.json)
+[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/50662397366) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/229) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-12-20](https://zatumanen.github.io/Ko-tool/build-version.json)
 <!-- RELEASE_EVIDENCE_END -->
+
+**20 December software checkpoint.** Post-merge CI for PR #229 passed 1188 Node, 199 Chromium source and 2 Pages-dist tests. Synthetic EP-133 and EP-40 on OS 2.6.1, plus EP-40 on OS 2.5.1, exercised the full read of /sounds metadata, distinct bank labels and boundaries, and no FILE mutation. Physical 2.6.1 bank metadata has not been verified. The live build remains separate; this is not an RC or a publication decision.
 
 **24 November software checkpoint.** `main@e4ee8efadf4015463d4545d6cdc45e3ce5e7c43f` includes D-01 WAV validation from [PR #208](https://github.com/Zatumanen/Ko-tool/pull/208). [Post-merge CI #45391253978](https://github.com/Zatumanen/Ko-tool/actions/runs/45391253978) passed all four jobs (1097 Node, 173 Chromium source, 2 Chromium Pages-dist). Physical upload and REPITCH playback acceptance are HIL PENDING.
 
