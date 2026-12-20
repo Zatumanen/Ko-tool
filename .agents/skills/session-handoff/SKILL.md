@@ -19,4 +19,4 @@ Include:
 
 Target <= 1000 words; prefer <= 500. Do not paste archives, large logs, private captures, tokens, machine-identifying device IDs or raw protocol dumps. Never present fake EP tests as real hardware results. A handoff is navigation, not proof of current code.
 
-Reference: https://github.com/mattpocock/skills/tree/main/skills/productivity/handoff
+Reference: https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/productivity/handoff
