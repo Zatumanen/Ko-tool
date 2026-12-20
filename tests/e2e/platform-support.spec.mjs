@@ -1,3 +1,4 @@
+import{readFile}from 'node:fs/promises';
 import{test,expect}from '@playwright/test';
 
 const wav=(frames=2400,sampleRate=48000)=>{
@@ -89,4 +90,40 @@ test('absence of File System Access save picker uses normal browser WAV download
   await page.locator('.result-item .download').last().click();
   const download=await downloadEvent;
   expect(download.suggestedFilename()).toMatch(/platform-fallback.*\.wav$/);
+});
+
+test('without folder upload or save picker, Select Files converts two WAVs and downloads a valid result',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined});
+    Object.defineProperty(HTMLInputElement.prototype,'webkitdirectory',{configurable:true,value:undefined});
+  });
+  await page.goto('/');
+  await expect(page.locator('#platform-notice')).toBeVisible();
+  await expect(page.locator('#platform-notice')).toContainText('normal download flow');
+
+  await expect(page.locator('#platform-notice')).toContainText('Use Select Files instead');
+  await expect(page.getByRole('button',{name:'Select Folder',exact:true})).toBeDisabled();
+
+  const chooserEvent=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Select Files',exact:true}).click();
+  const chooser=await chooserEvent;
+  expect(chooser.isMultiple()).toBe(true);
+  await chooser.setFiles([
+    {name:'platform-fallback-a.wav',mimeType:'audio/wav',buffer:wav()},
+    {name:'platform-fallback-b.wav',mimeType:'audio/wav',buffer:wav(3200)}
+  ]);
+  const rows=page.locator('.result-item');
+  await expect(rows).toHaveCount(2,{timeout:15000});
+  const previewClose=page.locator('#preview-window .preview-close');
+  if(await previewClose.isVisible())await previewClose.click();
+  const downloadEvent=page.waitForEvent('download');
+  await rows.last().getByRole('button',{name:'Download',exact:true}).click();
+  const download=await downloadEvent;
+  expect(download.suggestedFilename()).toMatch(/platform-fallback-[ab].*\.wav$/);
+  expect(await download.failure()).toBeNull();
+  const bytes=await readFile(await download.path());
+  expect(bytes.length).toBeGreaterThan(44);
+  expect(bytes.toString('ascii',0,4)).toBe('RIFF');
+  expect(bytes.toString('ascii',8,12)).toBe('WAVE');
+  expect(bytes.readUInt32LE(4)+8).toBe(bytes.length);
 });
