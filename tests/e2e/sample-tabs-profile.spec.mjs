@@ -21,10 +21,17 @@ const open=async(page,sku,tabs,os='2.5.1')=>{
 for(const [sku,tabs,names] of [
   ['TE032AS001',undefined,['KICK','SNARE','CYMB','PERC','BASS','MELOD','LOOP','USER 1','USER 2','SFX']],
   ['TE032AS005',[{name:'bad',range:[7,1]}],['DRUMS','PHRASES','INSTR','ONE SHOT','SFX','USER']],
-  ['TE032AS006',[{name:'bad',range:[7,1]}],['SAMPLES']]
+  ['TE032AS006',[{name:'bad',range:[7,1]}],['001–099','100–199','200–299','300–399','400–499','500–599','600–699','700–799','800–899','900–999']]
 ])test(sku+' uses its own library navigation when folder tabs are absent or invalid',async({page})=>{
   await open(page,sku,tabs);
   await expect(page.locator('#ep133-sample-tabs button')).toHaveText(names);
+});
+test('Riddim 2.6.1 without device banks can reach slots 900 and 999 directly',async({page})=>{
+  await open(page,'TE032AS006',undefined,'2.6.1');
+  await page.getByRole('button',{name:'900–999',exact:true}).click();
+  await expect(page.locator('[data-slot="900"]')).toBeVisible();
+  await expect(page.locator('[data-slot="7"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="999"]')).toHaveCount(1);
 });
 test('custom device groups keep their navigation, search and selection',async({page})=>{
   await open(page,'TE032AS001',[{name:'High',range:[100,999]},{name:'Low',range:[1,99]}]);

@@ -38,6 +38,12 @@ const COMMON_MODES=Object.freeze(['oneshot','key','legato']);
 const SETTINGS_SIZES=Object.freeze([222,224]);
 const FX_SIZES=Object.freeze([144,152,160]);
 const GENERIC_TABS=Object.freeze([{name:'SAMPLES',range:Object.freeze([1,999])}]);
+// Numeric navigation pages for EP-40 firmware that supplies no usable tabs.
+// These are slot bounds, not factory sound categories or write permissions.
+const EP40_SLOT_TABS=Array.from({length:10},(_,index)=>{
+  const first=index===0?1:index*100,last=index*100+99;
+  return{name:String(first).padStart(3,'0')+'–'+String(last).padStart(3,'0'),range:[first,last]};
+});
 const EP133_TABS=Object.freeze([
   {name:'KICK',range:[1,99]},
   {name:'SNARE',range:[100,199]},
@@ -96,7 +102,7 @@ export const DEVICE_COMPATIBILITY_MATRIX=Object.freeze({
   project('ep1320',{reason:'EP-1320 project authoring has not been hardware-verified.'})),
   TE032AS006:record('TE032AS006','EP-40',{
     beta:'0.4.7',production:'1.0.5'
-  },ui('ep40','MY EP-40','RIDDIM',[...COMMON_MODES,'loop'],GENERIC_TABS),
+  },ui('ep40','MY EP-40','RIDDIM',[...COMMON_MODES,'loop'],EP40_SLOT_TABS),
   project('ep40',{
     padRecordSize:29,acceptedPadRecordSizes:[29],patternDialect:'ep40',patternHeaderSize:6,
     settingsSizes:SETTINGS_SIZES,fxSettingsSizes:FX_SIZES,scenesSize:712,

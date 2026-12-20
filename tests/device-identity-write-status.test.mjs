@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import{createDeviceView}from '../js/ep133/ui/deviceView.js';
+import{getEpDeviceProfile}from '../js/ep133/deviceProfile.js';
+
+test('My EP distinguishes firmware-scoped read-only mode from verified transfer scope',()=>{
+  let status;
+  const deviceName={textContent:'MY EP',ownerDocument:{createElement:()=>({})},after(node){status=node;}};
+  const view=createDeviceView({deviceName,getDeviceProfile:getEpDeviceProfile});
+  view.renderIdentity({});
+  assert.ok(!status||status.hidden);
+  const identity=(sku,os_version)=>({connected:true,device:{sku,metadata:{os_version}}});
+  view.renderIdentity(identity('TE032AS006','2.6.1'));
+  assert.match(status.textContent,/OS 2\.6\.1 · SAMPLE TRANSFER/);
+  assert.match(status.textContent,/writes unverified for firmware/i);
+  assert.equal(status.hidden,false);
+  view.setIdentityStatusAvailable(false);
+  assert.equal(status.hidden,true);
+  view.setIdentityStatusAvailable(true);
+  assert.equal(status.hidden,false);
+  const lastDeviceName=deviceName.textContent;
+  view.renderIdentity({});
+  assert.equal(status.hidden,true);
+  view.setIdentityStatusAvailable(true);
+  assert.equal(status.hidden,true);
+  assert.equal(deviceName.textContent,lastDeviceName);
+  view.renderIdentity(identity('TE032AS006','2.5.1'));
+  assert.equal(status.textContent,'OS 2.5.1');
+  assert.equal(status.hidden,false);
+  view.renderIdentity(identity('TE032AS005','2.6.1'));
+  assert.match(status.textContent,/writes unverified for device/i);
+});
