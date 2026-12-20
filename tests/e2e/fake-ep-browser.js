@@ -230,6 +230,7 @@
       });
     }
   };
+  let sampleTabs; // Captured EP-133 folder responses omit tabs.
   const soundsMeta=()=>{
     const used=[...samples.values()].reduce((n,s)=>n+(s.reportedSize??s.data.length),0);
     const capacity=used>64000000?128000000:64000000;
@@ -238,18 +239,7 @@
     max_capacity:capacity,
     free_space_in_bytes:capacity-used,
     formats:[{type:'pcm',formats:[{format:'s16',channels:[1,2],'samplerate.native':46875,'samplerate.range':[8000,46875]}]}],
-    tabs:[
-      {name:'KICK',range:[1,99],color:1},
-      {name:'SNARE',range:[100,199],color:1},
-      {name:'CYMB',range:[200,299],color:1},
-      {name:'PERC',range:[300,399],color:1},
-      {name:'BASS',range:[400,499],color:1},
-      {name:'MELOD',range:[500,599],color:1},
-      {name:'LOOP',range:[600,699],color:1},
-      {name:'USER 1',range:[700,799],color:2},
-      {name:'USER 2',range:[800,899],color:2},
-      {name:'SFX',range:[900,999],color:3}
-    ]
+    ...(sampleTabs===undefined?{}:{tabs:sampleTabs})
   };};
 
   class Input{
@@ -509,6 +499,7 @@
     input.state='connected';output.state='connected';access.onstatechange?.({port:input});
   };
   window.__fakeEp={
+    setSampleTabs:value=>{sampleTabs=value;},
     setGreetBaseSku:value=>{greetBaseSku=value;},
     addForeignMidiInput(){foreignInput=new Input();foreignInput.id='foreign-private-port';access.inputs.set(foreignInput.id,foreignInput);},
     emitMidi:(data,timeStamp=performance.now())=>input.emit(Uint8Array.from(data),timeStamp),

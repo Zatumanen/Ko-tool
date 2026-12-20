@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import{createSampleStore}from '../js/ep133/sampleStore.js';
+import{createSampleLibrarySyncController}from '../js/ep133/ui/sampleLibrarySync.js';
+import * as memory from '../js/ep133/sampleMemory.js';
+import{getEpDeviceProfile}from '../js/ep133/deviceProfile.js';
+
+for(const sku of ['TE032AS001','TE032AS005','TE032AS006','unknown']){
+  test('missing, empty and malformed tabs fall back to the active profile: '+sku,()=>{
+    const {fallbackTabs}=getEpDeviceProfile(sku);
+    for(const value of [undefined,null,{},[],[null,{name:'bad',range:[999,1]}],[{name:' ',range:[1,2]}],[{name:'bad',range:'12'}]]){
+      assert.deepEqual(memory.resolveSampleTabs(value,fallbackTabs),fallbackTabs);
+    }
+    assert.ok(fallbackTabs.every(tab=>!Object.hasOwn(tab,'color')));
+  });
+}
+test('valid device ranges override profile, keep order and labels, ignore bad entries and color',()=>{
+  const source=[{name:'SYNTH',range:[808,999],color:9},{name:'broken',range:[0,1000]},{name:'Vox',range:[1,41]}];
+  const result=memory.resolveSampleTabs(source,getEpDeviceProfile('TE032AS006').fallbackTabs);
+  assert.deepEqual(result,[{name:'SYNTH',range:[808,999]},{name:'Vox',range:[1,41]}]);
+  assert.notEqual(result[0].range,source[0].range);
+});
+
+
+test('complete GET without tabs withdraws a custom bank; an event without tabs preserves it',()=>{
+  const store=createSampleStore();
+  const tabs=[{name:'VOCALS',range:[8,52]}];
+  store.setSoundsMetadata({tabs,formats:['pcm']});
+  store.mergeSoundsMetadata({free_space_in_bytes:123});
+  assert.deepEqual(store.getSoundTabs(),tabs);
+  store.mergeSoundsMetadata({free_space_in_bytes:121},{complete:true});
+  assert.deepEqual(store.getSoundTabs(),[]);
+  assert.deepEqual(store.getSoundFormats(),['pcm']);
+});
+
+test('sync paints EP-1320 ranges and hydrates the selected bank first when no supplied tab is valid',async t=>{
+  let paints=0;
+  const tabsEl={style:{setProperty(){paints++;}},querySelectorAll:()=>[]};
+  const previous=globalThis.document;
+  globalThis.document={addEventListener(){}};
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document;});
+  const realMemory=memory.createSampleMemory({tabsEl});
+  const profile=getEpDeviceProfile('TE032AS005');
+  const reads=[];
+  const controller=createSampleLibrarySyncController({
+    captureBatchSession:()=>1,assertBatchSession(){},getActiveDeviceProfile:()=>profile,
+    getMemory:()=>({getSelected:()=>null,getActiveTab:()=>1,setTabs:(...args)=>realMemory.setTabs(...args)}),
+    sampleStore:createSampleStore(),
+    listDirectory:async id=>id===0?[{nodeId:1000,fileName:'/sounds',fileType:'folder'}]:
+      [7,90].map(nodeId=>({nodeId,fileName:'/sounds/test'+nodeId,fileType:'file',fileSize:40})),
+    getFileMetadata:async id=>{if(id===1000)return{tabs:[{name:'bad',range:[6,4]}]};reads.push(id);return{name:'ok'};},
+    setSynchronized(){},setMetadataHydrating(){},updateMutationAvailability(){},closeProperties(){},
+    setGlobalProgress(){},hideGlobalProgress(){},renderDeviceStats(){},setStatus(){},logTechnical(){},
+    reportError:(message,error)=>{throw error;},scheduleHide(){}
+  });
+  await controller.readDevice();
+  assert.match(tabsEl.innerHTML,/PHRASES/);
+  assert.doesNotMatch(tabsEl.innerHTML,/SNARE/);
+  assert.equal(realMemory.getActiveTab(),1);
+  assert.deepEqual(reads,[90,7]);
+  const before=paints;
+  realMemory.setTabs(getEpDeviceProfile('TE032AS005').fallbackTabs);
+  assert.equal(paints,before,'an identical full refresh keeps focused or dragged DOM nodes');
+});

@@ -1,3 +1,4 @@
+import{getEpCompatibility}from './deviceCompatibilityMatrix.js?v=20261008-1';
 import{
   normalizeSampleSearchQuery,matchesSampleSearch,filterSampleSearchResults,formatSampleSearchCount
 }from './ui/globalSearchController.js?v=20261001-1';
@@ -5,18 +6,19 @@ import{
 export const EP_SAMPLE_SLOT_COUNT=999;
 export const EP_SAMPLE_PAGE_SIZE=29;
 
-export const DEFAULT_SAMPLE_TABS=[
-  {name:'KICK',range:[1,99]},
-  {name:'SNARE',range:[100,199]},
-  {name:'CYMB',range:[200,299]},
-  {name:'PERC',range:[300,399]},
-  {name:'BASS',range:[400,499]},
-  {name:'MELOD',range:[500,599]},
-  {name:'LOOP',range:[600,699]},
-  {name:'USER 1',range:[700,799]},
-  {name:'USER 2',range:[800,899]},
-  {name:'SFX',range:[900,999]}
-];
+// The disconnected EP-133 presentation is an alias, not a second tab registry.
+export const DEFAULT_SAMPLE_TABS=getEpCompatibility('TE032AS001').ui.fallbackTabs;
+
+export function resolveSampleTabs(deviceTabs,fallbackTabs){
+  const tabs=[];
+  for(const tab of Array.isArray(deviceTabs)?deviceTabs:[]){
+    if(typeof tab?.name!=='string'||!tab.name.trim()||!Array.isArray(tab.range)||tab.range.length!==2)continue;
+    const [start,end]=tab.range;
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end>EP_SAMPLE_SLOT_COUNT)continue;
+    tabs.push({name:tab.name,range:[start,end]});
+  }
+  return tabs.length?tabs:fallbackTabs;
+}
 
 export function createSampleSlots(entries=[]){
   const slots=Array.from({length:EP_SAMPLE_SLOT_COUNT},(_,i)=>({id:i+1,file:null,meta:null,node:null,nodeId:i+1}));
@@ -739,14 +741,14 @@ export function createSampleMemory({
 
   return{
     projection,
-    setTabs(nextTabs){
-      const normalized=Array.isArray(nextTabs)?nextTabs.map(tab=>({
-        name:String(tab?.name??''),
-        range:[Number(tab?.range?.[0]),Number(tab?.range?.[1])],
-        color:tab?.color
-      })).filter(tab=>tab.name&&Number.isInteger(tab.range[0])&&Number.isInteger(tab.range[1])&&tab.range[0]>=1&&tab.range[1]>=tab.range[0]&&tab.range[1]<=EP_SAMPLE_SLOT_COUNT):[];
-      sampleTabs=normalized.length?normalized:DEFAULT_SAMPLE_TABS;
-      activeTab=Math.min(activeTab,Math.max(0,sampleTabs.length-1));
+    setTabs(nextTabs,preferredIndex=activeTab){
+      const index=Math.min(preferredIndex,Math.max(0,nextTabs.length-1));
+      if(index===activeTab&&nextTabs.length===sampleTabs.length&&nextTabs.every((tab,i)=>{
+        const prior=sampleTabs[i];
+        return tab.name===prior.name&&tab.range[0]===prior.range[0]&&tab.range[1]===prior.range[1];
+      }))return;
+      sampleTabs=nextTabs;
+      activeTab=index;
       renderTabs();render();
     },
     setMutationsEnabled(enabled){mutationsEnabled=!!enabled;render();},

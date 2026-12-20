@@ -572,8 +572,8 @@ test('My EP loads sample-bank tabs from /sounds metadata like the reference tool
   assert.match(source,/fileOps\.listDirectory\(0,'\/'\)/);
   assert.match(source,/fileOps\.listDirectory\(soundsParentId,'\/sounds',onSoundsPage,onSoundEntry\)/);
   assert.match(source,/const soundsMetadata=await fileOps\.getFileMetadata\(soundsParentId\)/);
-  assert.match(source,/const activeTabs=Array\.isArray\(soundsMetadata\?\.tabs\)[\s\S]*activeDeviceProfile\.fallbackTabs/);
-  assert.match(source,/memory\.setTabs\(activeTabs\)/);
+  assert.match(source,/const activeTabs=resolveSampleTabs\(soundsMetadata\?\.tabs,activeDeviceProfile\.fallbackTabs\)/);
+  assert.match(source,/memory\.setTabs\(activeTabs,preferredTabIndex\)/);
 });
 
 test('sample memory creates 999 slots and maps sound node id to slot',()=>{
