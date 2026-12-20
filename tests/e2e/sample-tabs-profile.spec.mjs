@@ -1,9 +1,16 @@
 import{test,expect}from '@playwright/test';
 import{readFile}from 'node:fs/promises';
+import{
+  TE_SYSEX_FILE,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_METADATA_GET,
+  TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_SET_PAGED,
+  TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_MOVED
+}from '../../js/ep133/constants.js';
 
 const fixture=await readFile(new URL('./fake-ep-browser.js',import.meta.url),'utf8');
-const open=async(page,sku,tabs)=>{
-  await page.addInitScript({content:fixture.replace("sku='TE032AS001'","sku='"+sku+"'")});
+const open=async(page,sku,tabs,os='2.5.1')=>{
+  const identity="sku='TE032AS001',osVersion='2.5.1'";
+  expect(fixture).toContain(identity);
+  await page.addInitScript({content:fixture.replace(identity,"sku='"+sku+"',osVersion='"+os+"'")});
   await page.goto('/');
   if(tabs!==undefined)await page.evaluate(value=>window.__fakeEp.setSampleTabs(value),tabs);
   await page.locator('#my-ep-icon').click();
@@ -28,4 +35,23 @@ test('custom device groups keep their navigation, search and selection',async({p
   await page.locator('#ep133-sample-search').fill('kick808');
   await page.locator('[data-slot="7"]').click({modifiers:['Control']});
   await expect(page.locator('[data-slot="7"]')).toHaveClass(/selected/);
+});
+
+// Synthetic names only: these cases establish metadata precedence, not factory layouts or HIL.
+for(const [sku,os,label,secondStart] of [
+  ['TE032AS001','2.6.1','Synthetic KO',500],
+  ['TE032AS006','2.6.1','Synthetic Riddim',700],
+  ['TE032AS006','2.5.1','Synthetic earlier Riddim',800]
+])test(sku+' OS '+os+' uses the attached folder tabs on connect',async({page})=>{
+  await open(page,sku,[{name:label,range:[1,secondStart-1]},{name:'Synthetic second bank',range:[secondStart,999]}],os);
+  const tabs=page.locator('#ep133-sample-tabs button');
+  await expect(tabs).toHaveText([label,'Synthetic second bank']);
+  await tabs.nth(1).click();
+  await expect(page.locator('#ep133-sample-list [data-slot]').first()).toHaveAttribute('data-slot',String(secondStart));
+  const requestLog=await page.evaluate(()=>window.__fakeEp.requestLog);
+  const fileRequests=requestLog.filter(request=>request.command===TE_SYSEX_FILE);
+  expect(fileRequests.some(({sub,type,raw})=>sub===TE_SYSEX_FILE_METADATA&&
+    type===TE_SYSEX_FILE_METADATA_GET&&raw.length===6&&((raw[2]<<8)|raw[3])===1000&&raw[4]===0&&raw[5]===0)).toBe(true);
+  expect(fileRequests.filter(({sub,type})=>[TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_MOVED].includes(sub)||
+    (sub===TE_SYSEX_FILE_METADATA&&[TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_SET_PAGED].includes(type)))).toEqual([]);
 });
