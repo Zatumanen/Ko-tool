@@ -443,7 +443,12 @@
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "de0b05b07e4f9c88208809f8d6c29455276be97a",
+        "tests": ["tests/e2e/folder-import-recovery.spec.mjs"],
+        "note": "The shared app entry point changes Start menu input only. Browser regressions preserve both folder and plain-file drop export paths."
+      }
     },
     {
       "id": "SUC-TO-MYEP",

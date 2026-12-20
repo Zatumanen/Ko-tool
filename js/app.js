@@ -234,15 +234,46 @@ window.addEventListener('DOMContentLoaded',()=>{openMain();makeMainWindowDraggab
     e.target.classList.add('selected');e.target.setAttribute('tabindex','0');e.target.setAttribute('aria-selected','true');e.target.focus();
   });
 });document.querySelector('.playmode-control')?.addEventListener('click',e=>{if(!e.target.classList.contains('list-item'))return;const g=e.currentTarget;g.querySelectorAll('.list-item').forEach(x=>x.classList.remove('selected'));e.target.classList.add('selected')});const startButton=document.querySelector('.start-button'),startMenu=$('start-menu');
-function closeStartMenu(){startMenu?.classList.remove('open');}
-startButton?.addEventListener('click',e=>{e.stopPropagation();startMenu?.classList.toggle('open');});
-document.querySelectorAll('.start-menu-item').forEach(item=>{
-  item.setAttribute('role','menuitem');item.setAttribute('tabindex','0');
-  const activate=()=>{document.querySelectorAll('.start-menu-item').forEach(x=>x.classList.remove('active'));item.classList.add('active');};
-  item.addEventListener('click',e=>{e.stopPropagation();activate()});
-  item.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activate();}});
+const startItems=Array.from(startMenu?.querySelectorAll('.start-menu-item')||[]);
+const isStartOpen=()=>startMenu?.classList.contains('open');
+function closeStartMenu(restoreFocus=false){
+  startMenu?.classList.remove('open');
+  startButton?.setAttribute('aria-expanded','false');
+  if(restoreFocus)startButton?.focus();
+}
+function openStartMenu(focusIndex=null){
+  startMenu?.classList.add('open');
+  startButton?.setAttribute('aria-expanded','true');
+  if(focusIndex!==null)startItems[focusIndex]?.focus();
+}
+startButton?.addEventListener('click',e=>{
+  e.stopPropagation();
+  if(isStartOpen())closeStartMenu();
+  else openStartMenu(e.detail===0?0:null);
 });
-document.addEventListener('click',e=>{if(startMenu?.classList.contains('open')&&!startMenu.contains(e.target)&&e.target!==startButton)closeStartMenu();});
+startButton?.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();openStartMenu(e.key==='ArrowDown'?0:startItems.length-1);
+  }else if(e.key==='Escape'&&isStartOpen()){
+    e.preventDefault();e.stopPropagation();closeStartMenu(true);
+  }else if(e.key==='Tab'&&isStartOpen())closeStartMenu();
+});
+startItems.forEach((item,index)=>{
+  item.setAttribute('role','menuitem');item.setAttribute('tabindex','-1');
+  const activate=()=>{startItems.forEach(x=>x.classList.remove('active'));item.classList.add('active');};
+  item.addEventListener('click',e=>{e.stopPropagation();activate()});
+  item.addEventListener('keydown',e=>{
+    if(e.key==='Tab'){closeStartMenu(true);return;}
+    if(!['Enter',' ','Escape','ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    if(e.key==='Enter'||e.key===' ')activate();
+    else if(e.key==='Escape')closeStartMenu(true);
+    else if(e.key==='Home')startItems[0]?.focus();
+    else if(e.key==='End')startItems[startItems.length-1]?.focus();
+    else startItems[(index+(e.key==='ArrowDown'?1:-1)+startItems.length)%startItems.length]?.focus();
+  });
+});
+document.addEventListener('click',e=>{if(isStartOpen()&&!startMenu.contains(e.target)&&!startButton?.contains(e.target))closeStartMenu();});
 const myEpIcon=$('my-ep-icon');
 const lazyMyEpKeydown=event=>{
   if(event.key!=='Enter'&&event.key!==' ')return;
