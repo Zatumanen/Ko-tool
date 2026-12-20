@@ -285,7 +285,10 @@ export function createSampleStore(){
     emit('sounds-metadata-set',{metadata:getSoundsMetadata()});
     return getSoundsMetadata();
   };
-  const mergeSoundsMetadata=metadata=>{
+  const mergeSoundsMetadata=(metadata,{complete=false}={})=>{
+    // A complete folder GET that omits tabs withdraws the device override.
+    // An event is a delta: missing fields (including tabs) stay unchanged.
+    if(complete)delete soundsMetadata.tabs;
     soundsMetadata={...soundsMetadata,...(metadata&&typeof metadata==='object'?metadata:{})};
     emit('sounds-metadata-merged',{metadata:getSoundsMetadata()});
     return getSoundsMetadata();

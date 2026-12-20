@@ -1,5 +1,5 @@
 import{prioritizeSampleSlots}from '../sampleStore.js?v=20261001-1';
-import{EP_SAMPLE_PAGE_SIZE}from '../sampleMemory.js?v=20261001-1';
+import{EP_SAMPLE_PAGE_SIZE,resolveSampleTabs}from '../sampleMemory.js?v=20261001-1';
 
 export function createSampleLibrarySyncController({
   captureBatchSession,assertBatchSession,
@@ -89,15 +89,13 @@ export function createSampleLibrarySyncController({
       setGlobalProgress('SYNC',8);
       sampleStore.setSoundsMetadata(soundsMetadata);
 
-      const activeTabs=Array.isArray(soundsMetadata?.tabs)&&soundsMetadata.tabs.length
-        ?soundsMetadata.tabs
-        :activeDeviceProfile.fallbackTabs;
-      memory.setTabs(activeTabs);
+      const activeTabs=resolveSampleTabs(soundsMetadata?.tabs,activeDeviceProfile.fallbackTabs);
+      memory.setTabs(activeTabs,preferredTabIndex);
 
       const occupied=sampleStore.getSlots().filter(slot=>slot.file);
       renderDeviceStats(soundsMetadata,occupied.length);
 
-      const activeRange=activeTabs?.[preferredTabIndex]?.range||null;
+      const activeRange=activeTabs[Math.min(preferredTabIndex,activeTabs.length-1)]?.range||null;
       const ordered=prioritizeSampleSlots(occupied,{selectedId:preferredSelectedId,activeRange});
       const pending=[];
       let loaded=0,cached=0;

@@ -37,26 +37,26 @@ export const CAPABILITY_NAMES=Object.freeze({
 const COMMON_MODES=Object.freeze(['oneshot','key','legato']);
 const SETTINGS_SIZES=Object.freeze([222,224]);
 const FX_SIZES=Object.freeze([144,152,160]);
-const GENERIC_TABS=Object.freeze([{name:'SAMPLES',range:Object.freeze([1,999]),color:1}]);
+const GENERIC_TABS=Object.freeze([{name:'SAMPLES',range:Object.freeze([1,999])}]);
 const EP133_TABS=Object.freeze([
-  {name:'KICK',range:[1,99],color:1},
-  {name:'SNARE',range:[100,199],color:1},
-  {name:'CYMB',range:[200,299],color:1},
-  {name:'PERC',range:[300,399],color:1},
-  {name:'BASS',range:[400,499],color:1},
-  {name:'MELOD',range:[500,599],color:1},
-  {name:'LOOP',range:[600,699],color:1},
-  {name:'USER 1',range:[700,799],color:2},
-  {name:'USER 2',range:[800,899],color:2},
-  {name:'SFX',range:[900,999],color:3}
+  {name:'KICK',range:[1,99]},
+  {name:'SNARE',range:[100,199]},
+  {name:'CYMB',range:[200,299]},
+  {name:'PERC',range:[300,399]},
+  {name:'BASS',range:[400,499]},
+  {name:'MELOD',range:[500,599]},
+  {name:'LOOP',range:[600,699]},
+  {name:'USER 1',range:[700,799]},
+  {name:'USER 2',range:[800,899]},
+  {name:'SFX',range:[900,999]}
 ]);
 const EP1320_TABS=Object.freeze([
-  {name:'DRUMS',range:[1,69],color:1},
-  {name:'PHRASES',range:[70,114],color:1},
-  {name:'INSTR',range:[115,127],color:1},
-  {name:'ONE SHOT',range:[128,155],color:1},
-  {name:'SFX',range:[156,220],color:1},
-  {name:'USER',range:[221,999],color:2}
+  {name:'DRUMS',range:[1,69]},
+  {name:'PHRASES',range:[70,114]},
+  {name:'INSTR',range:[115,127]},
+  {name:'ONE SHOT',range:[128,155]},
+  {name:'SFX',range:[156,220]},
+  {name:'USER',range:[221,999]}
 ]);
 const freezeTabs=tabs=>Object.freeze(tabs.map(tab=>Object.freeze({...tab,range:Object.freeze([...tab.range])})));
 const ui=(id,title,name,modes,tabs)=>Object.freeze({

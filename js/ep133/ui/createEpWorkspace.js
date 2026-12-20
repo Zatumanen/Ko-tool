@@ -9,7 +9,7 @@ import{
 }from '../index.js?v=20261001-1';
 import{getDeviceRuntimeSnapshot,onDeviceRuntimeChange}from '../deviceRuntime.js';
 import{TE_SYSEX_FILE_EVENT_METADATA_UPDATED}from '../constants.js';
-import{createSampleMemory}from '../sampleMemory.js?v=20261001-1';
+import{createSampleMemory,resolveSampleTabs}from '../sampleMemory.js?v=20261001-1';
 import{getEpDeviceProfile}from '../deviceProfile.js?v=20261001-1';
 import{createSamplePropertiesController}from './samplePropertiesController.js?v=20261001-1';
 import{createPadMetadataReader,getPadReadAvailability}from '../padMetadataReadOnly.js';
@@ -144,9 +144,11 @@ export function createEpWorkspace({
     event=>event?.type===TE_SYSEX_FILE_EVENT_METADATA_UPDATED&&Number(event?.data?.nodeId)===Number(nodeId),
     {timeout:500}
   );
-  const applySoundsMetadata=metadata=>{
-    const soundsMetadata=sampleStore.mergeSoundsMetadata(metadata||{});
-    if(Array.isArray(metadata?.tabs)&&metadata.tabs.length)memory?.setTabs?.(metadata.tabs);
+  const applySoundsMetadata=(metadata,{complete=false}={})=>{
+    const soundsMetadata=sampleStore.mergeSoundsMetadata(metadata||{},{complete});
+    if(complete||Object.prototype.hasOwnProperty.call(metadata||{},'tabs')){
+      memory?.setTabs(resolveSampleTabs(metadata?.tabs,activeDeviceProfile.fallbackTabs));
+    }
     renderDeviceStats(soundsMetadata,sampleStore.countOccupied());
     return soundsMetadata;
   };
@@ -154,7 +156,7 @@ export function createEpWorkspace({
     const event=await eventPromise;
     const readMetadata=fileOps?.getFileMetadata||getFileMetadata;
     const metadata=event?.data?.metadata||await readMetadata(nodeId);
-    if(Number(nodeId)===Number(sampleStore.getSoundsParentId()))return applySoundsMetadata(metadata);
+    if(Number(nodeId)===Number(sampleStore.getSoundsParentId()))return applySoundsMetadata(metadata,{complete:!event?.data?.metadata});
     if(Number(nodeId)>=1&&Number(nodeId)<=999){
       sampleStore.setMetadata(Number(nodeId),metadata||{});
       propertiesController?.renderIfCurrent(Number(nodeId));
@@ -373,11 +375,8 @@ export function createEpWorkspace({
     if(!soundsParentId)return sampleStore.getSoundsMetadata();
     const readMetadata=fileOps?.getFileMetadata||getFileMetadata;
     const latest=await readMetadata(soundsParentId);
-    const soundsMetadata=latest&&typeof latest==='object'
-      ?sampleStore.mergeSoundsMetadata(latest):sampleStore.getSoundsMetadata();
-    if(Array.isArray(soundsMetadata?.tabs)&&soundsMetadata.tabs.length)memory?.setTabs(soundsMetadata.tabs);
-    renderDeviceStats(soundsMetadata,sampleStore.countOccupied());
-    return soundsMetadata;
+    return latest&&typeof latest==='object'
+      ?applySoundsMetadata(latest,{complete:true}):sampleStore.getSoundsMetadata();
   };
   const sampleUploadController=createSampleUploadController({
     sampleStore,getMemory:()=>memory,getSoundsParentId:()=>sampleStore.getSoundsParentId(),

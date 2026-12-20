@@ -2,7 +2,7 @@ import{canWriteCapability}from './capabilityEvidence.js?v=20261001-1';
 import{resolveDeviceCapabilities}from './deviceCapabilities.js?v=20261001-1';
 import{getEpCompatibility,GENERIC_EP_UI,normalizeEpSku}from './deviceCompatibilityMatrix.js?v=20261008-1';
 
-const cloneTabs=tabs=>tabs.map(tab=>({name:tab.name,range:[...tab.range],color:tab.color}));
+const cloneTabs=tabs=>tabs.map(tab=>({name:tab.name,range:[...tab.range]}));
 
 export function getEpDeviceProfile(sku='',firmware=''){
   const key=normalizeEpSku(sku);
