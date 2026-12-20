@@ -1,4 +1,9 @@
 /* My EP styles extracted from base.css. */
+.ep133-device-identity-status{
+  font-size:10px;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+}
 .ep133-device-stats{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
 .ep133-device-stats>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 7px;border:2px inset var(--win-dark);background:#fff;min-width:0}
 .ep133-device-stats span{font-size:10px;font-weight:bold;color:#555;white-space:nowrap}
@@ -235,10 +240,14 @@
   min-width:0;
   flex:1 1 auto;
   display:flex;
-  align-items:center;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:2px;
   padding:2px 4px;
 }
 .ep133-device-name strong{
+  max-width:100%;
   font-size:16px;
   line-height:18px;
   font-weight:700;

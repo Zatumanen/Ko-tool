@@ -62,3 +62,17 @@ test('sync paints EP-1320 ranges and hydrates the selected bank first when no su
   realMemory.setTabs(getEpDeviceProfile('TE032AS005').fallbackTabs);
   assert.equal(paints,before,'an identical full refresh keeps focused or dragged DOM nodes');
 });
+
+test('Riddim fallback is neutral slot navigation, not a factory category map',()=>{
+  const expected=Array.from({length:10},(_,i)=>{
+    const start=i===0?1:i*100,end=i*100+99;
+    return{name:String(start).padStart(3,'0')+'–'+String(end).padStart(3,'0'),range:[start,end]};
+  });
+  for(const os of ['2.5.1','2.6.1','unverified']){
+    const profile=getEpDeviceProfile('TE032AS006',os);
+    assert.deepEqual(profile.fallbackTabs,expected);
+    assert.deepEqual(memory.resolveSampleTabs([{name:'Device bank',range:[850,999]}],profile.fallbackTabs),
+      [{name:'Device bank',range:[850,999]}]);
+  }
+  assert.deepEqual(getEpDeviceProfile('unknown','2.6.1').fallbackTabs,[{name:'SAMPLES',range:[1,999]}]);
+});

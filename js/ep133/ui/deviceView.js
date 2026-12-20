@@ -13,6 +13,12 @@ export function createDeviceView({
   clearTimeoutFn=timer=>clearTimeout(timer)
 }={}){
   let everConnected=false;
+  let identityStatus=null;
+  let identityStatusAvailable=true;
+  const setIdentityStatusAvailable=available=>{
+    identityStatusAvailable=available;
+    if(identityStatus)identityStatus.hidden=!available||!identityStatus.textContent;
+  };
   let activeProfile=getDeviceProfile();
   let lastDeviceInfo={title:'MY EP',name:''};
   const activityTimers={tx:null,rx:null};
@@ -35,6 +41,28 @@ export function createDeviceView({
     });
     if(title)title.textContent=info.title;
     if(deviceName)deviceName.textContent=info.name;
+    if(state?.connected&&!state.unsafe&&(firmware||activeProfile.sampleTransfers===false)){
+      if(!identityStatus&&deviceName?.ownerDocument&&typeof deviceName.after==='function'){
+        identityStatus=deviceName.ownerDocument.createElement('span');
+        identityStatus.className='ep133-device-identity-status';
+        deviceName.after(identityStatus);
+      }
+      if(identityStatus){
+        const transferEvidence=activeProfile.evidence?.sampleTransfers;
+        const firmwareLabel=firmware?'OS '+firmware:'OS UNKNOWN';
+        const readOnlyReason=transferEvidence?.firmwareMatch===false
+          ?'SAMPLE TRANSFER WRITES UNVERIFIED FOR FIRMWARE'
+          :transferEvidence?.read?'SAMPLE TRANSFER WRITES UNVERIFIED FOR DEVICE':'SAMPLE TRANSFER WRITES NOT ENABLED';
+        const readOnly=activeProfile.sampleTransfers===false;
+        identityStatus.textContent=readOnly?firmwareLabel+' · '+readOnlyReason:firmwareLabel;
+        identityStatus.title=readOnly?transferEvidence?.reason||readOnlyReason:'';
+        identityStatus.hidden=!identityStatusAvailable;
+      }
+    }else if(identityStatus){
+      identityStatus.hidden=true;
+      identityStatus.textContent='';
+      identityStatus.title='';
+    }
     return activeProfile;
   };
 
@@ -71,7 +99,7 @@ export function createDeviceView({
   };
 
   return{
-    setStatus,renderIdentity,setConnectionOverlay,renderStats,pulseMidiActivity,
+    setStatus,renderIdentity,setIdentityStatusAvailable,setConnectionOverlay,renderStats,pulseMidiActivity,
     hasEverConnected:()=>everConnected,
     getActiveProfile:()=>activeProfile
   };

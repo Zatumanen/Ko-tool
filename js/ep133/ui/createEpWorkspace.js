@@ -176,8 +176,13 @@ export function createEpWorkspace({
     mutating=!!value;
     updateMutationAvailability();
   };
+  const updateIdentityStatusAvailability=()=>{
+    deviceView.setIdentityStatusAvailable(!legacyConnectionUnsafe&&
+      runtimeSnapshot?.status!=='disconnected'&&!runtimeUnsafe());
+  };
   const unsubscribeRuntime=onDeviceRuntimeChange(snapshot=>{
     runtimeSnapshot=snapshot;
+    updateIdentityStatusAvailability();
     try{diagnostics.logRuntime(snapshot);}catch{/* Observer only. */}
     updateMutationAvailability();
     if(snapshot?.status==='disconnected'||snapshot?.status==='unsafe'){
@@ -471,6 +476,7 @@ export function createEpWorkspace({
 
   const renderConnection=state=>{
     legacyConnectionUnsafe=!!state?.unsafe;
+    updateIdentityStatusAvailability();
     activeDeviceProfile=deviceView.renderIdentity(state);
     propertiesController?.reset();
     padReadController?.invalidate();
