@@ -212,6 +212,7 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    if(!win.confirm('Replace preset '+(destination+1)+' with a local copy of preset '+(selected+1)+'? This can be undone.'))return;
    const source=structuredClone(currentPreset());
    audio.stop();editConfig(config=>{
+    config.presets??=[];
     const copy={...source,pos:destination,name:((source.name||'PRESET')+' COPY').slice(0,128)};
     const i=config.presets.findIndex((item,index)=>(item.pos??index)===destination);
     if(i>=0)config.presets[i]=copy;else config.presets.push(copy);
