@@ -212,7 +212,7 @@
   let currentPut=null,currentGet=null,debugNextMutation=false,requestCount=0;
   let holdPlayback=false,heldPlayback=null;
   const rejectedUploadSlots=new Set();
-  let rejectedListPage=null,heldListPage=null;
+  let rejectedListPage=null,heldListPage=null,omitNextSoundsRoot=false;
   const delayedListResponses=[];
   const rejectedGetIds=new Set();
   const corruptGetIds=new Set(),truncatedGetIds=new Set();
@@ -365,10 +365,11 @@
         emitLater(response(request,enc.encode('LIST page unavailable\\0'),3));return;
       }
       let body=[];
-      if(node===0)body=[
-        listEntry(1000,CAP.DIR|CAP.READ|CAP.WRITE,0,'sounds'),
-        listEntry(2000,CAP.DIR|CAP.READ,0,'projects')
-      ];
+      if(node===0){
+        if(!omitNextSoundsRoot)body.push(listEntry(1000,CAP.DIR|CAP.READ|CAP.WRITE,0,'sounds'));
+        omitNextSoundsRoot=false;
+        body.push(listEntry(2000,CAP.DIR|CAP.READ,0,'projects'));
+      }
       else if(node===1000)body=[...samples.values()].sort((a,b)=>a.id-b.id).map(s=>listEntry(s.id,flagsFile,s.reportedSize??s.data.length,s.name));
       else if(node===2000)body=[...projects.values()].map(project=>listEntry(project.id,CAP.DIR|CAP.READ,project.data.length,project.name));
       else body=[...padNodes.values()].filter(n=>n.parent===node).map(n=>listEntry(n.id,n.flags,0,n.name));
@@ -562,6 +563,7 @@
       samples.set(id,sample);emitAdded(sample);
     },
     rejectUploadSlot:id=>rejectedUploadSlots.add(Number(id)),
+    omitSoundsFromNextRootList:()=>{omitNextSoundsRoot=true;},
     rejectListPage:page=>{rejectedListPage=page==null?null:Number(page);},
     holdListPage:page=>{heldListPage=page==null?null:Number(page);},
     releaseListPage:()=>{
