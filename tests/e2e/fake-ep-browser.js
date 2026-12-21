@@ -487,6 +487,7 @@
   class Output{
     constructor(){this.id='e2e-output';this.type='output';this.state='connected';this.connection='open';this.sent=[];}
     send(data){
+      if(this.state==='disconnected')throw new DOMException('MIDI output is disconnected.','InvalidStateError');
       const copy=Uint8Array.from(data);this.sent.push(copy);
       if(same(copy,IDENTITY)){emitLater(identityResponse());return;}
       onRequest(parseRequest(copy));
@@ -501,10 +502,14 @@
   });
 
   const disconnect=()=>{
-    input.state='disconnected';output.state='disconnected';access.onstatechange?.({port:input});
+    input.state='disconnected';output.state='disconnected';
+    access.inputs.delete(input.id);access.outputs.delete(output.id);
+    access.onstatechange?.({port:input});
   };
   const reconnect=()=>{
-    input.state='connected';output.state='connected';access.onstatechange?.({port:input});
+    input.state='connected';output.state='connected';
+    access.inputs.set(input.id,input);access.outputs.set(output.id,output);
+    access.onstatechange?.({port:input});
   };
   window.__fakeEp={
     holdNextPlayback:()=>{holdPlayback=true;},

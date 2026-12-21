@@ -88,9 +88,10 @@
         "baseSha": "a1af36560d7fbc91b028c93c2cd09e58a95c9d53",
         "tests": [
           "tests/e2e/sample-tabs-profile.spec.mjs",
-          "tests/sample-tabs-profile.test.mjs"
+          "tests/sample-tabs-profile.test.mjs",
+          "tests/e2e/my-ep.spec.mjs"
         ],
-        "note": "A Chromium Fake EP-40 live metadata reorder keeps selected slot 007 visible and sends no FILE traffic. No protocol writes, guessed labels or new firmware authority."
+        "note": "A Chromium Fake EP-40 live metadata reorder keeps selected slot 007 visible and sends no FILE traffic. No protocol writes, guessed labels or new firmware authority. The Web MIDI fixture now withdraws disconnected ports and refuses sending until replugged; virtual retry intervals cannot resurrect a fake unplugged EP."
       }
     },
     {

@@ -67,6 +67,26 @@ test('My EP keeps FILE offline across a GREET model conflict and reconnects only
     !(item.sub===TE_SYSEX_FILE_METADATA&&item.type===TE_SYSEX_FILE_METADATA_GET))).toEqual([]);
 });
 
+test('My EP stays disconnected through automatic retries until the MIDI ports return',async({page})=>{
+  await page.clock.install();
+  await installFake(page);
+  await openMyEp(page);
+  const start=await page.evaluate(()=>{
+    const index=window.__fakeEp.sentMidi().length;
+    window.__fakeEp.disconnect();
+    return index;
+  });
+  await expect(page.locator('#ep133-status')).toHaveText('DEVICE DISCONNECTED');
+  // Run two 4s auto-connect intervals without relying on real-time sleeps.
+  await page.clock.runFor(8200);
+  await expect(page.locator('#ep133-status')).toHaveText('DEVICE DISCONNECTED');
+  expect(await page.evaluate(index=>window.__fakeEp.sentMidi().slice(index),start)).toEqual([]);
+
+  await page.evaluate(()=>window.__fakeEp.reconnect());
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED · 2 SAMPLES');
+  expect(await page.evaluate(index=>window.__fakeEp.sentMidi().slice(index).length,start)).toBeGreaterThan(0);
+});
+
 test('My EP reads 500 samples (~65 MB) through ordered paginated FILE_LIST requests',async({page})=>{
   await installFake(page);
   await page.goto('/');
