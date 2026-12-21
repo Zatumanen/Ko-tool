@@ -41,7 +41,7 @@ test('sync paints EP-1320 ranges and hydrates the selected bank first when no su
   globalThis.document={addEventListener(){}};
   t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document;});
   const realMemory=memory.createSampleMemory({tabsEl});
-  const profile=getEpDeviceProfile('TE032AS005');
+  const profile=getEpDeviceProfile('TE032AS005','1.5');
   const reads=[];
   const controller=createSampleLibrarySyncController({
     captureBatchSession:()=>1,assertBatchSession(){},getActiveDeviceProfile:()=>profile,
@@ -60,7 +60,7 @@ test('sync paints EP-1320 ranges and hydrates the selected bank first when no su
   assert.equal(realMemory.getActiveTab(),1);
   assert.deepEqual(reads,[90,7]);
   const before=paints;
-  realMemory.setTabs(getEpDeviceProfile('TE032AS005').fallbackTabs);
+  realMemory.setTabs(getEpDeviceProfile('TE032AS005','1.5').fallbackTabs);
   assert.equal(paints,before,'an identical full refresh keeps focused or dragged DOM nodes');
 });
 
@@ -132,4 +132,17 @@ test('sample sync delayed hide respects shared progress and session ownership',a
   session++;
   scheduled.shift()();
   assert.equal(globalProgress.hidden,false,'stale session timer does not hide progress');
+});
+
+test('Medieval named navigation is scoped to documented OS 1.5; device groups retain priority',()=>{
+  const exact=getEpDeviceProfile('TE032AS005','1.5');
+  assert.deepEqual(exact.fallbackTabs.map(tab=>tab.range),[[1,69],[70,114],[115,127],[128,155],[156,220],[221,999]]);
+  for(const firmware of ['0.2.13','1.0.2','1.0.3','1.5.0','2.5.1','']){
+    const other=getEpDeviceProfile('TE032AS005',firmware);
+    assert.deepEqual(other.fallbackTabs,getEpDeviceProfile('TE032AS006',firmware).fallbackTabs,firmware);
+    const device=[{name:'Device caption',range:[1,999]}];
+    assert.deepEqual(memory.resolveSampleTabs(device,other.fallbackTabs),device);
+    assert.equal(other.advancedSampleMetadataWrites,false);
+    assert.equal(other.sampleTransfers,false);
+  }
 });

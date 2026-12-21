@@ -19,13 +19,25 @@ const open=async(page,sku,tabs,os='2.5.1')=>{
   await expect(page.locator('#ep133-status')).not.toContainText('LOADING');
   await expect(page.locator('#ep133-global-progress')).toBeHidden();
 };
-for(const [sku,tabs,names] of [
+for(const [sku,tabs,names,os] of [
   ['TE032AS001',undefined,numberTabs],
-  ['TE032AS005',[{name:'bad',range:[7,1]}],['DRUMS','PHRASES','INSTR','ONE SHOT','SFX','USER']],
+  ['TE032AS005',[{name:'bad',range:[7,1]}],['DRUMS','PHRASES','INSTR','ONE SHOT','SFX','USER'],'1.5'],
+  ['TE032AS005',undefined,numberTabs,'1.0.3'],
   ['TE032AS006',[{name:'bad',range:[7,1]}],numberTabs]
-])test(sku+' uses its own library navigation when folder tabs are absent or invalid',async({page})=>{
-  await open(page,sku,tabs);
-  await expect(page.locator('#ep133-sample-tabs button')).toHaveText(names);
+])test(sku+' '+(os||'2.5.1')+' uses its own library navigation when folder tabs are absent or invalid',async({page})=>{
+  await open(page,sku,tabs,os);
+  const banks=page.locator('#ep133-sample-tabs button');
+  await expect(banks).toHaveText(names);
+  if(sku==='TE032AS005'){
+    await banks.last().click();
+    const slots=page.locator('#ep133-sample-list [data-slot]');
+    await expect(slots.first()).toHaveAttribute('data-slot',os==='1.5'?'221':'900');
+    await expect(slots.last()).toHaveAttribute('data-slot','999');
+  }
+});
+test('Medieval reported banks take priority on an older firmware',async({page})=>{
+  await open(page,'TE032AS005',[{name:'Reported by device',range:[1,999]}],'1.0.3');
+  await expect(page.locator('#ep133-sample-tabs button')).toHaveText(['Reported by device']);
 });
 test('K.O. II 2.6.1 without device tabs retains high slot navigation without assigning names',async({page})=>{
   await open(page,'TE032AS001',[],'2.6.1');

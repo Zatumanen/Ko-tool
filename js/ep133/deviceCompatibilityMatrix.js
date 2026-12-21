@@ -40,10 +40,10 @@ const FX_SIZES=Object.freeze([144,152,160]);
 const GENERIC_TABS=Object.freeze([{name:'SAMPLES',range:Object.freeze([1,999])}]);
 // Numeric navigation pages when a device has no usable or verified named tabs.
 // These are slot bounds, not a model or firmware bank map or write permission.
-const NEUTRAL_SLOT_TABS=Array.from({length:10},(_,index)=>{
+export const NEUTRAL_SLOT_TABS=Object.freeze(Array.from({length:10},(_,index)=>{
   const first=index===0?1:index*100,last=index*100+99;
-  return{name:String(first).padStart(3,'0')+'–'+String(last).padStart(3,'0'),range:[first,last]};
-});
+  return Object.freeze({name:String(first).padStart(3,'0')+'–'+String(last).padStart(3,'0'),range:Object.freeze([first,last])});
+}));
 const EP1320_TABS=Object.freeze([
   {name:'DRUMS',range:[1,69]},
   {name:'PHRASES',range:[70,114]},
