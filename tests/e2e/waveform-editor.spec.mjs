@@ -529,3 +529,22 @@ test('normalization uses the playing range even after trimming to a quiet tail',
  await expect.poll(()=>page.evaluate(()=>window.scheduledPreviewSources.length)).toBe(2);
  expect(await page.evaluate(()=>window.scheduledPreviewGain.gain.value)).toBeCloseTo(1/levels.tail,5);
 });
+
+test('a canvas resize preserves an uncommitted Chop count',async({page})=>{
+  await page.goto('/');
+  await page.locator('#audio-upload').setInputFiles({
+    name:'resize.wav',mimeType:'audio/wav',buffer:wav16Mono(48000,6000)
+  });
+  await page.locator('#preview-window .preview-close').click();
+  await page.locator('.edit-waveform').click();
+  const count=page.locator('[data-chop-target]');
+  await count.fill('4');
+  const canvas=page.locator('[data-waveform-canvas]');
+  const oldHeight=await canvas.evaluate(el=>el.height);
+  await page.setViewportSize({width:540,height:720});
+  await expect.poll(()=>canvas.evaluate(el=>el.height)).not.toBe(oldHeight);
+  await expect(count).toHaveValue('4');
+  await count.press('Tab');
+  await page.locator('[data-chop-mode="even"]').click();
+  await expect(page.locator('[data-chop-status]')).toHaveText('4 SLICES');
+});

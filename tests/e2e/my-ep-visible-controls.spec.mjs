@@ -37,3 +37,50 @@ test('sample controls and selected slot stay inside My EP when banks receive foc
     expect(problems,'viewport '+width+'x'+height).toEqual([]);
   }
 });
+
+for(const [icon,selector] of [
+  ['#my-ep-icon','.my-ep-window'],
+  ['#fx-mic-icon','#fx-mic-window'],
+  ['#sequencer-icon','#sequencer-window']
+]){
+  test(selector+' remains reachable when the viewport shrinks after dragging',async({page})=>{
+    await page.setViewportSize({width:1440,height:900});
+    await page.addInitScript({path:fileURLToPath(new URL('./fake-ep-browser.js',import.meta.url))});
+    await page.goto('/');
+    await page.locator(icon).click();
+    const win=page.locator(selector);
+    const bar=win.locator('.title-bar').first();
+    await expect(bar).toBeVisible();
+    if(icon==='#my-ep-icon')await expect(page.locator('#ep133-status')).toContainText('SYNCED',{timeout:12000});
+    const rect=await bar.boundingBox();
+    await page.mouse.move(rect.x+12,rect.y+10);
+    await page.mouse.down();
+    await page.mouse.move(1200,650,{steps:6});
+    await page.mouse.up();
+    await expect.poll(()=>win.evaluate(el=>el.style.position)).toBe('fixed');
+    for(const [width,height] of [[1061,626],[540,680],[390,844]]){
+      await page.setViewportSize({width,height});
+      await expect.poll(()=>bar.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1;
+      })).toBe(true);
+      await expect(bar.locator('button').last()).toBeInViewport({ratio:0.98});
+    }
+  });
+}
+
+test('converter and Visuals keep their controls reachable at compact desktop widths',async({page})=>{
+  await page.goto('/');
+  await page.locator('#visuals-icon').click();
+  const dock=page.locator('.vis-dock');
+  await expect(dock).toBeVisible();
+  for(const [width,height] of [[1061,626],[540,680],[390,844]]){
+    await page.setViewportSize({width,height});
+    await expect(page.locator('#main-window .title-bar').first()).toBeInViewport({ratio:0.98});
+    await expect(dock).toBeInViewport({ratio:0.98});
+    const toolbar=dock.locator('.vis-toolbar');
+    await expect(toolbar).toBeVisible();
+    expect(await toolbar.evaluate(el=>el.scrollWidth<=el.clientWidth+1||
+      ['auto','scroll'].includes(getComputedStyle(el).overflowX))).toBe(true);
+  }
+});

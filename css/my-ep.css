@@ -215,8 +215,8 @@
 /* MY EP — approved sample-memory UX */
 .my-ep-window{
   width:min(740px,96vw);
-  height:min(620px,92vh);
-  max-height:min(620px,92vh);
+  height:min(680px,92vh);
+  max-height:min(680px,92vh);
 }
 .ep133-browser-body{
   height:100%;
@@ -941,8 +941,6 @@
 }
 .my-ep-window .ep133-sample-nav{padding-bottom:2px}
 .my-ep-window .ep133-sample-tab{font-size:10px}
-.my-ep-window .ep133-sample-row{min-height:20px}
-.my-ep-window .ep133-sample-name-input{height:19px}
 .my-ep-window #ep133-samples-panel{min-height:220px}
 @media(max-width:700px){
   .my-ep-window .ep133-sample-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}

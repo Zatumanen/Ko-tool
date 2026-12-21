@@ -6,6 +6,21 @@ export function makeDraggableWindow(windowEl,{windowRef=globalThis.window,onDrag
   const bar=windowEl?.querySelector?.('.title-bar');
   if(!windowEl||!bar||bar.dataset.dragReady)return false;
   bar.dataset.dragReady='1';
+  // FX-MIC replaces its title bar when rendering. Bind geometry once per window.
+  if(!windowEl.dataset.dragBounds){
+    windowEl.dataset.dragBounds='1';
+    const contain=()=>{
+      if(windowEl.style.position!=='fixed'||!windowEl.offsetWidth)return;
+      const rect=windowEl.getBoundingClientRect();
+      const left=Math.max(0,Math.min(rect.left,windowRef.innerWidth-rect.width));
+      const top=Math.max(0,Math.min(rect.top,windowRef.innerHeight-rect.height));
+      if(rect.left!==left)windowEl.style.left=left+'px';
+      if(rect.top!==top)windowEl.style.top=top+'px';
+    };
+    windowRef?.addEventListener?.('resize',contain);
+    // Recheck after reopening a window that was hidden during resize.
+    if(windowRef?.ResizeObserver)new windowRef.ResizeObserver(contain).observe(windowEl);
+  }
   let dragging=false,dx=0,dy=0;
   bar.addEventListener('pointerdown',event=>{
     if(event.button!==0||event.target?.closest?.('button'))return;
