@@ -53,6 +53,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
           <button type="button" class="preview-back5" title="Rewind 5 seconds">◀ 5s</button>
           <button type="button" class="preview-forward5" title="Forward 5 seconds">5s ▶</button>
         </div>
+        <div class="preview-play-status" role="status" hidden></div>
         <div class="preview-options-popup" hidden>
         <div class="preview-options-row"><b>PLAYBACK</b><button type="button" data-rate="1">1×</button><button type="button" data-rate="0.5" class="selected">0.5×</button></div>
         <div class="preview-options-row"><b>VOL</b><input type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume"></div>
@@ -67,6 +68,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   const fill=w.querySelector('.preview-progress-fill');
   const bar=w.querySelector('.preview-progress');
   const play=w.querySelector('.preview-play');
+  const playStatus=w.querySelector('.preview-play-status');
   const volume=w.querySelector('.preview-options-popup input');
   const ctx=state.ctx||createAudioContext();
   state.ctx=ctx;
@@ -78,6 +80,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   let offset=0;
   let startedAt=0;
   let playing=false;
+  let pendingStart=null;
   let raf=0;
 
   const fmt=s=>{
@@ -97,10 +100,11 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     fill.style.width=(ratio*100)+'%';
     bar.setAttribute('aria-valuenow',String(Math.round(ratio*100)));
     play.textContent=playing?'Ⅱ':'▶';
-    play.title=playing?'Pause':'Play';
+    play.title=playing?'Pause':pendingStart?'Cancel playback start':'Play';
     if(playing)raf=requestAnimationFrame(sync);
   };
   const stopSource=()=>{
+    pendingStart=null;
     if(source){
       source.onended=null;
       try{source.stop()}catch(e){}
@@ -111,32 +115,50 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     playing=false;
     cancelAnimationFrame(raf);
   };
-  const start=()=>{
-    if(!buffer)return;
-    if(offset>=buffer.duration)offset=0;
-    ctx.resume?.();
-    source=ctx.createBufferSource();
-    source.buffer=buffer;
-    source.playbackRate.value=ratePlay;
-    gain=ctx.createGain();
-    gain.gain.value=Number(volume.value);
-    source.connect(gain).connect(ctx.destination);
-    startedAt=ctx.currentTime;
-    playing=true;
-    source.onended=()=>{
-      if(!playing)return;
-      if(item.playmode==='loop'){
-        offset=0;
-        stopSource();
-        start();
-        return;
+  const start=async()=>{
+    if(!buffer||pendingStart)return;
+    const request={};
+    pendingStart=request;
+    playStatus.hidden=true;
+    try{
+      if(ctx.state!=='running'){
+        sync();
+        await ctx.resume();
+        // STOP, seek, close, or replacing the window can supersede this Play.
+        if(pendingStart!==request)return;
+        if(ctx.state!=='running')throw Error('Audio context is not running');
       }
-      offset=buffer.duration;
-      stopSource();
+      if(offset>=buffer.duration)offset=0;
+      source=ctx.createBufferSource();
+      source.buffer=buffer;
+      source.playbackRate.value=ratePlay;
+      gain=ctx.createGain();
+      gain.gain.value=Number(volume.value);
+      source.connect(gain).connect(ctx.destination);
+      startedAt=ctx.currentTime;
+      source.onended=()=>{
+        if(!playing)return;
+        if(item.playmode==='loop'){
+          offset=0;
+          stopSource();
+          void start();
+          return;
+        }
+        offset=buffer.duration;
+        stopSource();
+        sync();
+      };
+      source.start(0,offset);
+      pendingStart=null;
+      playing=true;
       sync();
-    };
-    source.start(0,offset);
-    sync();
+    }catch{
+      if(pendingStart!==request)return;
+      stopSource();
+      playStatus.textContent='Playback could not start. Press Play to try again.';
+      playStatus.hidden=false;
+      sync();
+    }
   };
   const seek=p=>{
     if(!buffer)return;
@@ -154,7 +176,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   };
   const togglePlay=()=>{
     if(!buffer)return;
-    if(playing){
+    if(playing||pendingStart){
       offset=pos();
       stopSource();
       sync();
