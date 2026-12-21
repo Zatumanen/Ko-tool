@@ -2337,7 +2337,7 @@ test('EP sample rename uses one strict METADATA SET/readback transaction',async(
   assert.match(source,/getActiveDeviceProfile\(\)\?\.advancedSampleMetadataWrites!==true/);
   assert.match(source,/assertBatchSession\(sessionToken\)/);
   assert.match(source,/withFileTransaction\('sample rename transaction',async fileOps=>\{/);
-  assert.match(source,/await fileOps\.setFileMetadata\(live\.nodeId\|\|live\.id,\{name\}\)/);
+  assert.match(source,/await fileOps\.setFileMetadata\(live\.nodeId\|\|live\.id,\{name\},\{\s*canDispatchObservedProperty:canDispatch\s*\}\)/);
   assert.match(source,/const metadata=await fileOps\.getFileMetadata\(live\.nodeId\|\|live\.id\)/);
   assert.match(source,/\},\{strict:true\}\)/);
   assert.match(source,/sampleStore\.setMetadata\(canonical\.id,readback,\{verification:'verified'\}\)/);
@@ -2744,7 +2744,7 @@ test('My EP read and rename paths re-resolve canonical SampleStore state before 
   assert.match(read,/const performDownload=async\(inputSlot,[\s\S]*const slot=canonicalSlot\(inputSlot\)/);
   assert.match(rename,/const canonical=sampleStore\?\.getSlot\?\.\(slotId\)/);
   assert.match(rename,/withFileTransaction\('sample rename transaction'/);
-  assert.match(rename,/await fileOps\.setFileMetadata\(live\.nodeId\|\|live\.id,\{name\}\)/);
+  assert.match(rename,/await fileOps\.setFileMetadata\(live\.nodeId\|\|live\.id,\{name\},\{\s*canDispatchObservedProperty:canDispatch\s*\}\)/);
   assert.match(rename,/const metadata=await fileOps\.getFileMetadata\(live\.nodeId\|\|live\.id\)/);
   assert.match(rename,/assertBatchSession\(sessionToken\)/);
 });

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "f5a19c57e9f00c6108db9dabb202113be8530088",
-    "TESTED_SHA": "f5a19c57e9f00c6108db9dabb202113be8530088",
-    "MERGED_SHA": "f5a19c57e9f00c6108db9dabb202113be8530088",
+    "SOURCE_SHA": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+    "TESTED_SHA": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+    "MERGED_SHA": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50801397686",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/266",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50808436814",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/267",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -105,20 +105,26 @@
         "tests/copy-rollback-dispatch-queue.test.mjs",
         "tests/copy-rollback-dispatch-init.test.mjs",
         "js/ep133/sampleWaveformBootstrap.js",
-        "docs/testing/ep-device-compatibility-matrix.md"
+        "docs/testing/ep-device-compatibility-matrix.md",
+        "js/ep133/ui/sampleRenameController.js",
+        "tests/sample-rename-occupant.test.mjs",
+        "tests/sample-rename-native-fence.test.mjs",
+        "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+        "tests/sample-rename-authority.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "f5a19c57e9f00c6108db9dabb202113be8530088",
+        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
         "tests": [
-          "tests/sample-tabs-profile.test.mjs",
-          "tests/e2e/sample-tabs-profile.spec.mjs",
-          "tests/ep133.test.mjs"
+          "tests/sample-rename-occupant.test.mjs",
+          "tests/sample-rename-native-fence.test.mjs",
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+          "tests/sample-rename-authority.test.mjs"
         ],
-        "note": "Valid device tabs take precedence. Medieval reported OS 1.5 uses six officially documented ranges with app aliases; other reported versions without evidence keep neutral ranges through 999. Fake EP navigation only; raw captions, other firmware families and HIL/write approval are not inferred."
+        "note": "An inline rename retains its original session and occupant through blur, queue and strict metadata SET. Observed replacement veto is checked at the first native SET; after handoff, occupant/name readback must pass inside the journal and stale results never change the displayed replacement. Ordinary authorization and metadata-only event behavior unchanged; no guarantee for unobserved replacements or physical acceptance."
       }
     },
     {
@@ -164,19 +170,26 @@
         "js/ep133/sampleWaveformBootstrap.js",
         "js/ep133/ui/sampleWaveformController.js",
         "tests/e2e/my-ep-waveform.spec.mjs",
-        "tests/sample-waveform-controller.test.mjs"
+        "tests/sample-waveform-controller.test.mjs",
+        "js/ep133/ui/sampleRenameController.js",
+        "js/ep133/sampleMemory.js",
+        "tests/sample-rename-occupant.test.mjs",
+        "tests/sample-rename-native-fence.test.mjs",
+        "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+        "tests/sample-rename-authority.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "ea2c56f27def82cea78241e1f3431e38d8df8168",
+        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
         "tests": [
-          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/sample-waveform-controller.test.mjs"
+          "tests/sample-rename-occupant.test.mjs",
+          "tests/sample-rename-native-fence.test.mjs",
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+          "tests/sample-rename-authority.test.mjs"
         ],
-        "note": "If COPY Recovery already forbids an ordinary library refresh, keep current rows visibly stale and stop old/open/pending Waveform, without admitting FILE actions. Independent current Chromium and passive lifecycle tests; normal Waveform, Recovery, permission, native cleanup and hardware scopes unchanged."
+        "note": "The sample workspace and list have a dedicated observed-occupant guard for Rename; this feature’s dispatch, readback, and authority are unchanged. Synthetic scoped regressions; no HIL."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -194,19 +207,26 @@
         "tests/e2e/sample-move-dependencies.spec.mjs",
         "js/ep133/sampleMemory.js",
         "tests/e2e/sample-bank-drag-refresh.spec.mjs",
-        "tests/e2e/sample-tabs-profile.spec.mjs"
+        "tests/e2e/sample-tabs-profile.spec.mjs",
+        "js/ep133/ui/createEpWorkspace.js",
+        "js/ep133/ui/sampleRenameController.js",
+        "tests/sample-rename-occupant.test.mjs",
+        "tests/sample-rename-native-fence.test.mjs",
+        "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+        "tests/sample-rename-authority.test.mjs"
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "3c9b71989eadfe1863cbf5287ee2e9c7a2a8759c",
+        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
         "tests": [
-          "tests/e2e/sample-bank-drag-refresh.spec.mjs",
-          "tests/e2e/sample-move-dependencies.spec.mjs",
-          "tests/e2e/sample-tabs-profile.spec.mjs"
+          "tests/sample-rename-occupant.test.mjs",
+          "tests/sample-rename-native-fence.test.mjs",
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+          "tests/sample-rename-authority.test.mjs"
         ],
-        "note": "Native chromium mouse drag with Fake EP live metadata reorder cancels only obsolete hover navigation, issues no MOVE, and retains normal bank hover/empty-slot drop behavior. Real hardware not tested."
+        "note": "The sample workspace and list have a dedicated observed-occupant guard for Rename; this feature’s dispatch, readback, and authority are unchanged. Synthetic scoped regressions; no HIL."
       }
     },
     {
@@ -235,19 +255,26 @@
         "js/ep133/sampleWaveformBootstrap.js",
         "js/ep133/ui/sampleWaveformController.js",
         "tests/e2e/my-ep-waveform.spec.mjs",
-        "tests/sample-waveform-controller.test.mjs"
+        "tests/sample-waveform-controller.test.mjs",
+        "js/ep133/ui/sampleRenameController.js",
+        "js/ep133/sampleMemory.js",
+        "tests/sample-rename-occupant.test.mjs",
+        "tests/sample-rename-native-fence.test.mjs",
+        "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+        "tests/sample-rename-authority.test.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "ea2c56f27def82cea78241e1f3431e38d8df8168",
+        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
         "tests": [
-          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/sample-waveform-controller.test.mjs"
+          "tests/sample-rename-occupant.test.mjs",
+          "tests/sample-rename-native-fence.test.mjs",
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+          "tests/sample-rename-authority.test.mjs"
         ],
-        "note": "If COPY Recovery already forbids an ordinary library refresh, keep current rows visibly stale and stop old/open/pending Waveform, without admitting FILE actions. Independent current Chromium and passive lifecycle tests; normal Waveform, Recovery, permission, native cleanup and hardware scopes unchanged."
+        "note": "The sample workspace and list have a dedicated observed-occupant guard for Rename; this feature’s dispatch, readback, and authority are unchanged. Synthetic scoped regressions; no HIL."
       }
     },
     {
@@ -430,20 +457,25 @@
         "js/ep133/sampleWaveformBootstrap.js",
         "js/ep133/ui/sampleWaveformController.js",
         "tests/e2e/my-ep-waveform.spec.mjs",
-        "tests/sample-waveform-controller.test.mjs"
+        "tests/sample-waveform-controller.test.mjs",
+        "js/ep133/sampleMemory.js",
+        "tests/sample-rename-occupant.test.mjs",
+        "tests/sample-rename-native-fence.test.mjs",
+        "tests/e2e/rename-occupant-editor-observation.spec.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "ea2c56f27def82cea78241e1f3431e38d8df8168",
+        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
         "tests": [
-          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/sample-waveform-controller.test.mjs"
+          "tests/sample-rename-occupant.test.mjs",
+          "tests/sample-rename-native-fence.test.mjs",
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+          "tests/sample-rename-authority.test.mjs"
         ],
-        "note": "If COPY Recovery already forbids an ordinary library refresh, keep current rows visibly stale and stop old/open/pending Waveform, without admitting FILE actions. Independent current Chromium and passive lifecycle tests; normal Waveform, Recovery, permission, native cleanup and hardware scopes unchanged."
+        "note": "An inline rename retains its original session and occupant through blur, queue and strict metadata SET. Observed replacement veto is checked at the first native SET; after handoff, occupant/name readback must pass inside the journal and stale results never change the displayed replacement. Ordinary authorization and metadata-only event behavior unchanged; no guarantee for unobserved replacements or physical acceptance."
       }
     },
     {

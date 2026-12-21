@@ -117,6 +117,7 @@ export function createSampleMemory({
   onDownload,
   onDownloadMany,
   onRename,
+  captureRenameIntent,
   canRename=()=>false,
   onContext,
   onDragStart,
@@ -132,6 +133,7 @@ export function createSampleMemory({
   let editingId=null;
   let editingOriginalName='';
   let editingValue='';
+  let editingIntent;
   let renamePending=false;
   let mutationsEnabled=false;
   let dragSourceId=0;
@@ -354,8 +356,21 @@ export function createSampleMemory({
       onUserError?.('SAMPLE RENAME UNAVAILABLE.',new Error('Sample metadata writes are not hardware-verified for this firmware.'));
       return false;
     }
+    // Keep the original occupant and connection when a rerender replaces
+    // this input, including a blur caused by the device's change event.
+    let intent;
+    try{
+      if(captureRenameIntent){
+        intent=captureRenameIntent(slot);
+        if(intent==null)throw new Error('Sample rename target is no longer current.');
+      }
+    }catch(error){
+      onUserError?.('SAMPLE RENAME UNAVAILABLE.',error);
+      return false;
+    }
     if(selectedId!==slot.id||selectedIds.size!==1)
       setSelection([slot.id],slot.id,{preview:false});
+    editingIntent=intent;
     editingId=slot.id;
     editingOriginalName=slotName(slot);
     editingValue=editingOriginalName;
@@ -367,15 +382,15 @@ export function createSampleMemory({
     const original=editingOriginalName;
     const value=editingValue;
     if(!save||!mutationsEnabled||!value.trim()||value===original){
-      editingId=null;editingOriginalName='';editingValue='';render();return;
+      editingId=null;editingOriginalName='';editingValue='';editingIntent=undefined;render();return;
     }
     renamePending=true;
     try{
-      await onRename?.(slot,value);
+      await onRename?.(slot,value,editingIntent);
     }catch(error){
       onUserError?.('COULD NOT RENAME SAMPLE.',error);
     }finally{
-      renamePending=false;editingId=null;editingOriginalName='';editingValue='';render();
+      renamePending=false;editingId=null;editingOriginalName='';editingValue='';editingIntent=undefined;render();
     }
   };
 
