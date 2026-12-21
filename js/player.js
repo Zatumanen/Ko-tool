@@ -144,7 +144,8 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     stopSource();
     offset=Math.max(0,Math.min(buffer.duration,p));
     sync();
-    if(was)start();
+    // Explicitly seeking to the endpoint stops there; a later Play restarts.
+    if(was&&offset<buffer.duration)start();
   };
   const barSeek=e=>{
     if(!buffer)return;

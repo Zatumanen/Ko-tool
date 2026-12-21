@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "3a00ea9c7068eb878b497f3ce07f256a0818558e",
-    "TESTED_SHA": "3a00ea9c7068eb878b497f3ce07f256a0818558e",
-    "MERGED_SHA": "3a00ea9c7068eb878b497f3ce07f256a0818558e",
+    "SOURCE_SHA": "d18043f7c3a00c563a2e208e9d1dc3b8d87ce9ca",
+    "TESTED_SHA": "d18043f7c3a00c563a2e208e9d1dc3b8d87ce9ca",
+    "MERGED_SHA": "d18043f7c3a00c563a2e208e9d1dc3b8d87ce9ca",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50738373128",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/249",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50739971929",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/250",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -85,13 +85,12 @@
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "a1af36560d7fbc91b028c93c2cd09e58a95c9d53",
+        "baseSha": "2461996670ee57070e3088e8bcd879136e803d52",
         "tests": [
           "tests/e2e/sample-tabs-profile.spec.mjs",
-          "tests/sample-tabs-profile.test.mjs",
-          "tests/e2e/my-ep.spec.mjs"
+          "tests/sample-tabs-profile.test.mjs"
         ],
-        "note": "A Chromium Fake EP-40 live metadata reorder keeps selected slot 007 visible and sends no FILE traffic. No protocol writes, guessed labels or new firmware authority. The Web MIDI fixture now withdraws disconnected ports and refuses sending until replugged; virtual retry intervals cannot resurrect a fake unplugged EP."
+        "note": "Chromium Fake Riddim checks Escape, Clear and empty input fully leave search, reveal the same active sample, and preserve focus without autoplay or FILE traffic. No firmware or slot authority changes."
       }
     },
     {
@@ -480,12 +479,12 @@
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "d18043f7c3a00c563a2e208e9d1dc3b8d87ce9ca",
+        "baseSha": "2461996670ee57070e3088e8bcd879136e803d52",
         "tests": [
-          "tests/e2e/output-file-names.spec.mjs",
-          "tests/e2e/preview-replacement.spec.mjs"
+          "tests/e2e/preview-replacement.spec.mjs",
+          "tests/e2e/output-file-names.spec.mjs"
         ],
-        "note": "Actual browser WAV names and bytes are equal across player and row for numeric/multi-dot standalone and folder items. Existing playback replacement stays checked; no hardware claim."
+        "note": "Chromium confirms local playback stops at the exact requested end position until explicit Play, while earlier seeks and preview replacement remain functional. No physical device behavior changed."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -503,18 +502,18 @@
         "tests/e2e/folder-import-recovery.spec.mjs",
         "js/zip.js",
         "tests/resampler-zip.test.mjs",
-        "tests/e2e/converter-lazy-intent.spec.mjs"
+        "tests/e2e/converter-lazy-intent.spec.mjs",
+        "tests/e2e/folder-drop-intent.spec.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "8db26e796617f672d6ef5d3708540b3528cff9cd",
+        "baseSha": "2461996670ee57070e3088e8bcd879136e803d52",
         "tests": [
-          "tests/e2e/converter-lazy-intent.spec.mjs",
-          "tests/e2e/folder-import-recovery.spec.mjs"
+          "tests/e2e/folder-drop-intent.spec.mjs"
         ],
-        "note": "Controlled Chromium worklets and dynamic imports verify Clear invalidates results, late editor cannot supersede newest preview, Cancel retains WAV without spurious error, and current module errors remain visible. Folder ZIP regressions stay tested."
+        "note": "Chromium rejects stale folder completion after Clear or newer file selection, and retains the native fallback FileList while a directory enumerates. No change to hardware authority."
       }
     },
     {

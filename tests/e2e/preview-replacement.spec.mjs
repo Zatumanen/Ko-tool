@@ -60,3 +60,21 @@ test('focused preview slider seeks once per arrow key and still supports Escape'
  await slider.press('Escape');
  await expect(slider).toHaveCount(0);
 });
+
+test('seeking to the end during one-shot playback stops until another Play',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'end.wav',mimeType:'audio/wav',buffer:wav(12*48000)});
+ const player=page.locator('#preview-window'),slider=player.getByRole('slider',{name:'Playback position'});
+ const play=player.locator('.preview-play');
+ await expect(player).toBeVisible({timeout:30000});
+ await play.click();
+ await expect(play).toHaveAttribute('title','Pause');
+ await player.getByTitle('Go to end').click();
+ await expect(slider).toHaveAttribute('aria-valuenow','100');
+ await expect(play).toHaveAttribute('title','Play');
+ await play.click();
+ await expect(play).toHaveAttribute('title','Pause');
+ expect(Number(await slider.getAttribute('aria-valuenow'))).toBeLessThan(20);
+ await player.getByRole('button',{name:'Close',exact:true}).click();
+});
