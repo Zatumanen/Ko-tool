@@ -111,3 +111,16 @@ test('My EP waveform discards a pending read after the connection changes',async
   assert.ok(await currentOpen);
   assert.equal(opened,1);
 });
+
+test('bounded waveform exposes oversize status and skips stale metadata',async()=>{
+ let session='one',oversize=true,metadata=0,labels=[];
+ const controller=createSampleWaveformController({maxRetainedBytes:3,getCurrentSession:()=>session,
+ withFileTransaction:async(_,cb)=>cb({getFile:async(id,progress,options)=>{
+ assert.equal(options.maxRetainedBytes,3);
+ if(oversize)throw Object.assign(new RangeError('large'),{code:'FILE_GET_RETENTION_LIMIT'});
+ session='new';return{data:bytes};
+ },getFileMetadata:()=>{metadata++;}}),reportError:label=>labels.push(label)});
+ const slot={id:1,file:{name:'one'}};
+ await controller.open(slot);assert.deepEqual(labels,['SAMPLE TOO LARGE FOR WAVEFORM.']);
+ oversize=false;await controller.open(slot);assert.equal(metadata,0);
+});

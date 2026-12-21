@@ -33,6 +33,7 @@ export function validateEditableEpSample(metadata={},bytes){
 export function createSampleWaveformController({
   withFileTransaction,
   getCurrentSession,
+  maxRetainedBytes=128*1024*1024,
   openEditor=openSharedWaveformEditor,
   pcmToBuffer=s16PcmToAudioBuffer,
   createZipFn=createZip,
@@ -51,12 +52,15 @@ export function createSampleWaveformController({
     editor?.close?.();
   };
 
-  const readSample=async inputSlot=>{
+  const readSample=async(inputSlot,current=()=>true)=>{
     const slotId=Number(inputSlot?.nodeId||inputSlot?.id);
     if(!Number.isInteger(slotId)||slotId<1||slotId>999||!inputSlot?.file)throw new Error('Sample is not available for waveform editing.');
     return withFileTransaction('sample waveform read',async fileOps=>{
-      const result=await fileOps.getFile(slotId);
+      if(!current())return null;
+      const result=await fileOps.getFile(slotId,undefined,{maxRetainedBytes});
+      if(!current())return null;
       const metadata=inputSlot.meta||await fileOps.getFileMetadata(slotId);
+      if(!current())return null;
       const bytes=result?.data instanceof Uint8Array?result.data:new Uint8Array(result?.data||[]);
       const validated=validateEditableEpSample(metadata,bytes);
       const buffer=pcmToBuffer(validated.data,{sampleRate:validated.sampleRate,channels:validated.channels});
@@ -76,8 +80,8 @@ export function createSampleWaveformController({
     const current=()=>revision===openingRevision&&(!getCurrentSession||getCurrentSession()===session);
     try{
       close();
-      const source=await readSample(slot);
-      if(!current())return null;
+      const source=await readSample(slot,current);
+      if(!source||!current())return null;
       const base=safeBaseName(source.name);
       activeEditor=openEditor({
         buffer:source.buffer,
@@ -106,7 +110,8 @@ export function createSampleWaveformController({
       });
       return activeEditor;
     }catch(error){
-      if(current())reportError('COULD NOT OPEN SAMPLE WAVEFORM.',error);
+      const oversize=[error,error?.cause].some(e=>e?.code==='FILE_GET_RETENTION_LIMIT');
+      if(current())reportError(oversize?'SAMPLE TOO LARGE FOR WAVEFORM.':'COULD NOT OPEN SAMPLE WAVEFORM.',error);
       return null;
     }
   };
