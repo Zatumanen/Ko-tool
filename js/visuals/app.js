@@ -172,6 +172,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
   }
   function close(){
     if(!opened||!recorderUi.canClose())return;
+    drag=null;draggingId=null;
     recorderUi.clear();
     opened=false;observerRevision++;panelObserver?.disconnect();panelResizeObserver?.disconnect();panelObserver=null;panelResizeObserver=null;visiblePanels.clear();stop('Захват остановлен');audio=null;picker=false;unsaved=false;autoHide=false;collapsed=false;
     root.innerHTML='';root.className='';
