@@ -391,7 +391,11 @@ export function createEpWorkspace({
     getCurrentPropertySlotId:()=>propertiesController.getCurrentSlotId(),
     withFileTransaction,getFileInfo,getFileMetadata,fileItemFromInfo,applySoundsMetadata,
     renderProperties:slot=>propertiesController.render(slot),
-    invalidateReplacementProperties:slotId=>propertiesController.invalidateReplacedSlot(slotId),
+    invalidateReplacementProperties:slotId=>{
+      const finishProperties=propertiesController.invalidateReplacedSlot(slotId);
+      const finishRename=sampleRenameController.beginObservedReplacement(slotId);
+      return ()=>{finishProperties();finishRename();};
+    },
     renderDeviceStats,closeProperties,logTechnical
   });
   const{suppressNativeMoveEvent,clearNativeMoveSuppression,markUploadPending,clearUploadPending}=fileEventController;
@@ -451,7 +455,8 @@ export function createEpWorkspace({
   memory=createSampleMemory({
     listEl:list,tabsEl:tabs,searchEl:search,searchClearEl:searchClear,searchCountEl:searchCount,
     onSelect:slot=>{closeProperties();updatePadReadAvailability();setStatus(slot?'SLOT '+String(slot.id).padStart(3,'0')+' SELECTED':'');},
-    onPlay:auditionSample,onDelete:deleteSamples,onRename:(slot,value)=>sampleRenameController.rename(slot,value),
+    onPlay:auditionSample,onDelete:deleteSamples,captureRenameIntent:slot=>sampleRenameController.captureRenameIntent(slot),
+    onRename:(slot,value,intent)=>sampleRenameController.rename(slot,value,intent),
     onDownload:slot=>{requireLibraryReady();return sampleReadController.downloadOne(slot);},
     onDownloadMany:selectedSlots=>{requireLibraryReady();return sampleReadController.downloadMany(selectedSlots);},
     canRename:()=>getRenameProfile()?.advancedSampleMetadataWrites===true,onTransfer:transactionalTransfer,
@@ -510,6 +515,7 @@ export function createEpWorkspace({
   });
   onFileEvent(event=>{
     sampleCopyController.observeFileEvent(event);
+    sampleRenameController.observeFileEvent(event);
     void fileEventController.handleFileEvent(event);
     devicePadSelectionController.handleFileEvent(event);
   });
