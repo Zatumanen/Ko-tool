@@ -32,6 +32,20 @@ pairings retain the discovery-only profile. FILE commands require a completed
 handshake before entering the scheduler. A queued FILE operation and its
 firmware preflight stay tied to the session where they started.
 
+## Sample Library names and numeric navigation
+
+Usable names and ranges reported by the connected device take precedence; only
+uncovered slots get numeric navigation. K.O. II and Riddim without verified
+named banks use ten neutral pages, 001–099 through 900–999. Those pages do not
+claim the two models have the same factory banks. The K.O. II reference-app
+table is not evidence that either 64 MB or 128 MB firmware reports those names:
+17 archived complete metadata replies from 2.0.5 and 2.5.1 did not include
+`tabs`, and equivalent current firmware data is not available. The independently
+documented model-level Medieval fallback is unchanged. Tab labels never affect
+the device permission gates, and these statements do not establish compatibility
+with a specific firmware. See [ZAT-70](https://linear.app/clouded/issue/ZAT-70#comment-ac9d1d66-0cd9-4620-bcb0-e464a6db01ca)
+for source coverage and remaining HIL.
+
 ## Evidence-based operation permissions
 
 The existing `js/ep133/evidenceRegistry.js` remains authoritative for the

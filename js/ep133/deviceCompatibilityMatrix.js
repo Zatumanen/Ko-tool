@@ -38,24 +38,12 @@ const COMMON_MODES=Object.freeze(['oneshot','key','legato']);
 const SETTINGS_SIZES=Object.freeze([222,224]);
 const FX_SIZES=Object.freeze([144,152,160]);
 const GENERIC_TABS=Object.freeze([{name:'SAMPLES',range:Object.freeze([1,999])}]);
-// Numeric navigation pages for EP-40 firmware that supplies no usable tabs.
-// These are slot bounds, not factory sound categories or write permissions.
-const EP40_SLOT_TABS=Array.from({length:10},(_,index)=>{
+// Numeric navigation pages when a device has no usable or verified named tabs.
+// These are slot bounds, not a model or firmware bank map or write permission.
+const NEUTRAL_SLOT_TABS=Array.from({length:10},(_,index)=>{
   const first=index===0?1:index*100,last=index*100+99;
   return{name:String(first).padStart(3,'0')+'–'+String(last).padStart(3,'0'),range:[first,last]};
 });
-const EP133_TABS=Object.freeze([
-  {name:'KICK',range:[1,99]},
-  {name:'SNARE',range:[100,199]},
-  {name:'CYMB',range:[200,299]},
-  {name:'PERC',range:[300,399]},
-  {name:'BASS',range:[400,499]},
-  {name:'MELOD',range:[500,599]},
-  {name:'LOOP',range:[600,699]},
-  {name:'USER 1',range:[700,799]},
-  {name:'USER 2',range:[800,899]},
-  {name:'SFX',range:[900,999]}
-]);
 const EP1320_TABS=Object.freeze([
   {name:'DRUMS',range:[1,69]},
   {name:'PHRASES',range:[70,114]},
@@ -91,7 +79,7 @@ const record=(sku,model,firmware,interfaceProfile,projectProfile)=>Object.freeze
 export const DEVICE_COMPATIBILITY_MATRIX=Object.freeze({
   TE032AS001:record('TE032AS001','EP-133',{
     beta:'0.100.38',production:'2.0.5'
-  },ui('ep133','MY EP-133','K.O. II',COMMON_MODES,EP133_TABS),
+  },ui('ep133','MY EP-133','K.O. II',COMMON_MODES,NEUTRAL_SLOT_TABS),
   project('ep133',{
     padRecordSize:26,acceptedPadRecordSizes:[26],readablePadRecordSizes:[26,27],patternDialect:'ep133',patternHeaderSize:4,
     settingsSizes:SETTINGS_SIZES,fxSettingsSizes:FX_SIZES,scenesSize:712
@@ -102,7 +90,7 @@ export const DEVICE_COMPATIBILITY_MATRIX=Object.freeze({
   project('ep1320',{reason:'EP-1320 project authoring has not been hardware-verified.'})),
   TE032AS006:record('TE032AS006','EP-40',{
     beta:'0.4.7',production:'1.0.5'
-  },ui('ep40','MY EP-40','RIDDIM',[...COMMON_MODES,'loop'],EP40_SLOT_TABS),
+  },ui('ep40','MY EP-40','RIDDIM',[...COMMON_MODES,'loop'],NEUTRAL_SLOT_TABS),
   project('ep40',{
     padRecordSize:29,acceptedPadRecordSizes:[29],patternDialect:'ep40',patternHeaderSize:6,
     settingsSizes:SETTINGS_SIZES,fxSettingsSizes:FX_SIZES,scenesSize:712,
