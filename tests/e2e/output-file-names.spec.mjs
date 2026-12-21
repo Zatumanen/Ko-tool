@@ -211,3 +211,40 @@ test('cancelling the save picker does not report the chop ZIP as exported',async
  await expect(page.locator('#log-tab')).not.toContainText('Exported');
  await expect(page.getByRole('alertdialog')).toBeHidden();
 });
+
+test('different WAVs imported under the same name keep distinct export names in row and preview',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.evaluate(()=>{
+  window.sameStemSaves=[];
+  window.showSaveFilePicker=async({suggestedName})=>({
+   createWritable:async()=>({
+    write:async blob=>window.sameStemSaves.push({suggestedName,bytes:[...new Uint8Array(await blob.arrayBuffer())]}),
+    close:async()=>{}
+   })
+  });
+ });
+ const preview=page.locator('#preview-window');
+ const rows=page.locator('#results-list .result-item');
+ for(const [index,frames] of [1200,2400].entries()){
+  // Browser Files expose a basename; these can come from separate folders.
+  await page.locator('#audio-upload').setInputFiles({
+   name:'056 Closed Hat.wav',mimeType:'audio/wav',buffer:sineWav(frames)
+  });
+  await expect(rows).toHaveCount(index+1);
+  await expect(page.locator('#overlay')).toBeHidden();
+  await expect(preview).toBeVisible();
+  await preview.getByRole('button',{name:'Download WAV',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.sameStemSaves.length)).toBe(2*index+1);
+  await preview.getByRole('button',{name:'Close',exact:true}).click();
+  await rows.nth(index).getByRole('button',{name:'Download',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.sameStemSaves.length)).toBe(2*index+2);
+ }
+ const [firstPlayer,firstRow,secondPlayer,secondRow]=await page.evaluate(()=>window.sameStemSaves);
+ expect(firstPlayer).toEqual(firstRow);
+ expect(secondPlayer).toEqual(secondRow);
+ expect(secondRow.bytes).not.toEqual(firstRow.bytes);
+ const names=['056 Closed Hat_x2.wav','056 Closed Hat_x2 (2).wav'];
+ expect([firstRow.suggestedName,secondRow.suggestedName]).toEqual(names);
+ await expect(rows.locator('.result-name')).toHaveText(names);
+});

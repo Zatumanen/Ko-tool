@@ -8,7 +8,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   w.id='preview-window';
   w.className='preview-window';
   const result=item.result||{};
-  const downloadName=(item.fromFolder?folderOutputFileName:outputFileName)(item.file.name);
+  const downloadName=item.outputName??(item.fromFolder?folderOutputFileName:outputFileName)(item.file.name);
   const quality={hi:'HI',mid:'MID',lo:'LO'}[item.fidelity]||'HI';
   const ch=result.channels===1?'MONO':'STEREO';
   const rate=result.sampleRate||46875;
