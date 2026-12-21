@@ -238,7 +238,14 @@ export function createSampleMemory({
     const q=query();
     if(!q){
       searchCursorId=null;
+      const range=sampleTabs[activeTab]?.range;
+      // A tab clicked during global search may have had no match; the selection stayed global.
+      if(selectedId&&(!range||selectedId<range[0]||selectedId>range[1])){
+        const selectedTab=tabForSlot(selectedId);
+        if(selectedTab>=0){activeTab=selectedTab;renderTabs();}
+      }
       render();
+      scrollSelectedIntoView();
       return;
     }
     const results=searchResults();
@@ -681,14 +688,12 @@ export function createSampleMemory({
     if(event.key==='Escape'&&query()){
       event.preventDefault();
       searchEl.value='';
-      searchCursorId=null;
-      render();
+      syncSearch();
     }
   });
   searchClearEl?.addEventListener('click',()=>{
     if(searchEl)searchEl.value='';
-    searchCursorId=null;
-    render();
+    syncSearch();
     searchEl?.focus();
   });
 

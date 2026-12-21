@@ -89,3 +89,34 @@ test('a live bank reorder keeps the selected sample visible on Riddim',async({pa
   const requestLog=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
   expect(requestLog.filter(({command})=>command===TE_SYSEX_FILE)).toEqual([]);
 });
+
+test('leaving global search returns to the bank containing the selected sample',async({page})=>{
+  await open(page,'TE032AS006',undefined,'2.6.1');
+  const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  const search=page.locator('#ep133-sample-search');
+  const selected=page.locator('[data-slot="7"]');
+  const actualBank=page.getByRole('button',{name:'001–099',exact:true});
+  const otherBank=page.getByRole('button',{name:'100–199',exact:true});
+  for(const clear of [
+    ()=>search.press('Escape'),
+    ()=>page.locator('#ep133-search-clear').click(),
+    ()=>search.fill('')
+  ]){
+    await search.fill('kick808');
+    await search.press('ArrowDown');
+    await expect(selected).toHaveClass(/\bselected\b/);
+    // Changing bank with no local hit leaves the global result selected.
+    await otherBank.click();
+    await expect(otherBank).toHaveClass(/\bselected\b/);
+    await expect(selected).toHaveClass(/\bselected\b/);
+    await clear();
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
+    await expect(actualBank).toHaveClass(/\bselected\b/);
+    await expect(selected).toHaveClass(/\bselected\b/);
+    await expect(selected).toBeInViewport();
+    await expect(page.locator('#ep133-search-count')).toBeHidden();
+  }
+  const requests=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
+  expect(requests.filter(({command})=>command===TE_SYSEX_FILE)).toEqual([]);
+});
