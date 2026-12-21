@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "205235e8f704ad194503f5be33e09b45fdd374f0",
-    "TESTED_SHA": "205235e8f704ad194503f5be33e09b45fdd374f0",
-    "MERGED_SHA": "205235e8f704ad194503f5be33e09b45fdd374f0",
+    "SOURCE_SHA": "79a134c3eabc05f3069f61ee693dc600730adcd9",
+    "TESTED_SHA": "79a134c3eabc05f3069f61ee693dc600730adcd9",
+    "MERGED_SHA": "79a134c3eabc05f3069f61ee693dc600730adcd9",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50772810462",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/260",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50778785157",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/261",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -85,20 +85,28 @@
         "tests/e2e/sample-move-dependencies.spec.mjs",
         "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
         "js/shared-waveform-editor.js",
-        "tests/e2e/waveform-editor-replacement.spec.mjs"
+        "tests/e2e/waveform-editor-replacement.spec.mjs",
+        "js/ep133/ui/fileEvents.js",
+        "js/ep133/ui/samplePropertiesController.js",
+        "js/ep133/ui/createEpWorkspace.js",
+        "tests/e2e/my-ep-properties-replaced-sample.spec.mjs",
+        "tests/property-replacement-intent-observation.test.mjs",
+        "tests/sample-properties-controller.test.mjs",
+        "tests/ep133.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "205235e8f704ad194503f5be33e09b45fdd374f0",
+        "baseSha": "79a134c3eabc05f3069f61ee693dc600730adcd9",
         "tests": [
-          "tests/e2e/waveform-editor-replacement.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/sample-waveform-controller.test.mjs"
+          "tests/e2e/my-ep-properties-replaced-sample.spec.mjs",
+          "tests/property-replacement-intent-observation.test.mjs",
+          "tests/sample-properties-controller.test.mjs",
+          "tests/ep133.test.mjs"
         ],
-        "note": "In waveform Play Selection, an unapplied or rejected resume no longer schedules a source; explicit retry plays current selection, Stop/Cancel invalidates late resume. Chromium shows browser-local My EP audition uses no FILE mutation; no DSP/archive/physical acceptance changes."
+        "note": "Observed known same-slot FILE_UPDATED retires old Properties, guards pending reconciliation and discards previous unhanded edit intents. Handed-off strict SET/readback and journal remain unchanged; retired result/follow-ups cannot update new slot projection. Fake EP and passive Node callables only, no hardware or firmware authority change; no proof of atomic native occupancy."
       }
     },
     {
@@ -121,18 +129,27 @@
         "tests/sample-upload-name-normalization.test.mjs",
         "tests/ep133-audio-metadata.test.mjs",
         "tests/ep133-target-sample-rate.test.mjs",
-        "tests/e2e/ep-target-sample-rate.spec.mjs"
+        "tests/e2e/ep-target-sample-rate.spec.mjs",
+        "js/ep133/ui/fileEvents.js",
+        "js/ep133/ui/samplePropertiesController.js",
+        "js/ep133/ui/createEpWorkspace.js",
+        "tests/e2e/my-ep-properties-replaced-sample.spec.mjs",
+        "tests/property-replacement-intent-observation.test.mjs",
+        "tests/sample-properties-controller.test.mjs",
+        "tests/ep133.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "fb6d4239ac155d112ce3c13853fca9a9f25ef400",
+        "baseSha": "79a134c3eabc05f3069f61ee693dc600730adcd9",
         "tests": [
-          "tests/ep133-target-sample-rate.test.mjs",
-          "tests/e2e/ep-target-sample-rate.spec.mjs"
+          "tests/e2e/my-ep-properties-replaced-sample.spec.mjs",
+          "tests/property-replacement-intent-observation.test.mjs",
+          "tests/sample-properties-controller.test.mjs",
+          "tests/ep133.test.mjs"
         ],
-        "note": "Independent PCM rate selection uses dotted EP fields, covers HI/MID/LO direct WAV and blocks FILE PUT for invalid rates with REPITCH on or off. The capability fixture is synthetic. Physical acceptance remains pending."
+        "note": "Observed known same-slot FILE_UPDATED retires old Properties, guards pending reconciliation and discards previous unhanded edit intents. Handed-off strict SET/readback and journal remain unchanged; retired result/follow-ups cannot update new slot projection. Fake EP and passive Node callables only, no hardware or firmware authority change; no proof of atomic native occupancy."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -350,19 +367,27 @@
         "tests/e2e/backup-dialog-progress.spec.mjs",
         "tests/backup-restore-session-approval.test.mjs",
         "tests/device-compatibility-matrix.test.mjs",
-        "js/ep133/ui/feedback.js"
+        "js/ep133/ui/feedback.js",
+        "js/ep133/ui/fileEvents.js",
+        "js/ep133/ui/samplePropertiesController.js",
+        "tests/e2e/my-ep-properties-replaced-sample.spec.mjs",
+        "tests/property-replacement-intent-observation.test.mjs",
+        "tests/sample-properties-controller.test.mjs",
+        "tests/ep133.test.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
+        "baseSha": "79a134c3eabc05f3069f61ee693dc600730adcd9",
         "tests": [
-          "tests/sample-tabs-profile.test.mjs",
-          "tests/e2e/my-ep.spec.mjs"
+          "tests/e2e/my-ep-properties-replaced-sample.spec.mjs",
+          "tests/property-replacement-intent-observation.test.mjs",
+          "tests/sample-properties-controller.test.mjs",
+          "tests/ep133.test.mjs"
         ],
-        "note": "SYNC delayed hide verifies live session and its last written progress revision, preserving a newer project/sample indicator. Rename/device capability paths unchanged; deterministic controller and synthetic browser evidence only."
+        "note": "Observed known same-slot FILE_UPDATED retires old Properties, guards pending reconciliation and discards previous unhanded edit intents. Handed-off strict SET/readback and journal remain unchanged; retired result/follow-ups cannot update new slot projection. Fake EP and passive Node callables only, no hardware or firmware authority change; no proof of atomic native occupancy."
       }
     },
     {

@@ -16,6 +16,7 @@ export function createFileEventController({
   fileItemFromInfo,
   applySoundsMetadata,
   renderProperties,
+  invalidateReplacementProperties,
   renderDeviceStats,
   closeProperties,
   logTechnical
@@ -105,8 +106,11 @@ export function createFileEventController({
       if(event.type===TE_SYSEX_FILE_EVENT_FILE_ADDED||event.type===TE_SYSEX_FILE_EVENT_FILE_UPDATED){
         if(pendingUploadEvents.has(Number(payload.nodeId)))return;
         const nodeId=Number(payload.nodeId);
+        const previous=sampleStore.getSlot(nodeId);
+        const finishReplacement=event.type===TE_SYSEX_FILE_EVENT_FILE_UPDATED&&previous?.file
+          ?invalidateReplacementProperties?.(nodeId):null;
         // INFO/metadata cannot establish PCM integrity after a failed readback.
-        if(sampleStore.getSlot(nodeId)?.verification?.file==='unverified')return;
+        if(previous?.verification?.file==='unverified')return;
         sampleStore.invalidateMetadata(nodeId);
         const{item,metadata,metadataError}=await runEventReadTransaction(async fileOps=>{
           const info=await fileOps.getFileInfo(nodeId);
@@ -123,8 +127,10 @@ export function createFileEventController({
         if(sampleStore.getSlot(nodeId)?.verification?.file==='unverified')return;
         sampleStore.upsertFile(item,{preserveMetadata:false});
         if(/^\/sounds\/[^/]+$/.test(item.fileName)&&item.nodeId>=1&&item.nodeId<=999){
-          if(metadata)sampleStore.setMetadata(item.nodeId,metadata);
-          else if(metadataError)logTechnical?.('SAMPLE EVENT METADATA '+item.nodeId,metadataError);
+          if(metadata){
+            sampleStore.setMetadata(item.nodeId,metadata);
+            if(item.nodeId===nodeId)finishReplacement?.();
+          }else if(metadataError)logTechnical?.('SAMPLE EVENT METADATA '+item.nodeId,metadataError);
           renderDeviceStats?.(getSoundsMetadata?.()||{},sampleStore.countOccupied());
         }
         return;

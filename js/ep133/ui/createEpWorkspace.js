@@ -376,7 +376,9 @@ export function createEpWorkspace({
     getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),
     getCurrentPropertySlotId:()=>propertiesController.getCurrentSlotId(),
     withFileTransaction,getFileInfo,getFileMetadata,fileItemFromInfo,applySoundsMetadata,
-    renderProperties:slot=>propertiesController.render(slot),renderDeviceStats,closeProperties,logTechnical
+    renderProperties:slot=>propertiesController.render(slot),
+    invalidateReplacementProperties:slotId=>propertiesController.invalidateReplacedSlot(slotId),
+    renderDeviceStats,closeProperties,logTechnical
   });
   const{suppressNativeMoveEvent,clearNativeMoveSuppression,markUploadPending,clearUploadPending}=fileEventController;
   const refreshSoundsRuntimeMetadata=async(fileOps=null)=>{
