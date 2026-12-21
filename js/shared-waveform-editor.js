@@ -92,6 +92,7 @@ export function openSharedWaveformEditor(source,{
           <button type="button" data-waveform-apply>${escapeHtml(applyLabel)}</button>
           <button type="button" data-waveform-cancel>CANCEL</button>
         </div>
+        <div data-waveform-play-status role="status" hidden></div>
       </div>
     </div>`;
   document.body.appendChild(editor);
@@ -100,6 +101,7 @@ export function openSharedWaveformEditor(source,{
   const startInput=editor.querySelector('[data-waveform-start]');
   const endInput=editor.querySelector('[data-waveform-end]');
   const playheadEl=editor.querySelector('[data-waveform-playhead]');
+  const playStatus=editor.querySelector('[data-waveform-play-status]');
   const durationEl=editor.querySelector('[data-waveform-duration]');
   const outputEl=editor.querySelector('[data-waveform-output]');
   const zoomInput=editor.querySelector('[data-waveform-zoom]');
@@ -118,7 +120,7 @@ export function openSharedWaveformEditor(source,{
 
   let dragStart=null,dragStartX=0,markerDragIndex=null;
   let audioSource=null,gainNode=null,raf=0,playbackStartedAt=0,playbackOffset=0;
-  let ctx=state?.ctx||null,resizeObserver=null,closed=false;
+  let ctx=state?.ctx||null,resizeObserver=null,closed=false,pendingPlay=null;
   const current=()=>model.getState();
 
   const timeAtClientX=clientX=>{
@@ -154,6 +156,7 @@ export function openSharedWaveformEditor(source,{
     return peak>0?manual/peak:manual;
   };
   const stopPlayback=()=>{
+    pendingPlay=null;
     if(audioSource){audioSource.onended=null;try{audioSource.stop();}catch{}try{audioSource.disconnect();}catch{}audioSource=null;}
     if(gainNode){try{gainNode.disconnect();}catch{}gainNode=null;}
     cancelAnimationFrame(raf);
@@ -170,23 +173,39 @@ export function openSharedWaveformEditor(source,{
     if(current().playhead>=current().selection.end){stopPlayback();return;}
     raf=requestAnimationFrame(playbackTick);
   };
-  const playSelection=()=>{
+  const playSelection=async()=>{
     stopPlayback();
-    ctx=ctx||state?.ctx||createAudioContext?.();
-    if(!ctx)throw new Error('Web Audio API is not supported in this browser.');
-    if(state)state.ctx=ctx;
-    ctx.resume?.();
-    let snapshot=current();
-    if(snapshot.playhead<snapshot.selection.start||snapshot.playhead>=snapshot.selection.end){
-      model.setPlayhead(snapshot.selection.start);snapshot=current();
+    if(closed)return;
+    const request={};
+    pendingPlay=request;
+    playStatus.hidden=true;
+    try{
+      ctx=ctx||state?.ctx||createAudioContext?.();
+      if(!ctx)throw new Error('Web Audio API is not supported in this browser.');
+      if(state)state.ctx=ctx;
+      if(ctx.state!=='running'){
+        await ctx.resume();
+        if(pendingPlay!==request)return;
+        if(ctx.state!=='running')throw new Error('Audio context is not running.');
+      }
+      let snapshot=current();
+      if(snapshot.playhead<snapshot.selection.start||snapshot.playhead>=snapshot.selection.end){
+        model.setPlayhead(snapshot.selection.start);snapshot=current();
+      }
+      audioSource=ctx.createBufferSource();gainNode=ctx.createGain();
+      audioSource.buffer=sourceBuffer;gainNode.gain.value=previewGain();
+      audioSource.connect(gainNode).connect(ctx.destination);
+      playbackOffset=snapshot.playhead;playbackStartedAt=ctx.currentTime;
+      audioSource.onended=()=>{audioSource=null;cancelAnimationFrame(raf);model.setPlayhead(current().selection.end);draw();};
+      audioSource.start(0,playbackOffset,Math.max(.001,snapshot.selection.end-playbackOffset));
+      pendingPlay=null;
+      raf=requestAnimationFrame(playbackTick);
+    }catch{
+      if(pendingPlay!==request)return;
+      stopPlayback();
+      playStatus.textContent='Playback could not start. Press Play Selection to try again.';
+      playStatus.hidden=false;
     }
-    audioSource=ctx.createBufferSource();gainNode=ctx.createGain();
-    audioSource.buffer=sourceBuffer;gainNode.gain.value=previewGain();
-    audioSource.connect(gainNode).connect(ctx.destination);
-    playbackOffset=snapshot.playhead;playbackStartedAt=ctx.currentTime;
-    audioSource.onended=()=>{audioSource=null;cancelAnimationFrame(raf);model.setPlayhead(current().selection.end);draw();};
-    audioSource.start(0,playbackOffset,Math.max(.001,snapshot.selection.end-playbackOffset));
-    raf=requestAnimationFrame(playbackTick);
   };
   const updateChopUi=()=>{
     const snapshot=current(),ranges=model.getChopRanges();
@@ -292,7 +311,7 @@ export function openSharedWaveformEditor(source,{
       await onExportChops?.(outputs,{mode:snapshot.chop.mode,cuts:[...snapshot.chop.cuts],gainDb:snapshot.gainDb,normalize:snapshot.normalize});
     }catch(error){showError(error?.message||error);}finally{chopExportButton.textContent=previous;updateChopUi();}
   };
-  editor.querySelector('[data-waveform-play]').onclick=()=>{try{playSelection();}catch(error){showError(error?.message||error);}};
+  editor.querySelector('[data-waveform-play]').onclick=playSelection;
   editor.querySelector('[data-waveform-stop]').onclick=()=>{stopPlayback();draw();};
   editor.querySelector('[data-waveform-reset]').onclick=reset;
   editor.querySelector('[data-waveform-cancel]').onclick=close;
