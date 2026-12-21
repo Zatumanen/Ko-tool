@@ -1,3 +1,5 @@
+const boundedWindows=new WeakSet();
+
 export function isMobileUserAgent(userAgent=''){
   return /Android|iPhone|iPad|iPod|Mobile/i.test(String(userAgent||''));
 }
@@ -7,8 +9,8 @@ export function makeDraggableWindow(windowEl,{windowRef=globalThis.window,onDrag
   if(!windowEl||!bar||bar.dataset.dragReady)return false;
   bar.dataset.dragReady='1';
   // FX-MIC replaces its title bar when rendering. Bind geometry once per window.
-  if(!windowEl.dataset.dragBounds){
-    windowEl.dataset.dragBounds='1';
+  if(!boundedWindows.has(windowEl)){
+    boundedWindows.add(windowEl);
     const contain=()=>{
       if(windowEl.style.position!=='fixed'||!windowEl.offsetWidth)return;
       const rect=windowEl.getBoundingClientRect();
