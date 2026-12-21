@@ -232,6 +232,7 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDur
   };
   const embedded=parseKo2Metadata(source);
   if(embedded)audioMeta.extra.json=JSON.stringify(embedded);
+  else if(audioMeta.sample_rate===target)Object.assign(audioMeta.extra,readWavSamplerMetadata(source,null));
   if(audioMeta.sample_rate!==target)return null;
   return{
     data:source.slice(wav.dataOffset,wav.dataOffset+wav.dataSize),
