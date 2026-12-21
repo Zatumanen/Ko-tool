@@ -314,7 +314,8 @@ export async function startPlayback(nodeId,preview=true){return runFileOperation
 export async function stopPlayback(nodeId){return runFileOperation(async()=>{await ensureFileSystemInitializedUnlocked();const p=new Uint8Array(12),view=new DataView(p.buffer);p[0]=TE_SYSEX_FILE_PLAYBACK;p[1]=TE_SYSEX_FILE_PLAYBACK_STOP;view.setUint16(2,nodeId);view.setUint32(4,0);view.setUint32(8,0);await requestFile(TE_SYSEX_FILE,p,2000);},'FILE_PLAYBACK stop',{mode:'mutation'});}
 
 
-async function getFileUnlocked(nodeId,onProgress,{reuseInitialized=false}={}){
+async function getFileUnlocked(nodeId,onProgress,{reuseInitialized=false,maxRetainedBytes}={}){
+  if(maxRetainedBytes!==undefined&&(!Number.isSafeInteger(maxRetainedBytes)||maxRetainedBytes<0))throw new RangeError("Invalid FILE_GET retention limit.");
   if(reuseInitialized)await ensureFileSystemInitializedUnlocked();
   else await initRead();
   let streamOpened=false,streamClosed=false;
@@ -328,16 +329,17 @@ async function getFileUnlocked(nodeId,onProgress,{reuseInitialized=false}={}){
     }
     streamOpened=true;
     if(start.rawData.length<7)throw new Error('Invalid EP-series FILE_GET init response.');
-    const fileSize=u32(start.rawData,3),fileName=parseNullTerminatedString(start.rawData,7),chunks=[];
+    const fileSize=u32(start.rawData,3),fileName=parseNullTerminatedString(start.rawData,7),chunks=maxRetainedBytes!==undefined&&fileSize>maxRetainedBytes?null:[];
     let done=0,page=0;
     while(done<fileSize){
       if(page>0xffff)throw new Error('EP-series FILE_GET page limit exceeded.');
       const response=await requestRead(TE_SYSEX_FILE,buildFileGetDataPayload(page));
       const chunk=validateFileGetChunk(response.rawData,page,fileSize-done);
-      chunks.push(chunk);done+=chunk.length;onProgress?.(done,fileSize);page+=1;
+      chunks?.push(chunk);done+=chunk.length;onProgress?.(done,fileSize);page+=1;
     }
     if(done!==fileSize)throw new Error(`Incomplete FILE_GET: received ${done} of ${fileSize} bytes.`);
     streamClosed=true;
+    if(!chunks)throw Object.assign(new RangeError('FILE_GET exceeds retention limit.'),{code:'FILE_GET_RETENTION_LIMIT'});
     const data=new Uint8Array(done);let offset=0;
     for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}
     return{name:fileName,size:fileSize,data};
@@ -347,7 +349,7 @@ async function getFileUnlocked(nodeId,onProgress,{reuseInitialized=false}={}){
   }
 }
 
-export async function getFile(nodeId,onProgress){return runFileOperation(()=>getFileUnlocked(nodeId,onProgress));}
+export async function getFile(nodeId,onProgress,{maxRetainedBytes}={}){return runFileOperation(()=>getFileUnlocked(nodeId,onProgress,{maxRetainedBytes}));}
 
 
 export const fileTransportInternals=Object.freeze({
