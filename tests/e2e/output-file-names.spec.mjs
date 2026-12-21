@@ -66,3 +66,42 @@ test('batch ZIP retains numeric labels, preserves other names, and never duplica
 function assertZip(paths){
  expect(paths).toEqual(['Drum Kit_x2/001 Kick.wav','Drum Kit_x2/056 Snare.wav','Drum Kit_x2/002 Kick.wav','Drum Kit_x2/Loose.wav']);
 }
+
+for(const fromFolder of [false,true]){
+ test('K.O. Play II downloads the same named WAV as the '+(fromFolder?'folder':'single-file')+' result',async({page})=>{
+  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+  await page.goto('/');
+  const name='056 Classic.Kick.wav',wave=sineWav();
+  const expected=fromFolder?'056 Classic.Kick.wav':'056 Classic.Kick_x2.wav';
+  if(fromFolder){
+   await page.locator('#drop-zone').evaluate((drop,{name,wave})=>{
+    const file=new File([new Uint8Array(wave)],name,{type:'audio/wav'});
+    const files=[{isFile:true,isDirectory:false,name,file:resolve=>resolve(file)}];
+    const folder={name:'Drum Kit',isFile:false,isDirectory:true,createReader:()=>({
+     readEntries:resolve=>resolve(files.splice(0))
+    })};
+    const event=new Event('drop',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>folder}],files:[]}});
+    drop.dispatchEvent(event);
+   },{name,wave:Array.from(wave)});
+  }else await page.locator('#audio-upload').setInputFiles({name,mimeType:'audio/wav',buffer:wave});
+  await expect(page.locator('#overlay')).toBeHidden();
+  const row=page.locator('#results-list .result-item');
+  await expect(row.locator('.result-name')).toHaveText(expected);
+  await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+  if(fromFolder)await row.getByRole('button',{name:'Preview',exact:true}).click();
+  const preview=page.locator('#preview-window');
+  await expect(preview).toBeVisible();
+  const [fromPlayer]=await Promise.all([
+   page.waitForEvent('download'),preview.getByRole('button',{name:'Download WAV',exact:true}).click()
+  ]);
+  expect(fromPlayer.suggestedFilename()).toBe(expected);
+  await expect(preview.locator('.preview-file')).toHaveText(expected);
+  await preview.getByRole('button',{name:'Close',exact:true}).click();
+  const [fromRow]=await Promise.all([
+   page.waitForEvent('download'),row.getByRole('button',{name:'Download',exact:true}).click()
+  ]);
+  expect(fromRow.suggestedFilename()).toBe(expected);
+  expect(await fs.readFile(await fromPlayer.path())).toEqual(await fs.readFile(await fromRow.path()));
+ });
+}

@@ -1,4 +1,4 @@
-import{outputFileName}from './output-name.js';
+import{folderOutputFileName,outputFileName}from './output-name.js';
 
 export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   // Reuse the close path so a replaced preview cannot keep playing.
@@ -8,6 +8,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   w.id='preview-window';
   w.className='preview-window';
   const result=item.result||{};
+  const downloadName=(item.fromFolder?folderOutputFileName:outputFileName)(item.file.name);
   const quality={hi:'HI',mid:'MID',lo:'LO'}[item.fidelity]||'HI';
   const ch=result.channels===1?'MONO':'STEREO';
   const rate=result.sampleRate||46875;
@@ -28,7 +29,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
       <button type="button" class="preview-menu-button preview-file-menu">File</button><button type="button" class="preview-menu-button preview-options-menu">Options</button>
     </div>
     <div class="preview-body">
-      <div class="preview-file" title="${esc(item.file.name)}">${esc(outputFileName(item.file.name))}</div>
+      <div class="preview-file" title="${esc(item.file.name)}">${esc(downloadName)}</div>
       <div class="preview-main">
         <div class="preview-display">
           <div class="display-stat"><span>TRACK</span><b>1</b></div>
@@ -79,7 +80,6 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   let playing=false;
   let raf=0;
 
-  const filename=()=>item.file.name.replace(/\\.[^.]+$/,'')+'_x2.wav';
   const fmt=s=>{
     s=Number.isFinite(s)?Math.max(0,s):0;
     return {m:String(Math.floor(s/60)).padStart(2,'0'),s:String(Math.floor(s%60)).padStart(2,'0')};
@@ -200,7 +200,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     if(was)start();
   });
   volume.oninput=e=>{if(gain)gain.gain.value=Number(e.target.value)};
-  w.querySelector('.display-download').onclick=()=>saveBlob(item.result.blob,filename());
+  w.querySelector('.display-download').onclick=()=>saveBlob(item.result.blob,downloadName);
   w.querySelector('.preview-close').onclick=close;
   w.querySelector('.preview-minimize').onclick=()=>w.classList.toggle('preview-minimized');
   const optionsPopup=w.querySelector('.preview-options-popup');

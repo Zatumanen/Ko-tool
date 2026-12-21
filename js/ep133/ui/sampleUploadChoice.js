@@ -43,10 +43,16 @@ export function chooseSampleUploadTargets({
     (repitchEnabled?' REPITCH ON: unprepared audio requires ×2 conversion before storage.':'');
   const preview=doc.createElement('pre');
   preview.className='ep133-upload-choice-preview';
-  const mappings=(numberedPlan?.targets||sequentialPlan?.targets||[]);
-  preview.textContent=mappings.map(item=>
-    String(item.slot.id).padStart(3,'0')+' ← '+String(item.file.name||'audio file')
-  ).join('\n')||'No safe destination mapping is available.';
+  preview.tabIndex=0;
+  preview.setAttribute('role','region');
+  preview.setAttribute('aria-label','Upload destination mappings');
+  const planText=(label,plan)=>plan?.targets?.length?[
+    label,...plan.targets.map(item=>String(item.slot.id).padStart(3,'0')+' ← '+String(item.file.name||'audio file'))
+  ].join('\n'):'';
+  preview.textContent=[
+    planText('USE NUMBERED SLOTS',numberedPlan),
+    planText(numberedCount?'NEXT FREE SLOTS':'FREE-SLOT MAPPING',sequentialPlan)
+  ].filter(Boolean).join('\n\n')||'No safe destination mapping is available.';
   preview.style.maxHeight='260px';
   preview.style.overflowY='auto';
   preview.style.whiteSpace='pre-wrap';
@@ -84,7 +90,7 @@ export function chooseSampleUploadTargets({
   const keydown=event=>{
    if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(null);}
    if(event.key==='Tab'){
-    const enabled=[match,next,cancel].filter(item=>!item.disabled);
+    const enabled=[preview,match,next,cancel].filter(item=>!item.disabled);
     if(!enabled.length)return;
     const index=enabled.indexOf(doc.activeElement);
     if(event.shiftKey&&index===0){event.preventDefault();enabled.at(-1).focus();}
