@@ -246,7 +246,10 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    const slot=Number(b.dataset.factorySample),before=store.snapshot(),sample=sampleFor(before,slot);
    if(!sample)return;
    if(!win.confirm('Use the built-in sound for WAV slot '+(slot+1)+'? This removes the custom WAV from the local pack; Undo remains available.'))return;
-   before.config.samples=before.config.samples.filter((item,index)=>(item.pos??index)!==slot);
+   const removedIndex=before.config.samples.indexOf(sample);
+   // A positional fallback must not shift another sample when the array shrinks.
+   before.config.samples=before.config.samples.flatMap((item,index)=>
+    index===removedIndex?[]:[index>removedIndex&&item.pos==null?{...item,pos:index}:item]);
    if(!before.config.samples.some(item=>item.file===sample.file))before.files.delete(sample.file);
    audio.stop();changed(before);status='Factory sound selected locally · no device write';return;
   }

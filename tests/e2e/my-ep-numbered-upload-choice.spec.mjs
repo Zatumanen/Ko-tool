@@ -126,3 +126,29 @@ test('mixed batch maps numbered filename to exact slot and unnumbered to next fr
  await expect.poll(async()=> (await snapshot(page)).find(x=>x.id===56)?.meta?.name,{timeout:15000}).toBe('clap');
  await expect.poll(async()=> (await snapshot(page)).find(x=>x.id===9)?.meta?.name,{timeout:15000}).toBe('loose');
 });
+
+test('mixed numbered uploads show both exact destination choices before the user selects next free slots',async({page})=>{
+ await open(page);
+ const begin=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+ await drop(page,['056 Clap.wav','Loose.wav']);
+ const preview=page.locator('.ep133-upload-choice-preview');
+ await expect(preview).toContainText('056 ← 056 Clap.wav');
+ await expect(preview).toContainText('009 ← Loose.wav');
+ await expect(preview).toContainText('009 ← 056 Clap.wav');
+ await expect(preview).toContainText('010 ← Loose.wav');
+ await expect(preview).toHaveText(/USE NUMBERED SLOTS\s+056 ← 056 Clap\.wav\s+009 ← Loose\.wav\s+NEXT FREE SLOTS\s+009 ← 056 Clap\.wav\s+010 ← Loose\.wav/);
+ const before=await snapshot(page);
+ expect(before.some(x=>[9,10,56].includes(x.id))).toBe(false);
+ expect(await page.evaluate(index=>window.__fakeEp.requestLog.slice(index).filter(r=>r.command===5&&
+  ([2,6,12].includes(r.sub)||(r.sub===7&&r.type===1))),begin)).toEqual([]);
+
+ const numberedButton=page.locator('[data-upload-mode="numbered"]');
+ await expect(numberedButton).toBeFocused();
+ await page.keyboard.press('Shift+Tab');
+ await expect(preview).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(numberedButton).toBeFocused();
+ await page.locator('[data-upload-mode="sequential"]').click();
+ await expect.poll(async()=> (await snapshot(page)).filter(x=>[9,10,56].includes(x.id))
+  .map(x=>[x.id,x.meta?.name]),{timeout:15000}).toEqual([[9,'clap'],[10,'loose']]);
+});
