@@ -337,11 +337,12 @@ export function createEpWorkspace({
   });
 
   const sampleReadController=createSampleReadController({
-    sampleStore,getMemory:()=>memory,isConnected,
+    sampleStore,getMemory:()=>memory,isConnected,getDeviceSessionToken,
     startPlayback,stopPlayback,withFileTransaction,getFile,getFileMetadata,
     captureBatchSession,assertBatchSession,setGlobalProgress,hideGlobalProgress,reportError
   });
   const stopCurrentPreview=()=>sampleReadController.stopPreview();
+  const stopPreviewInBackground=()=>{void stopCurrentPreview().catch(error=>logTechnical('STOP PREVIEW',error));};
   // Partial FILE_LIST rows are visible during bootstrap, but must not queue
   // playback or downloads behind an incomplete/possibly stale listing.
   const requireLibraryReady=()=>{
@@ -486,7 +487,7 @@ export function createEpWorkspace({
     const unsafe=runtimeUnsafe()||legacyConnectionUnsafe;
     if(unsafe){
       metadataHydrating=false;synchronized=false;updateMutationAvailability();
-      void stopCurrentPreview();closeProperties();hideGlobalProgress();
+      stopPreviewInBackground();closeProperties();hideGlobalProgress();
       panel.classList.add('device-disconnected');
       setConnectionOverlay('POWER CYCLE EP · THEN RELOAD');
       setStatus('EP FILE SAFETY LOCK · POWER CYCLE DEVICE AND RELOAD PAGE');
@@ -498,7 +499,7 @@ export function createEpWorkspace({
     }
     metadataHydrating=false;synchronized=false;updateMutationAvailability();
     devicePadSelectionController.reset();
-    void stopCurrentPreview();closeProperties();hideGlobalProgress();panel.classList.add('device-disconnected');
+    stopPreviewInBackground();closeProperties();hideGlobalProgress();panel.classList.add('device-disconnected');
     const hadConnection=deviceView.hasEverConnected();
     setConnectionOverlay(hadConnection?'DEVICE DISCONNECTED':'CONNECT EP SERIES');
     if(!hadConnection)renderDeviceStats({},0);
@@ -514,7 +515,7 @@ export function createEpWorkspace({
   connectionLifecycle.start();
 
   const closePanel=()=>{
-    closeProperties();padReadController.close();void stopCurrentPreview();panel.style.display='none';panel.setAttribute('aria-hidden','true');
+    closeProperties();padReadController.close();stopPreviewInBackground();panel.style.display='none';panel.setAttribute('aria-hidden','true');
   };
   const openPanel=()=>{
     connectionLifecycle.arm();panel.style.display='flex';panel.setAttribute('aria-hidden','false');

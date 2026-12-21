@@ -310,8 +310,30 @@ async function setFileMetadataUnlocked(fileId,metadata,{timeout=2000}={}){
 }
 export async function setFileMetadata(fileId,metadata,options={}){return runGuardedFileMutation('METADATA_SET mutation',()=>setFileMetadataUnlocked(fileId,metadata,options));}
 
-export async function startPlayback(nodeId,preview=true){return runFileOperation(async()=>{await ensureFileSystemInitializedUnlocked();const p=new Uint8Array(12),view=new DataView(p.buffer);p[0]=TE_SYSEX_FILE_PLAYBACK;p[1]=TE_SYSEX_FILE_PLAYBACK_START;view.setUint16(2,nodeId);view.setUint32(4,0);view.setUint32(8,preview?1000:0);await requestFile(TE_SYSEX_FILE,p,2000);},'FILE_PLAYBACK start',{mode:'mutation'});}
-export async function stopPlayback(nodeId){return runFileOperation(async()=>{await ensureFileSystemInitializedUnlocked();const p=new Uint8Array(12),view=new DataView(p.buffer);p[0]=TE_SYSEX_FILE_PLAYBACK;p[1]=TE_SYSEX_FILE_PLAYBACK_STOP;view.setUint16(2,nodeId);view.setUint32(4,0);view.setUint32(8,0);await requestFile(TE_SYSEX_FILE,p,2000);},'FILE_PLAYBACK stop',{mode:'mutation'});}
+async function runPlayback(nodeId,action,duration,label){
+  const originEpoch=deviceRuntime.captureEpoch();
+  let attempted=false;
+  try{
+    return await runFileOperation(async()=>{
+      deviceRuntime.assertEpoch(originEpoch);
+      await ensureFileSystemInitializedUnlocked();
+      deviceRuntime.assertEpoch(originEpoch);
+      const payload=new Uint8Array(12),view=new DataView(payload.buffer);
+      payload[0]=TE_SYSEX_FILE_PLAYBACK;payload[1]=action;
+      view.setUint16(2,nodeId);view.setUint32(8,duration);
+      deviceRuntime.assertEpoch(originEpoch);
+      attempted=true;
+      await requestFile(TE_SYSEX_FILE,payload,2000);
+    },label,{mode:'mutation'});
+  }catch(cause){
+    if(attempted)throw cause;
+    const error=new Error(cause?.message||'Playback command was not dispatched.');
+    error.cause=cause;error.code='EP_PLAYBACK_NOT_DISPATCHED';
+    throw error;
+  }
+}
+export function startPlayback(nodeId,preview=true){return runPlayback(nodeId,TE_SYSEX_FILE_PLAYBACK_START,preview?1000:0,'FILE_PLAYBACK start');}
+export function stopPlayback(nodeId){return runPlayback(nodeId,TE_SYSEX_FILE_PLAYBACK_STOP,0,'FILE_PLAYBACK stop');}
 
 
 async function getFileUnlocked(nodeId,onProgress,{reuseInitialized=false,maxRetainedBytes}={}){

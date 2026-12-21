@@ -10,6 +10,7 @@ export function sampleDownloadName(slot,result){
 
 export function createSampleReadController({
   sampleStore,getMemory,isConnected,
+  getDeviceSessionToken=()=>isConnected()?true:null,
   startPlayback,stopPlayback,
   withFileTransaction,getFile,getFileMetadata,
   captureBatchSession,assertBatchSession,
@@ -65,39 +66,79 @@ export function createSampleReadController({
     return true;
   };
 
-  const stopPreview=async()=>{
+  let pendingPreview=Promise.resolve();
+  let revision=0;
+  let active=null;
+  let uncertain=null;
+  const enqueuePreview=operation=>{
+    const result=pendingPreview.then(operation);
+    pendingPreview=result.catch(()=>{});
+    return result;
+  };
+  const clearPreview=()=>{
     if(previewTimer!=null)clearTimeoutFn(previewTimer);
-    previewTimer=null;
-    const nodeId=playingNodeId;
-    playingNodeId=null;
+    previewTimer=null;active=null;playingNodeId=null;
     getMemory()?.setPreviewing?.(null);
-    if(nodeId&&isConnected()){
-      try{
-        await stopPlayback(nodeId);
-      }catch(error){
-        consoleRef?.warn?.('EP preview stop failed',error);
+  };
+  const clearOtherSession=token=>{
+    if(active&&active.token!==token)clearPreview();
+    if(uncertain&&uncertain.token!==token)uncertain=null;
+  };
+  const stopAcknowledged=async token=>{
+    if(uncertain?.token===token)throw uncertain.error;
+    if(!active||active.token!==token)return;
+    const current=active;
+    try{
+      await stopPlayback(current.nodeId);
+    }catch(error){
+      if(error?.code!=='EP_PLAYBACK_NOT_DISPATCHED'){
+        if(getDeviceSessionToken()===token)uncertain={token,error};
+        if(active===current)clearPreview();
       }
+      throw error;
     }
+    if(active===current)clearPreview();
+  };
+  const stopPreview=()=>{
+    const token=getDeviceSessionToken();
+    ++revision;
+    return enqueuePreview(async()=>{
+      if(getDeviceSessionToken()!==token)return;
+      clearOtherSession(token);
+      if(token)await stopAcknowledged(token);
+    });
   };
 
-  const audition=async inputSlot=>{
+  const audition=inputSlot=>{
     const slot=canonicalSlot(inputSlot);
-    if(!slot?.file||!isConnected())return;
+    const token=getDeviceSessionToken();
+    if(!slot?.file||!token)return Promise.resolve();
     const nodeId=slot.nodeId||slot.id;
-    try{
-      if(playingNodeId)await stopPreview();
-      await startPlayback(nodeId,true);
-      playingNodeId=nodeId;
-      getMemory()?.setPreviewing?.(slot.id);
-      previewTimer=setTimeoutFn(()=>{
-        if(playingNodeId===nodeId){
-          playingNodeId=null;
-          getMemory()?.setPreviewing?.(null);
+    const request=++revision;
+    const isCurrent=()=>request===revision&&getDeviceSessionToken()===token;
+    return enqueuePreview(async()=>{
+      if(!isCurrent())return;
+      clearOtherSession(token);
+      try{
+        await stopAcknowledged(token);
+        if(!isCurrent())return;
+        try{
+          await startPlayback(nodeId,true);
+        }catch(error){
+          if(error?.code!=='EP_PLAYBACK_NOT_DISPATCHED'&&getDeviceSessionToken()===token)uncertain={token,error};
+          throw error;
         }
-      },previewDurationMs);
-    }catch(error){
-      reportError?.('COULD NOT PREVIEW SAMPLE.',error);
-    }
+        if(getDeviceSessionToken()!==token)return;
+        const current={nodeId,token};
+        active=current;playingNodeId=nodeId;
+        if(isCurrent())getMemory()?.setPreviewing?.(slot.id);
+        previewTimer=setTimeoutFn(()=>{
+          if(active===current)clearPreview();
+        },previewDurationMs);
+      }catch(error){
+        if(isCurrent())reportError?.('COULD NOT PREVIEW SAMPLE.',error);
+      }
+    });
   };
 
   const performDownload=async(inputSlot,{saveAs=false,index=0,total=1}={})=>{
