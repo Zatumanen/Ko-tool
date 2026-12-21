@@ -1,0 +1,62 @@
+import {test,expect} from '@playwright/test';
+
+function wav(frames=48000){
+ const b=Buffer.alloc(44+frames*2);
+ b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);
+ b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);
+ b.writeUInt32LE(48000,24);b.writeUInt32LE(96000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);
+ b.write('data',36);b.writeUInt32LE(frames*2,40);
+ for(let i=0;i<frames;i++)b.writeInt16LE(Math.round(8000*Math.sin(i*.14)),44+i*2);
+ return b;
+}
+
+test('replacing a looping converted preview stops the old playback',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.addInitScript(()=>{
+  const create=AudioContext.prototype.createBufferSource;
+  const active=new Set();
+  window.activePreviewSources=active;
+  AudioContext.prototype.createBufferSource=function(){
+   const source=create.call(this);
+   const start=source.start.bind(source),stop=source.stop.bind(source);
+   source.start=(...args)=>{start(...args);active.add(source);};
+   source.stop=(...args)=>{stop(...args);active.delete(source);};
+   source.addEventListener('ended',()=>active.delete(source));
+   return source;
+  };
+ });
+ await page.goto('/');
+ await page.locator('.playmode-control [data-value="loop"]').click();
+ await page.locator('#audio-upload').setInputFiles(['first.wav','second.wav'].map(name=>({name,mimeType:'audio/wav',buffer:wav()})));
+ const rows=page.locator('#results-list .result-item');
+ await expect(rows).toHaveCount(2);
+ await expect(page.locator('#overlay')).not.toBeVisible();
+ await rows.filter({hasText:'first_x2.wav'}).getByRole('button',{name:'Preview'}).click();
+ await expect(page.locator('.preview-file')).toHaveText('first_x2.wav');
+ await page.locator('.preview-play').click();
+ await expect.poll(()=>page.evaluate(()=>window.activePreviewSources.size)).toBe(1);
+ await page.locator('.preview-minimize').click();
+ await rows.filter({hasText:'second_x2.wav'}).getByRole('button',{name:'Preview'}).click();
+ await expect(page.locator('.preview-file')).toHaveText('second_x2.wav');
+ await expect.poll(()=>page.evaluate(()=>window.activePreviewSources.size)).toBe(0);
+ await page.locator('.preview-play').click();
+ await expect.poll(()=>page.evaluate(()=>window.activePreviewSources.size)).toBe(1);
+ await page.locator('.preview-close').click();
+ await expect.poll(()=>page.evaluate(()=>window.activePreviewSources.size)).toBe(0);
+});
+
+test('focused preview slider seeks once per arrow key and still supports Escape',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'seek.wav',mimeType:'audio/wav',buffer:wav(24*48000)});
+ const slider=page.getByRole('slider',{name:'Playback position'});
+ await expect(slider).toHaveAttribute('aria-valuenow','0',{timeout:30000});
+ await slider.focus();
+ await slider.press('ArrowRight');
+ // The 24-second input becomes a 12-second x2 preview: one seek is ~42%, two ~83%.
+ await expect(slider).toHaveAttribute('aria-valuenow','42');
+ await slider.press('ArrowLeft');
+ await expect(slider).toHaveAttribute('aria-valuenow','0');
+ await slider.press('Escape');
+ await expect(slider).toHaveCount(0);
+});
