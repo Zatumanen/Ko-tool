@@ -183,7 +183,7 @@
   min-height:0;
   flex-direction:column;
 }
-#ep133-sample-tabs{display:flex!important;flex:0 0 auto;flex-wrap:wrap;min-height:32px;overflow-x:auto}
+
 #ep133-samples-panel .ep133-sample-memory{
   flex:1;
   min-height:0;
@@ -214,9 +214,9 @@
 
 /* MY EP — approved sample-memory UX */
 .my-ep-window{
-  width:min(540px,96vw);
-  height:min(620px,92vh);
-  max-height:min(620px,92vh);
+  width:min(740px,96vw);
+  height:min(680px,92vh);
+  max-height:min(680px,92vh);
 }
 .ep133-browser-body{
   height:100%;
@@ -415,7 +415,8 @@
 .ep133-sample-nav{
   flex:0 0 auto;
   display:flex;
-  align-items:flex-end;
+  flex-wrap:wrap;
+  align-items:center;
   gap:4px;
   min-height:32px;
   padding:4px 4px 0;
@@ -424,7 +425,8 @@
 }
 .ep133-sample-tabs{
   --ep-tab-count:10;
-  flex:1 1 auto;
+  order:1;
+  flex:1 0 100%;
   min-width:0;
   display:grid;
   grid-template-columns:repeat(var(--ep-tab-count),minmax(0,1fr));
@@ -488,7 +490,8 @@
 
 
 .ep133-search-box{
-  flex:0 0 176px;
+  flex:1 1 158px;
+  min-width:0;
   height:25px;
   margin-bottom:2px;
   display:grid;
@@ -536,7 +539,7 @@
 .ep133-sample-columns{
   flex:0 0 auto;
   display:grid;
-  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px;
+  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px 42px;
   gap:0;
   padding:0;
   border:0;
@@ -570,7 +573,7 @@
   width:100%;
   min-height:16px;
   display:grid;
-  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px;
+  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px 42px;
   gap:0;
   align-items:center;
   padding:0;
@@ -690,9 +693,8 @@
   animation:ep133-preview-name .72s steps(1,end) infinite;
 }
 .ep133-row-actions{
-  position:absolute;
-  right:2px;
-  top:0;
+  justify-self:end;
+  margin-right:2px;
   display:flex;
   gap:2px;
   padding-left:3px;
@@ -913,7 +915,7 @@
   .ep133-device-stats{min-width:230px;grid-template-columns:minmax(164px,1fr) 58px}
   .ep133-sample-tab{font-size:7px;padding-left:1px;padding-right:1px}
   .ep133-search-box{flex-basis:100px}
-  .ep133-sample-columns,.ep133-sample-row{grid-template-columns:38px minmax(0,1fr) 62px 30px 66px}
+  .ep133-sample-columns,.ep133-sample-row{grid-template-columns:34px minmax(0,1fr) 60px 26px 66px 40px}
 }
 
 .ep133-browser.device-disconnected #ep133-samples-panel{
@@ -927,3 +929,27 @@
 .ep133-browser-window .title-bar .ep133-diagnostics-export{width:auto;height:22px;min-height:22px;margin-left:4px;padding:2px 7px;white-space:nowrap;background:var(--win-gray,#c0c0c0);border:2px outset var(--win-gray,#c0c0c0);font:700 10px "Courier New",monospace;cursor:pointer}
 .ep133-diagnostics-export:focus-visible{outline:3px solid #152fa0;outline-offset:2px}
 .ep133-diagnostics-export:disabled{opacity:.5;cursor:wait}
+
+/* Keep the whole toolbar inside the window, including keyboard focus and drag targets. */
+.my-ep-window .ep133-browser-body{overflow:auto}
+.my-ep-window #ep133-workspace-status{
+  grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr);
+}
+.my-ep-window #ep133-workspace-status>span{
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.my-ep-window .ep133-sample-nav{padding-bottom:2px}
+.my-ep-window .ep133-sample-tab{font-size:10px}
+.my-ep-window #ep133-samples-panel{min-height:220px}
+@media(max-width:700px){
+  .my-ep-window .ep133-sample-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .my-ep-window #ep133-samples-panel{min-height:290px}
+  .my-ep-window #ep133-workspace-status{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .my-ep-window #ep133-workspace-status [data-workspace-connection]{grid-column:1/-1}
+}
+@media(max-width:440px){
+  .my-ep-window .ep133-sample-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .my-ep-window .ep133-device-head{flex-wrap:wrap}
+  .my-ep-window .ep133-device-stats{min-width:0;flex:1 0 100%}
+}

@@ -343,6 +343,6 @@ export function openSharedWaveformEditor(source,{
   };
 
   window.addEventListener('keydown',onKey);
-  resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(draw):null;resizeObserver?.observe(canvas);draw();
+  resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>draw({syncControls:false})):null;resizeObserver?.observe(canvas);draw();
   return Object.freeze({close,reset,draw,getState:model.getState});
 }

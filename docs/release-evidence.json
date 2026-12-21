@@ -120,20 +120,20 @@
         "tests/e2e/waveform-editor.spec.mjs",
         "tests/whole-device-backup-completeness.test.mjs",
         "tests/e2e/backup-dialog-progress.spec.mjs",
-        "tests/waveform-editor.test.mjs"
+        "tests/waveform-editor.test.mjs",
+        "tests/e2e/my-ep-visible-controls.spec.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "59fa8c6843836cd7f53aeb36f1e7809c97007125",
+        "baseSha": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
         "tests": [
           "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/waveform-editor.test.mjs"
+          "tests/e2e/my-ep-visible-controls.spec.mjs"
         ],
-        "note": "Live preview changes Gain and Normalize on the existing gain node, using the actual active source range for peak normalization and avoiding repeated rescans. Explicit playback restart receives the new selection range. Preserve the PCM/export path, existing controls, lifecycle and no-device-write My EP preview. Local Web Audio and Fake EP software acceptance only."
+        "note": "Check the sample toolbar, selected slot actions and dragged window bounds at compact widths. Real COPY safety lock on the baseline remains unresolved. No write permissions changed."
       }
     },
     {
@@ -691,13 +691,11 @@
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "59fa8c6843836cd7f53aeb36f1e7809c97007125",
+        "baseSha": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
         "tests": [
-          "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/waveform-editor.test.mjs"
+          "tests/e2e/waveform-editor.spec.mjs"
         ],
-        "note": "Live preview changes Gain and Normalize on the existing gain node, using the actual active source range for peak normalization and avoiding repeated rescans. Explicit playback restart receives the new selection range. Preserve the PCM/export path, existing controls, lifecycle and no-device-write My EP preview. Local Web Audio and Fake EP software acceptance only."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -747,13 +745,11 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "59fa8c6843836cd7f53aeb36f1e7809c97007125",
+        "baseSha": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
         "tests": [
-          "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs",
-          "tests/waveform-editor.test.mjs"
+          "tests/e2e/waveform-editor.spec.mjs"
         ],
-        "note": "Live preview changes Gain and Normalize on the existing gain node, using the actual active source range for peak normalization and avoiding repeated rescans. Explicit playback restart receives the new selection range. Preserve the PCM/export path, existing controls, lifecycle and no-device-write My EP preview. Local Web Audio and Fake EP software acceptance only."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes."
       }
     },
     {
