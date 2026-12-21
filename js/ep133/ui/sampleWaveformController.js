@@ -103,7 +103,9 @@ export function createSampleWaveformController({
           saveBlob(zip,base+'-chops.zip');
         },
         onClose:()=>{if(revision===openingRevision)activeEditor=null;},
-        showError:message=>reportError('COULD NOT EDIT SAMPLE WAVEFORM.',message instanceof Error?message:new Error(String(message||'Waveform operation failed.')))
+        showError:message=>{
+          if(current())reportError('COULD NOT EDIT SAMPLE WAVEFORM.',message instanceof Error?message:new Error(String(message||'Waveform operation failed.')));
+        }
       });
       return activeEditor;
     }catch(error){

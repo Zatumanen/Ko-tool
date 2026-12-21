@@ -7,7 +7,7 @@ import{
   deleteFile,moveFile,setFileMetadata,startPlayback,stopPlayback,normalizeFileName,
   prepareSampleTransferMetadata,prepareSampleLocalMetadata,createTransferFileName
 }from '../index.js?v=20261001-1';
-import{getDeviceRuntimeSnapshot,onDeviceRuntimeChange}from '../deviceRuntime.js';
+import{deviceRuntime,getDeviceRuntimeSnapshot,onDeviceRuntimeChange}from '../deviceRuntime.js';
 import{TE_SYSEX_FILE_EVENT_METADATA_UPDATED}from '../constants.js';
 import{createSampleMemory,resolveSampleTabs}from '../sampleMemory.js?v=20261001-1';
 import{getEpDeviceProfile}from '../deviceProfile.js?v=20261001-1';
@@ -47,7 +47,8 @@ const DEFAULT_SERVICES=Object.freeze({
   getProjectRecoveryCheckpoint,listProjectRecoveryCheckpoints,deleteProjectRecoveryCheckpoint,restoreProjectRecoveryCheckpoint,
   deleteFile,moveFile,setFileMetadata,startPlayback,stopPlayback,normalizeFileName,
   prepareSampleTransferMetadata,prepareSampleLocalMetadata,createTransferFileName,
-  getDeviceRuntimeSnapshot,onDeviceRuntimeChange
+  getDeviceRuntimeSnapshot,onDeviceRuntimeChange,
+  assertCanStartFileRead:()=>deviceRuntime.assertCanStartFileOperation({mode:'read'})
 });
 
 export function createEpWorkspace({
@@ -63,7 +64,7 @@ export function createEpWorkspace({
     getProjectRecoveryCheckpoint,listProjectRecoveryCheckpoints,deleteProjectRecoveryCheckpoint,restoreProjectRecoveryCheckpoint,
     deleteFile,moveFile,setFileMetadata,startPlayback,stopPlayback,normalizeFileName,
     prepareSampleTransferMetadata,prepareSampleLocalMetadata,createTransferFileName,
-    getDeviceRuntimeSnapshot,onDeviceRuntimeChange
+    getDeviceRuntimeSnapshot,onDeviceRuntimeChange,assertCanStartFileRead
   }=api;
   const{
     open,panel,close,title,list,tabs,search,searchClear,searchCount,
@@ -122,7 +123,19 @@ export function createEpWorkspace({
     memoryStats,memoryMeter,sampleCount,txIndicator,rxIndicator,
     getDeviceProfile:getEpDeviceProfile
   });
-  const setStatus=text=>deviceView.setStatus(text);
+  let libraryStaleAfterCopy=false;
+  const copyStaleStatus=()=>runtimeSnapshot?.status==='recovery-required'
+    ?'SAMPLE LIBRARY STALE · RECOVERY REQUIRED'
+    :'SAMPLE LIBRARY STALE · RECONNECT TO REFRESH';
+  const setStatus=text=>deviceView.setStatus(libraryStaleAfterCopy?copyStaleStatus():text);
+  const setLibraryStaleAfterCopy=value=>{
+    const enteringStale=value&&!libraryStaleAfterCopy;
+    libraryStaleAfterCopy=value;
+    list.toggleAttribute('data-stale-inventory',value);
+    statusEl?.classList.toggle('ep133-visually-hidden',!value);
+    if(value)setStatus('');
+    if(enteringStale)list.dispatchEvent(new Event('ko:sample-inventory-stale'));
+  };
   const setConnectionOverlay=text=>deviceView.setConnectionOverlay(text);
   const renderDeviceStats=(metadata,count)=>deviceView.renderStats(metadata,count);
 
@@ -182,6 +195,7 @@ export function createEpWorkspace({
   };
   const unsubscribeRuntime=onDeviceRuntimeChange(snapshot=>{
     runtimeSnapshot=snapshot;
+    if(libraryStaleAfterCopy)setStatus('');
     updateIdentityStatusAvailability();
     try{diagnostics.logRuntime(snapshot);}catch{/* Observer only. */}
     updateMutationAvailability();
@@ -346,7 +360,7 @@ export function createEpWorkspace({
   // Partial FILE_LIST rows are visible during bootstrap, but must not queue
   // playback or downloads behind an incomplete/possibly stale listing.
   const requireLibraryReady=()=>{
-    if(!synchronized)throw new Error('Wait until the EP sample library has finished reading.');
+    if(!synchronized)throw new Error(libraryStaleAfterCopy?copyStaleStatus():'Wait until the EP sample library has finished reading.');
   };
   const auditionSample=slot=>{
     if(!synchronized)return Promise.reject(new Error('Sample library is still reading.'));
@@ -424,7 +438,7 @@ export function createEpWorkspace({
     setMutating,setGlobalProgress,hideGlobalProgress,assertSlotsEmpty,refreshSoundsRuntimeMetadata,
     getFile,getFileMetadata,prepareSampleTransferMetadata,createTransferFileName,uploadSampleToSlot,
     waitForMetadataUpdate,syncMetadataAfterMutation,getFileInfo,fileItemFromInfo,prepareSampleLocalMetadata,
-    renderDeviceStats,deleteFile,readDevice:()=>readDevice(),markDeviceUnsafe,logTechnical
+    renderDeviceStats,deleteFile,readDevice:()=>resyncAfterCopy(),markDeviceUnsafe,logTechnical
   });
   const sampleTransferCoordinator=createSampleTransferCoordinator({
     sampleStore,getActiveDeviceProfile:()=>activeDeviceProfile,isConnected,isSynchronized:()=>synchronized,
@@ -455,7 +469,26 @@ export function createEpWorkspace({
     setSoundsMetadata:value=>sampleStore.setSoundsMetadata(value),updateMutationAvailability,closeProperties,
     setGlobalProgress,hideGlobalProgress,getGlobalProgressRevision,renderDeviceStats,setStatus,reportError,logTechnical
   });
-  const{readDevice}=sampleLibrarySync;
+  const readDevice=()=>{
+    setLibraryStaleAfterCopy(false);
+    return sampleLibrarySync.readDevice();
+  };
+  const resyncAfterCopy=()=>{
+    // The failed strict COPY has already journaled any residual writes.
+    // If Recovery now denies even a FILE read, don't clear the last inventory
+    // for a bootstrap that the existing FILE admission cannot start.
+    if(runtimeSnapshot?.status==='recovery-required'){
+      try{assertCanStartFileRead();}
+      catch{
+        synchronized=false;
+        closeProperties();
+        setLibraryStaleAfterCopy(true);
+        updateMutationAvailability();
+        return;
+      }
+    }
+    return readDevice();
+  };
 
   const backupRestoreController=createBackupRestoreController({
     dialog:backupDialog,openButton:projectBackup,recoveryButton:projectRecovery,closeButton:backupClose,
@@ -482,6 +515,7 @@ export function createEpWorkspace({
   });
 
   const renderConnection=state=>{
+    setLibraryStaleAfterCopy(false);
     legacyConnectionUnsafe=!!state?.unsafe;
     updateIdentityStatusAvailability();
     activeDeviceProfile=deviceView.renderIdentity(state);
