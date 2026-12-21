@@ -227,3 +227,37 @@ test('recovery blocker clears only after matching authoritative verification and
   assert.equal(runtime.getSnapshot().status,'ready');
   assert.equal(runtime.getSnapshot().recovery.transaction,null);
 });
+
+test('a blocked sample permits only its matching recovery read, never a general lease',()=>{
+  const runtime=createDeviceRuntimeState();
+  makeReady(runtime);
+  const id='sample:pending',read={mode:'read',sampleRecoveryId:id};
+  runtime.dispatch({type:'RECOVERY_REQUIRED',source:'sample',transactionId:id,connectionEpoch:0});
+  const start={type:'FILE_OPERATION_STARTED',connectionEpoch:0,operationId:11};
+  for(const bad of [{mode:'read'},{...read,sampleRecoveryId:'other'},{...read,mode:'mutation'}]){
+    assert.throws(()=>runtime.assertCanStartFileOperation(bad));
+    assert.throws(()=>runtime.dispatch({...start,...bad}));
+  }
+  runtime.assertCanStartFileOperation(read);
+  runtime.dispatch({...start,...read});
+  assert.equal(runtime.getSnapshot().status,'recovery-required');
+  assert.throws(()=>runtime.assertCanStartFileOperation(read));
+  runtime.dispatch({...start,type:'FILE_OPERATION_FINISHED'});
+  assert.equal(runtime.getSnapshot().recovery.transaction.verified,false);
+  assert.throws(()=>runtime.assertCanStartFileOperation({mode:'mutation'}));
+  runtime.dispatch({type:'RECOVERY_SCAN_STARTED',connectionEpoch:0});
+  assert.throws(()=>runtime.assertCanStartFileOperation(read));
+  runtime.dispatch({type:'RECOVERY_SCAN_COMPLETED',connectionEpoch:0});
+  runtime.dispatch({type:'OWNERSHIP_LOST'});
+  assert.throws(()=>runtime.assertCanStartFileOperation(read));
+  runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
+  runtime.dispatch({type:'DEVICE_MARKED_UNSAFE',connectionEpoch:0,reason:'unsafe'});
+  assert.throws(()=>runtime.assertCanStartFileOperation(read));
+});
+
+test('a sample recovery read cannot inspect a project blocker with a matching ID',()=>{
+  const runtime=createDeviceRuntimeState();
+  makeReady(runtime);
+  runtime.dispatch({type:'RECOVERY_REQUIRED',source:'project',transactionId:'same',connectionEpoch:0});
+  assert.throws(()=>runtime.assertCanStartFileOperation({mode:'read',sampleRecoveryId:'same'}));
+});
