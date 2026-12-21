@@ -217,6 +217,46 @@ test('WAV decoder uses only a complete extensible PCM GUID and preserves fallbac
   assert.equal(fallbackCalls,2);
 });
 
+test('WAV decoding keeps one destination channel view per output channel at all supported widths',async()=>{
+  const fixtures=[
+    {width:8,channels:1,values:[0,128,255,64],expected:[-1,0,127/128,-.5]},
+    {width:16,channels:2,values:[-32768,32767,0,-16384,32767,0,-32768,32767],expected:[-1,1,0,-.5,1,0,-1,1]},
+    {width:24,channels:2,values:[-8388608,8388607,0,-4194304,8388607,0,-8388608,8388607],expected:[-1,1,0,-.5,1,0,-1,1]},
+    {width:32,channels:1,values:[-2147483648,0,2147483647,-1073741824],expected:[-1,0,1,-.5]},
+    {width:32,channels:2,float:true,values:[-1.25,1.25,-0,0,.5,NaN,-.5,1],expected:[-1,1,-0,0,.5,NaN,-.5,1]}
+  ];
+  class CountingAudioBuffer extends TestAudioBuffer{
+    calls=[];
+    getChannelData(index){this.calls.push(index);return super.getChannelData(index);}
+  }
+  const original=globalThis.AudioBuffer;
+  globalThis.AudioBuffer=CountingAudioBuffer;
+  try{
+    for(const {width,channels,values,expected,float=false} of fixtures){
+      const stride=width/8,bytes=new Uint8Array(44+values.length*stride),v=new DataView(bytes.buffer);
+      const text=(at,value)=>bytes.set(new TextEncoder().encode(value),at);
+      text(0,'RIFF');v.setUint32(4,bytes.length-8,true);text(8,'WAVEfmt ');v.setUint32(16,16,true);
+      v.setUint16(20,float?3:1,true);v.setUint16(22,channels,true);v.setUint32(24,48000,true);
+      v.setUint32(28,48000*channels*stride,true);v.setUint16(32,channels*stride,true);v.setUint16(34,width,true);
+      text(36,'data');v.setUint32(40,bytes.length-44,true);
+      values.forEach((value,i)=>{
+        const at=44+i*stride;
+        if(float)v.setFloat32(at,value,true);
+        else if(width===8)v.setUint8(at,value);
+        else if(width===16)v.setInt16(at,value,true);
+        else if(width===24){v.setUint8(at,value&255);v.setUint8(at+1,(value>>8)&255);v.setUint8(at+2,(value>>16)&255);}
+        else v.setInt32(at,value,true);
+      });
+      const decoded=await decodeAudio(bytes.buffer);
+      assert.equal(decoded.sampleRate,48000);
+      assert.equal(decoded.numberOfChannels,channels);
+      const actual=Array.from({length:values.length},(_,i)=>decoded._channels[i%channels][Math.floor(i/channels)]);
+      assert.deepEqual(actual,expected,`WAV ${width} / ${channels} channel(s)`);
+      assert.deepEqual(decoded.calls,Array.from({length:channels},(_,i)=>i));
+    }
+  }finally{globalThis.AudioBuffer=original;}
+});
+
 test('mono conversion averages source channels',async()=>{
   const b=buffer(2,2);
   b.getChannelData(0).set([1,0]);

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "b36724399258a74a7e54ac7d87106decfc3600ca",
-    "TESTED_SHA": "b36724399258a74a7e54ac7d87106decfc3600ca",
-    "MERGED_SHA": "b36724399258a74a7e54ac7d87106decfc3600ca",
+    "SOURCE_SHA": "d9e870a784e42e1ae773eb839d1331ae33666abf",
+    "TESTED_SHA": "d9e870a784e42e1ae773eb839d1331ae33666abf",
+    "MERGED_SHA": "d9e870a784e42e1ae773eb839d1331ae33666abf",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50762004587",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/257",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50765067173",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/258",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -301,18 +301,21 @@
         "js/ep133/projectRecovery.js",
         "tests/e2e/project-recovery-delete.spec.mjs",
         "tests/official-pak-export.test.mjs",
-        "tests/sample-tabs-profile.test.mjs"
+        "tests/sample-tabs-profile.test.mjs",
+        "js/zip.js",
+        "tests/resampler-zip.test.mjs"
       ],
       "verification": "Legacy TAR and ZIP bound local reads. Checkpoint Restore binds project, device and epoch to approval and retains the recovery record on session loss without a stale rollback. Physical Restore and interruption acceptance are pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "7dccd39e1be0af6605555c64108f573d7d89f931",
+        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
         "tests": [
-          "tests/e2e/backup-dialog-progress.spec.mjs",
-          "tests/backup-restore-session-approval.test.mjs"
+          "tests/resampler-zip.test.mjs",
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "Cancel or native failure while saving a completely built archive retains the same bytes for an explicit retry only in its current session. Chromium verifies no repeated FILE reads, no fallback and no false save receipt."
+        "note": "Standard ZIP CRC-32 byte lookup gives same complete stored/deflate archives with fixed vectors and damaged data still rejected. No archive authority, format, metadata or HIL change."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -379,12 +382,13 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7dccd39e1be0af6605555c64108f573d7d89f931",
+        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
         "tests": [
-          "tests/e2e/backup-dialog-progress.spec.mjs",
-          "tests/backup-restore-session-approval.test.mjs"
+          "tests/resampler-zip.test.mjs",
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "Cancel or native failure while saving a completely built archive retains the same bytes for an explicit retry only in its current session. Chromium verifies no repeated FILE reads, no fallback and no false save receipt."
+        "note": "Standard ZIP CRC-32 byte lookup gives same complete stored/deflate archives with fixed vectors and damaged data still rejected. No archive authority, format, metadata or HIL change."
       }
     },
     {
@@ -460,17 +464,20 @@
         "tests/ep133-target-sample-rate.test.mjs",
         "tests/e2e/ep-target-sample-rate.spec.mjs",
         "tests/my-ep-repitch-flow.test.mjs",
-        "tests/my-ep-repitch-provenance.test.mjs"
+        "tests/my-ep-repitch-provenance.test.mjs",
+        "tests/processor.test.mjs",
+        "tests/audio-pipeline-golden.test.mjs"
       ],
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "7dccd39e1be0af6605555c64108f573d7d89f931",
+        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
         "tests": [
-          "tests/my-ep-repitch-flow.test.mjs",
-          "tests/my-ep-repitch-provenance.test.mjs"
+          "tests/processor.test.mjs",
+          "tests/audio-pipeline-golden.test.mjs",
+          "tests/my-ep-repitch-flow.test.mjs"
         ],
-        "note": "My EP calls existing processAudio, not the SpeedUpperCut batch error wrapper. REPITCH PCM and safe provenance path remain unchanged; synthetic regression only."
+        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -507,17 +514,20 @@
         "tests/converter-src-session.test.mjs",
         "tests/e2e/converter-src-worker.spec.mjs",
         "tests/audio-import-policy.test.mjs",
-        "tests/e2e/converter-late-cancel.spec.mjs"
+        "tests/e2e/converter-late-cancel.spec.mjs",
+        "tests/processor.test.mjs",
+        "tests/my-ep-repitch-flow.test.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "7dccd39e1be0af6605555c64108f573d7d89f931",
+        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
         "tests": [
-          "tests/audio-import-policy.test.mjs",
-          "tests/e2e/converter-late-cancel.spec.mjs"
+          "tests/processor.test.mjs",
+          "tests/audio-pipeline-golden.test.mjs",
+          "tests/my-ep-repitch-flow.test.mjs"
         ],
-        "note": "Late cancelled file read reports cancellation only; normal failures remain visible, no extra result or read. No DSP change."
+        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -546,18 +556,27 @@
         "tests/e2e/audio-startup-lazy.spec.mjs",
         "js/audio/processor.js",
         "tests/audio-import-policy.test.mjs",
-        "tests/e2e/converter-late-cancel.spec.mjs"
+        "tests/e2e/converter-late-cancel.spec.mjs",
+        "tests/processor.test.mjs",
+        "tests/audio-pipeline-golden.test.mjs",
+        "tests/my-ep-repitch-flow.test.mjs",
+        "tests/backup-bundle.test.mjs",
+        "tests/official-pak-export.test.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7dccd39e1be0af6605555c64108f573d7d89f931",
+        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
         "tests": [
-          "tests/audio-import-policy.test.mjs",
-          "tests/e2e/converter-late-cancel.spec.mjs"
+          "tests/processor.test.mjs",
+          "tests/audio-pipeline-golden.test.mjs",
+          "tests/my-ep-repitch-flow.test.mjs",
+          "tests/resampler-zip.test.mjs",
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "An explicitly cancelled batch does not start another source when its in-flight read fails; proven at the browser entry point, no false export or DSP change."
+        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred. Standard ZIP CRC-32 byte lookup gives same complete stored/deflate archives with fixed vectors and damaged data still rejected. No archive authority, format, metadata or HIL change."
       }
     },
     {
@@ -839,19 +858,24 @@
         "tests/e2e/fx-mic-studio.spec.mjs",
         "tests/e2e/fx-mic-pack-export-click.spec.mjs",
         "tests/e2e/fx-mic-implicit-sample-slots.spec.mjs",
-        "tests/e2e/fx-mic-sparse-preset-copy.spec.mjs"
+        "tests/e2e/fx-mic-sparse-preset-copy.spec.mjs",
+        "js/zip.js",
+        "tests/resampler-zip.test.mjs",
+        "tests/backup-bundle.test.mjs",
+        "tests/official-pak-export.test.mjs"
       ],
       "verification": "audition is approximate Web Audio.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/176",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "b36724399258a74a7e54ac7d87106decfc3600ca",
+        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
         "tests": [
-          "tests/e2e/fx-mic-sparse-preset-copy.spec.mjs",
-          "tests/e2e/fx-mic-studio.spec.mjs"
+          "tests/resampler-zip.test.mjs",
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "Chromium copies the displayed offline fallback preset from a valid config omitting presets. Export contains only the new numbered target; Undo restores the exact original sparse config. No slot asset or Live/USB changes."
+        "note": "Standard ZIP CRC-32 byte lookup gives same complete stored/deflate archives with fixed vectors and damaged data still rejected. No archive authority, format, metadata or HIL change."
       }
     },
     {

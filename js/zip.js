@@ -1,4 +1,17 @@
-export function crc32(bytes){let c=0xffffffff;for(let i=0;i<bytes.length;i++){c^=bytes[i];for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;}
+// Reflected CRC-32 (used by ZIP). Precompute the eight steps for one byte.
+const CRC32_TABLE=Uint32Array.from({length:256},(_,byte)=>{
+  let c=byte;
+  for(let bit=0;bit<8;bit++)c=(c>>>1)^((c&1)?0xedb88320:0);
+  return c;
+});
+export function crc32(bytes){
+  let c=0xffffffff;
+  for(let i=0;i<bytes.length;i++){
+    const mixed=c^bytes[i];
+    c=(mixed>>>8)^CRC32_TABLE[mixed&0xff];
+  }
+  return(c^0xffffffff)>>>0;
+}
 function u16(v){const a=new Uint8Array(2);new DataView(a.buffer).setUint16(0,v,true);return a;}function u32(v){const a=new Uint8Array(4);new DataView(a.buffer).setUint32(0,v>>>0,true);return a;}function cat(parts){let n=parts.reduce((s,p)=>s+p.length,0),o=new Uint8Array(n),i=0;for(const p of parts){o.set(p,i);i+=p.length;}return o;}
 function text(s){return new TextEncoder().encode(s);}
 /**
