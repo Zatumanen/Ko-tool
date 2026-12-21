@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "aaa836086b7b0de0dbbdfa3d50ebfc5ff776e9da",
-    "TESTED_SHA": "aaa836086b7b0de0dbbdfa3d50ebfc5ff776e9da",
-    "MERGED_SHA": "aaa836086b7b0de0dbbdfa3d50ebfc5ff776e9da",
+    "SOURCE_SHA": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
+    "TESTED_SHA": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
+    "MERGED_SHA": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50838861491",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/273",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50844088312",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/274",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -114,19 +114,24 @@
         "js/ep133/ui/backupRestoreController.js",
         "js/ep133/ui/projectReadOnlyController.js",
         "tests/backup-restore-session-approval.test.mjs",
-        "tests/e2e/restore-result-session.spec.mjs"
+        "tests/e2e/restore-result-session.spec.mjs",
+        "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+        "tests/sample-upload-pcm-readback.test.mjs",
+        "tests/e2e/waveform-editor.spec.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+        "baseSha": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
         "tests": [
-          "tests/backup-restore-session-approval.test.mjs",
-          "tests/e2e/restore-result-session.spec.mjs"
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+          "tests/sample-upload-pcm-readback.test.mjs",
+          "tests/e2e/waveform-editor.spec.mjs",
+          "tests/e2e/my-ep-waveform.spec.mjs"
         ],
-        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
+        "note": "Partial My EP upload receipts distinguish verified, unverified and never attempted destinations and indicate historical origin if the EP connection changed. PCM readback, recovery, transfer authority, and no-retry behavior remain unchanged. The shared waveform editor no longer overwrites uncommitted numeric edits on preview playback ticks or natural end; canonical explicit commits and crop/export remain intact. Real browser with Fake EP or synthetic audio, not hardware/host acceptance."
       }
     },
     {
@@ -181,18 +186,22 @@
         "tests/sample-rename-authority.test.mjs",
         "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
         "tests/backup-restore-session-approval.test.mjs",
-        "tests/e2e/restore-result-session.spec.mjs"
+        "tests/e2e/restore-result-session.spec.mjs",
+        "tests/sample-upload-pcm-readback.test.mjs",
+        "tests/e2e/waveform-editor.spec.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+        "baseSha": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
         "tests": [
-          "tests/backup-restore-session-approval.test.mjs",
-          "tests/e2e/restore-result-session.spec.mjs"
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+          "tests/sample-upload-pcm-readback.test.mjs",
+          "tests/e2e/waveform-editor.spec.mjs",
+          "tests/e2e/my-ep-waveform.spec.mjs"
         ],
-        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
+        "note": "Partial My EP upload receipts distinguish verified, unverified and never attempted destinations and indicate historical origin if the EP connection changed. PCM readback, recovery, transfer authority, and no-retry behavior remain unchanged. The shared waveform editor no longer overwrites uncommitted numeric edits on preview playback ticks or natural end; canonical explicit commits and crop/export remain intact. Real browser with Fake EP or synthetic audio, not hardware/host acceptance."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -667,16 +676,21 @@
         "index.html",
         "js/optional-icons.js",
         "tests/e2e/folder-drop-intent.spec.mjs",
-        "tests/e2e/optional-icon-startup.spec.mjs"
+        "tests/e2e/optional-icon-startup.spec.mjs",
+        "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+        "tests/sample-upload-pcm-readback.test.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "eefabc4f020d8c1f09a07ecbe0c884d010f4a41a",
+        "baseSha": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
         "tests": [
-          "tests/e2e/output-file-names.spec.mjs"
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+          "tests/sample-upload-pcm-readback.test.mjs",
+          "tests/e2e/waveform-editor.spec.mjs",
+          "tests/e2e/my-ep-waveform.spec.mjs"
         ],
-        "note": "Multiple retained ordinary converter results with the same basename retain distinct canonical WAV names across rows and preview exports; existing numeric prefixes and bytes stay intact. Folder ZIP still derives unchanged independent relative paths. Synthetic WAV and browser picker acceptance only; DSP and actual device behavior unchanged."
+        "note": "Partial My EP upload receipts distinguish verified, unverified and never attempted destinations and indicate historical origin if the EP connection changed. PCM readback, recovery, transfer authority, and no-retry behavior remain unchanged. The shared waveform editor no longer overwrites uncommitted numeric edits on preview playback ticks or natural end; canonical explicit commits and crop/export remain intact. Real browser with Fake EP or synthetic audio, not hardware/host acceptance."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -717,17 +731,22 @@
         "tests/e2e/waveform-editor-replacement.spec.mjs",
         "tests/sample-waveform-controller.test.mjs",
         "tests/e2e/my-ep-waveform.spec.mjs",
-        "tests/e2e/folder-results-stats.spec.mjs"
+        "tests/e2e/folder-results-stats.spec.mjs",
+        "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+        "tests/sample-upload-pcm-readback.test.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "eefabc4f020d8c1f09a07ecbe0c884d010f4a41a",
+        "baseSha": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
         "tests": [
-          "tests/e2e/output-file-names.spec.mjs"
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
+          "tests/sample-upload-pcm-readback.test.mjs",
+          "tests/e2e/waveform-editor.spec.mjs",
+          "tests/e2e/my-ep-waveform.spec.mjs"
         ],
-        "note": "Multiple retained ordinary converter results with the same basename retain distinct canonical WAV names across rows and preview exports; existing numeric prefixes and bytes stay intact. Folder ZIP still derives unchanged independent relative paths. Synthetic WAV and browser picker acceptance only; DSP and actual device behavior unchanged."
+        "note": "Partial My EP upload receipts distinguish verified, unverified and never attempted destinations and indicate historical origin if the EP connection changed. PCM readback, recovery, transfer authority, and no-retry behavior remain unchanged. The shared waveform editor no longer overwrites uncommitted numeric edits on preview playback ticks or natural end; canonical explicit commits and crop/export remain intact. Real browser with Fake EP or synthetic audio, not hardware/host acceptance."
       }
     },
     {

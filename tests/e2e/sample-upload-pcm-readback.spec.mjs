@@ -137,6 +137,57 @@ for(const fault of ['corruptNextGet','truncateNextGet','rejectNextGet']){
   });
 }
 
+test('Upload receipt separates verified, unverified and untouched samples when a batch stops',async({page})=>{
+  test.setTimeout(65000);
+  await open(page);
+  await page.evaluate(()=>window.__fakeEp.corruptNextGet(51));
+  await drop(page,3);
+  // Wait for both strict transactions to reach the actual readback safety lock.
+  await expect(page.locator('#ep133-status')).toContainText('SAFETY LOCK',{timeout:20000});
+  const receipt=page.locator('#error-message');
+  await expect(receipt).toBeVisible();
+  expect((await receipt.textContent()).split('\n')).toEqual([
+    'COULD NOT UPLOAD:',
+    '• SLOT 051 · incoming-1.wav · DEVICE WRITE NOT VERIFIED',
+    '',
+    'VERIFIED (1):',
+    '• SLOT 050 · incoming-0.wav',
+    '',
+    'NOT ATTEMPTED (1):',
+    '• SLOT 052 · incoming-2.wav'
+  ]);
+  await expect(receipt).toHaveCSS('white-space','pre-wrap');
+  await expect(receipt).toHaveCSS('overflow-y','auto');
+  await expect(page.locator('#ep133-status')).toContainText('SAFETY LOCK');
+  const log=await requests(page);
+  expect(puts(log).map(r=>(r.raw[3]<<8)|r.raw[4])).toEqual([50,51]);
+  expect(gets(log).map(id)).toEqual([50,51]);
+  expect(log.some(r=>r.sub===6)).toBe(false);
+  expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(50))).toEqual(pcm);
+  expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(52))).toBeNull();
+});
+
+test('Upload receipt identifies a partial batch as original after EP disconnect',async({page})=>{
+  test.setTimeout(65000);
+  await open(page);
+  await page.evaluate(()=>window.__fakeEp.holdNextGet(51));
+  await drop(page,3);
+  await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet),{timeout:20000}).toBe(true);
+  await page.evaluate(()=>{
+    window.__fakeEp.disconnect();
+    window.__fakeEp.releaseHeldGet();
+  });
+  const receipt=page.locator('#error-message');
+  await expect(receipt).toBeVisible();
+  await expect(receipt).toContainText('EP CONNECTION CHANGED · SLOTS BELOW REFER TO THE ORIGINAL BATCH');
+  await expect(receipt).toContainText('SLOT 050 · incoming-0.wav');
+  await expect(receipt).toContainText('SLOT 052 · incoming-2.wav');
+  const log=await requests(page);
+  expect(puts(log).map(r=>(r.raw[3]<<8)|r.raw[4])).toEqual([50,51]);
+  expect(log.some(r=>r.sub===6)).toBe(false);
+  expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(52))).toBeNull();
+});
+
 test('REPITCH Upload reads back the transformed PCM actually sent in PUT pages',async({page})=>{
   await open(page,{repitch:true});await drop(page);
   await expect(page.locator('[data-slot="50"]')).toHaveAttribute('draggable','true');
