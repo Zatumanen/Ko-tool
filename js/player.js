@@ -14,7 +14,8 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   const rate=result.sampleRate||46875;
   const bits=result.bitDepth||16;
   const kbps=Math.round(rate*bits*(result.channels||2)/1000);
-  const mode=item.playmode==='loop'?'LOOP':'ONE';
+  const loop=item.playmode==='loop';
+  const mode=loop?'LOOP':'ONE';
 
   w.innerHTML=`
     <div class="preview-title" title="Drag to move">
@@ -89,7 +90,9 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   };
   const pos=()=>{
     if(!buffer)return 0;
-    return playing?Math.min(buffer.duration,offset+(ctx.currentTime-startedAt)*ratePlay):Math.min(buffer.duration,offset);
+    if(!playing)return Math.min(buffer.duration,offset);
+    const elapsed=offset+(ctx.currentTime-startedAt)*ratePlay;
+    return loop&&buffer.duration>0?elapsed%buffer.duration:Math.min(buffer.duration,elapsed);
   };
   const sync=()=>{
     const p=fmt(pos());
@@ -131,6 +134,8 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
       if(offset>=buffer.duration)offset=0;
       source=ctx.createBufferSource();
       source.buffer=buffer;
+      // A native full-buffer loop does not wait for the main thread between passes.
+      source.loop=loop;
       source.playbackRate.value=ratePlay;
       gain=ctx.createGain();
       gain.gain.value=Number(volume.value);
@@ -138,12 +143,6 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
       startedAt=ctx.currentTime;
       source.onended=()=>{
         if(!playing)return;
-        if(item.playmode==='loop'){
-          offset=0;
-          stopSource();
-          void start();
-          return;
-        }
         offset=buffer.duration;
         stopSource();
         sync();

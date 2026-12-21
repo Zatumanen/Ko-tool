@@ -200,3 +200,72 @@ test('closing then replacing a preview or pressing STOP cancels its pending audi
  expect(await page.evaluate(()=>window.previewStarts)).toBe(1);
  await player.getByRole('button',{name:'Close',exact:true}).click();
 });
+
+test('a short LOOP preview uses one continuous native source across wraparound',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.addInitScript(()=>{
+  const orig=AudioContext.prototype.createBufferSource;
+  window.previewLoopStarts=[];
+  AudioContext.prototype.createBufferSource=function(){
+   const source=orig.call(this),start=source.start.bind(source);
+   source.start=(...args)=>{
+    start(...args);
+    window.previewLoopStarts.push({source,start:this.currentTime,offset:args[1]??0});
+   };
+   return source;
+  };
+ });
+ await page.goto('/');
+ await page.locator('.playmode-control [data-value="loop"]').click();
+ await page.locator('#audio-upload').setInputFiles({name:'short-loop.wav',mimeType:'audio/wav',buffer:wav(12000)});
+ const player=page.locator('#preview-window'),play=player.getByTitle('Play',{exact:true});
+ await expect(player).toBeVisible();
+ await play.click();
+ // Advance the audio clock while deliberately withholding JS callbacks.
+ const coverage=await page.evaluate(()=>{
+  const active=window.previewLoopStarts.at(-1);
+  const interval=active.source.buffer.duration/active.source.playbackRate.value;
+  const before=active.source.context.currentTime;
+  const until=performance.now()+interval*3000;
+  while(performance.now()<until){}
+  const after=active.source.context.currentTime;
+  const expectedEnd=active.start+interval;
+  return {
+   audioClockAdvance:after-before,
+   possibleUncovered:active.source.loop?0:Math.max(0,after-Math.max(before,expectedEnd)),
+   interval
+  };
+ });
+ console.log('LOOP graph coverage',JSON.stringify(coverage));
+ expect(coverage.audioClockAdvance).toBeGreaterThan(coverage.interval);
+ expect(coverage.possibleUncovered,JSON.stringify(coverage)).toBe(0);
+ expect(await page.evaluate(()=>window.previewLoopStarts.length)).toBe(1);
+ await player.getByTitle('Pause',{exact:true}).click();
+ const position=Number(await player.getByRole('slider',{name:'Playback position'}).getAttribute('aria-valuenow'));
+ expect(position).toBeLessThanOrEqual(100);
+ await player.getByTitle('Play',{exact:true}).click();
+ const resumed=await page.evaluate(()=>{
+  const {source,offset}=window.previewLoopStarts.at(-1);
+  return {loop:source.loop,offset,duration:source.buffer.duration};
+ });
+ expect(resumed.loop).toBe(true);
+ expect(Math.abs(resumed.offset/resumed.duration-position/100)).toBeLessThan(0.01);
+ await player.getByRole('button',{name:'Options',exact:true}).click();
+ await player.getByRole('button',{name:'1×',exact:true}).click();
+ expect(await page.evaluate(()=>window.previewLoopStarts.at(-1).source.playbackRate.value)).toBe(1);
+ await player.getByRole('button',{name:'0.5×',exact:true}).click();
+ expect(await page.evaluate(()=>window.previewLoopStarts.at(-1).source.playbackRate.value)).toBe(.5);
+ const slider=player.getByRole('slider',{name:'Playback position'});
+ const bounds=await slider.boundingBox();
+ await slider.click({position:{x:bounds.width/2,y:bounds.height/2}});
+ const mid=await page.evaluate(()=>{
+  const {source,offset}=window.previewLoopStarts.at(-1);
+  return offset/source.buffer.duration;
+ });
+ expect(mid).toBeCloseTo(.5,1);
+ await slider.press('Home');
+ expect(await page.evaluate(()=>window.previewLoopStarts.at(-1).offset)).toBe(0);
+ await slider.press('End');
+ await expect(slider).toHaveAttribute('aria-valuenow','100');
+ await expect(player.getByTitle('Play',{exact:true})).toBeVisible();
+});

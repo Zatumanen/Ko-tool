@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
-    "TESTED_SHA": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
-    "MERGED_SHA": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+    "SOURCE_SHA": "44eab1e76604fbd80f327772ab916e191e37d327",
+    "TESTED_SHA": "44eab1e76604fbd80f327772ab916e191e37d327",
+    "MERGED_SHA": "44eab1e76604fbd80f327772ab916e191e37d327",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50808436814",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/267",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50812889024",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/268",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -117,14 +117,11 @@
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
         "tests": [
-          "tests/sample-rename-occupant.test.mjs",
-          "tests/sample-rename-native-fence.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-          "tests/sample-rename-authority.test.mjs"
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
         ],
-        "note": "An inline rename retains its original session and occupant through blur, queue and strict metadata SET. Observed replacement veto is checked at the first native SET; after handoff, occupant/name readback must pass inside the journal and stale results never change the displayed replacement. Ordinary authorization and metadata-only event behavior unchanged; no guarantee for unobserved replacements or physical acceptance."
+        "note": "A newer slot selection cancels the preceding delayed readonly name click; an unchanged click still previews and existing double-click rename remains. Real Chromium with Fake EP checks retained selection and no obsolete playback request; no new FILE or permission scope."
       }
     },
     {
@@ -176,20 +173,20 @@
         "tests/sample-rename-occupant.test.mjs",
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-        "tests/sample-rename-authority.test.mjs"
+        "tests/sample-rename-authority.test.mjs",
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
         "tests": [
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
           "tests/sample-rename-occupant.test.mjs",
-          "tests/sample-rename-native-fence.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-          "tests/sample-rename-authority.test.mjs"
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
         ],
-        "note": "The sample workspace and list have a dedicated observed-occupant guard for Rename; this feature’s dispatch, readback, and authority are unchanged. Synthetic scoped regressions; no HIL."
+        "note": "A newer library selection cancels a pending old readonly name-click, without changing the operation authorization or transactions. Existing Rename occupant-intent guard from the verified base continues to guard both blur and queued metadata. No new device or hardware acceptance."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -213,20 +210,19 @@
         "tests/sample-rename-occupant.test.mjs",
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-        "tests/sample-rename-authority.test.mjs"
+        "tests/sample-rename-authority.test.mjs",
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
         "tests": [
-          "tests/sample-rename-occupant.test.mjs",
-          "tests/sample-rename-native-fence.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-          "tests/sample-rename-authority.test.mjs"
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+          "tests/e2e/sample-move-dependencies.spec.mjs"
         ],
-        "note": "The sample workspace and list have a dedicated observed-occupant guard for Rename; this feature’s dispatch, readback, and authority are unchanged. Synthetic scoped regressions; no HIL."
+        "note": "An explicit drag start discards any older readonly-name click so it cannot steal the selected drag source later. Existing native MOVE/COPY authority, intent, preflight and transport are unchanged; software regression coverage only."
       }
     },
     {
@@ -261,20 +257,20 @@
         "tests/sample-rename-occupant.test.mjs",
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-        "tests/sample-rename-authority.test.mjs"
+        "tests/sample-rename-authority.test.mjs",
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
         "tests": [
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
           "tests/sample-rename-occupant.test.mjs",
-          "tests/sample-rename-native-fence.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-          "tests/sample-rename-authority.test.mjs"
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
         ],
-        "note": "The sample workspace and list have a dedicated observed-occupant guard for Rename; this feature’s dispatch, readback, and authority are unchanged. Synthetic scoped regressions; no HIL."
+        "note": "A newer library selection cancels a pending old readonly name-click, without changing the operation authorization or transactions. Existing Rename occupant-intent guard from the verified base continues to guard both blur and queued metadata. No new device or hardware acceptance."
       }
     },
     {
@@ -468,14 +464,13 @@
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "dd69a1ea70d95381d5dc7acbf9a288f26994c0ce",
+        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
         "tests": [
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
           "tests/sample-rename-occupant.test.mjs",
-          "tests/sample-rename-native-fence.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-          "tests/sample-rename-authority.test.mjs"
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
         ],
-        "note": "An inline rename retains its original session and occupant through blur, queue and strict metadata SET. Observed replacement veto is checked at the first native SET; after handoff, occupant/name readback must pass inside the journal and stale results never change the displayed replacement. Ordinary authorization and metadata-only event behavior unchanged; no guarantee for unobserved replacements or physical acceptance."
+        "note": "A newer library selection cancels a pending old readonly name-click, without changing the operation authorization or transactions. Existing Rename occupant-intent guard from the verified base continues to guard both blur and queued metadata. No new device or hardware acceptance."
       }
     },
     {
@@ -660,14 +655,11 @@
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "ac051c3157de8312488dc3321fa3f4f13383a294",
+        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
         "tests": [
-          "tests/e2e/folder-import-recovery.spec.mjs",
-          "tests/e2e/folder-results-stats.spec.mjs",
-          "tests/e2e/folder-drop-intent.spec.mjs",
-          "tests/e2e/optional-icon-startup.spec.mjs"
+          "tests/e2e/preview-replacement.spec.mjs"
         ],
-        "note": "Drop entry collection, error summaries and aggregate result Stats are corrected. Accepted WAVs reach original conversion and ZIP, with no change to DSP, save behavior or standalone file-selection fallback. Core local launch and file chooser no longer wait for optional external icon CSS; original SRI and delayed successful icon application retained."
+        "note": "K.O. Play II LOOP keeps one native Web Audio source across full-buffer boundaries instead of relying on a JavaScript restart, while transport time wraps and existing one-shot, seek, pause, speed and window controls stay. Browser Web Audio clock/graph, not physical playback, audio capture or device compatibility."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
