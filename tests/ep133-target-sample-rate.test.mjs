@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {getTargetSampleRate,prepareEp133Sample} from '../js/ep133/audio.js';
 import {writeWav} from '../js/audio/independent/wav.js';
@@ -77,5 +78,70 @@ test('compatible WAV keeps its original PCM and invalid targets fail before conv
       formats:pcm(advert({'samplerate.range':[8000,-1]})),onProgress
     }),/sample rate/i);
     await assert.rejects(prepareEp133Sample(file,{targetSampleRate:44100.5,onProgress}),/sample rate/i);
+  }
+});
+
+test('46 kHz mono import preserves advertised PCM, otherwise uses native fallback',async t=>{
+  const samples=Int16Array.from({length:10979},(_,i)=>((i*997)%32000)-16000);
+  const pcmBytes=new Uint8Array(samples.length*2);
+  const view=new DataView(pcmBytes.buffer);
+  samples.forEach((v,i)=>view.setInt16(i*2,v,true));
+  const wav=writeWav({channels:1,format:'s16',sample_rate:46000,
+    extra:{midi_root_note:61,loop_start:460,loop_end:920}},pcmBytes);
+  const file=new File([wav],'synthetic.wav');
+  const direct=await prepareEp133Sample(file,{formats:pcm(range)});
+  assert.deepEqual([direct.samplerate,direct.channels,direct.format],[46000,1,'s16']);
+  assert.deepEqual(direct.data,pcmBytes);
+  assert.equal(direct.metadata['sound.rootnote'],61);
+  assert.equal(direct.metadata['sound.loopstart'],460);
+  assert.equal(direct.metadata['sound.loopend'],920);
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url.protocol,'file:');
+    assert.match(url.pathname,/\/js\/audio\/independent\/src\.wasm$/);
+    return new Response(await readFile(url));
+  });
+  const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{AudioContext:class{
+    async decodeAudioData(){
+      return {length:samples.length,sampleRate:46000,numberOfChannels:1,
+        getChannelData:()=>Float32Array.from(samples,v=>v/32768)};
+    }
+    async close(){}
+  }}});
+  t.after(()=>{
+    if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);
+    else delete globalThis.window;
+  });
+  const fallback=await prepareEp133Sample(file,{formats:[]});
+  assert.deepEqual([fallback.samplerate,fallback.channels,fallback.format],[46875,1,'s16']);
+  assert.equal(fallback.data.length,11187*2);
+  assert.notDeepEqual(fallback.data.subarray(0,pcmBytes.length),pcmBytes);
+  assert.equal(fallback.metadata['sound.rootnote'],61);
+  assert.equal(fallback.metadata['sound.loopstart'],468);
+  assert.equal(fallback.metadata['sound.loopend'],937);
+});
+
+test('same-rate direct WAV keeps TNGE authority over conflicting standard sampler chunks',async()=>{
+  const bytes=Uint8Array.of(0,0,1,0,2,0,3,0,4,0,5,0);
+  const embedded={'sound.rootnote':65,'sound.loopstart':2,'sound.loopend':5,'sound.bpm':115};
+  const wav=writeWav({channels:1,format:'s16',sample_rate:46000,extra:{
+    midi_root_note:61,loop_start:1,loop_end:4,bpm:101,json:JSON.stringify(embedded)
+  }},bytes);
+  const direct=await prepareEp133Sample(new File([wav],'tagged.wav'),{formats:pcm(range)});
+  assert.equal(direct.samplerate,46000);
+  assert.deepEqual(direct.data,bytes);
+  for(const [key,value] of Object.entries(embedded))assert.equal(direct.metadata[key],value);
+});
+
+test('same-rate standard WAV does not forward a sampler loop beyond its PCM frames',async()=>{
+  const bytes=Uint8Array.of(0,0,1,0,2,0,3,0,4,0,5,0);
+  for(const loop_end of [5,6,30000]){
+    const wav=writeWav({channels:1,format:'s16',sample_rate:46000,
+      extra:{midi_root_note:61,loop_start:2,loop_end}},bytes);
+    const direct=await prepareEp133Sample(new File([wav],'loop.wav'),{formats:pcm(range)});
+    assert.deepEqual(direct.data,bytes);
+    assert.equal(direct.metadata['sound.rootnote'],61);
+    assert.equal(direct.metadata['sound.loopstart'],loop_end===5?2:undefined);
+    assert.equal(direct.metadata['sound.loopend'],loop_end===5?5:undefined);
   }
 });

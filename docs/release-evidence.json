@@ -209,13 +209,14 @@
         "tests/sample-recovery-verifier.test.mjs",
         "tests/e2e/sample-recovery.spec.mjs",
         "tests/sample-copy-pcm-readback.test.mjs",
-        "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+        "tests/e2e/my-ep-repitch.spec.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
+        "baseSha": "80e4349ce5ab38d5b03723ca3bd388a9179c4798",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -223,9 +224,12 @@
           "tests/e2e/sample-recovery.spec.mjs",
           "tests/copy-rollback-occupant-passive.test.mjs",
           "tests/sample-copy-pcm-readback.test.mjs",
-          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/ep133-target-sample-rate.test.mjs",
+          "tests/e2e/ep-target-sample-rate.spec.mjs",
+          "tests/e2e/my-ep-repitch.spec.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -674,13 +678,16 @@
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
+        "baseSha": "80e4349ce5ab38d5b03723ca3bd388a9179c4798",
         "tests": [
           "tests/processor.test.mjs",
           "tests/audio-pipeline-golden.test.mjs",
-          "tests/my-ep-repitch-flow.test.mjs"
+          "tests/my-ep-repitch-flow.test.mjs",
+          "tests/ep133-target-sample-rate.test.mjs",
+          "tests/e2e/ep-target-sample-rate.spec.mjs",
+          "tests/e2e/my-ep-repitch.spec.mjs"
         ],
-        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred."
+        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
