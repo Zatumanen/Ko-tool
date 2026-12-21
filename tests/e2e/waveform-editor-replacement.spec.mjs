@@ -58,3 +58,70 @@ test('a keyboard replacement tears down the old waveform playback',async({page})
  await expect(page.locator('#waveform-editor')).toHaveCount(0);
  expect(await page.evaluate(()=>window.waveSources[1])).toEqual({active:false,stops:1,disconnects:1});
 });
+
+test('waveform Play Selection waits for audio, handles failure and cancels late resume',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.addInitScript(()=>{
+  const NativeContext=window.AudioContext;
+  window.AudioContext=class extends NativeContext{
+   constructor(...args){super(...args);window.waveContext=this;}
+  };
+ });
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({
+  name:'selection.wav',mimeType:'audio/wav',buffer:tone(12)
+ });
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
+ const editor=page.locator('#waveform-editor'),play=editor.locator('[data-waveform-play]');
+ await expect(play).toBeVisible();
+ await page.evaluate(async()=>{
+  const context=window.waveContext,nativeResume=context.resume.bind(context);
+  const nativeCreate=context.createBufferSource.bind(context);
+  window.selectionStarts=0;
+  context.createBufferSource=()=>{
+   const source=nativeCreate(),start=source.start.bind(source);
+   source.start=(...args)=>{window.selectionStarts++;return start(...args);};
+   return source;
+  };
+  window.holdSelectionResume=async()=>{
+   await context.suspend();
+   window.settleSelectionResume=null;
+   context.resume=()=>new Promise((resolve,reject)=>{window.settleSelectionResume=()=>{
+    context.resume=nativeResume;
+    return nativeResume().then(resolve,reject);
+   };});
+  };
+  await context.suspend();
+  context.resume=()=>new Promise((_,reject)=>{window.rejectSelectionResume=()=>{
+   context.resume=nativeResume;
+   reject(new DOMException('Controlled selection resume rejection','NotAllowedError'));
+  };});
+ });
+ await play.click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.rejectSelectionResume)).toBe('function');
+ const pendingStarts=await page.evaluate(()=>window.selectionStarts);
+ await page.evaluate(()=>window.rejectSelectionResume());
+ expect(pendingStarts).toBe(0);
+ await expect(editor.locator('[data-waveform-play-status]')).toContainText('Playback could not start');
+ expect(errors).toEqual([]);
+ await play.click();
+ await expect.poll(()=>page.evaluate(()=>window.selectionStarts)).toBe(1);
+ await expect(editor.locator('[data-waveform-play-status]')).toBeHidden();
+ await editor.locator('[data-waveform-stop]').click();
+ await page.evaluate(()=>window.holdSelectionResume());
+ await play.click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.settleSelectionResume)).toBe('function');
+ await editor.locator('[data-waveform-stop]').click();
+ await page.evaluate(()=>window.settleSelectionResume());
+ expect(await page.evaluate(()=>window.selectionStarts)).toBe(1);
+ await page.evaluate(()=>window.holdSelectionResume());
+ await play.click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.settleSelectionResume)).toBe('function');
+ await editor.locator('[data-waveform-cancel]').click();
+ await page.evaluate(()=>window.settleSelectionResume());
+ await expect(editor).toHaveCount(0);
+ expect(await page.evaluate(()=>window.selectionStarts)).toBe(1);
+ expect(errors).toEqual([]);
+});

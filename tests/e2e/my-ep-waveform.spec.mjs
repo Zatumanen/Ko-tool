@@ -74,3 +74,29 @@ test('My EP downloads a dotted sample label with its original PCM bytes',async({
   const requests=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
   expect(mutationRequests(requests)).toEqual([]);
 });
+
+test('My EP waveform Play Selection schedules only local Web Audio, never FILE writes',async({page})=>{
+  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    const create=AudioContext.prototype.createBufferSource;
+    window.waveformLocalStarts=0;
+    AudioContext.prototype.createBufferSource=function(){
+      const source=create.call(this),start=source.start.bind(source);
+      source.start=(...args)=>{start(...args);window.waveformLocalStarts++;};
+      return source;
+    };
+  });
+  await openMyEp(page);
+  await page.locator('[data-slot="7"] .ep133-sample-number').click();
+  const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.locator('#ep133-sample-waveform').click();
+  const editor=page.locator('#waveform-editor');
+  await editor.locator('[data-waveform-play]').click();
+  await expect.poll(()=>page.evaluate(()=>window.waveformLocalStarts)).toBe(1);
+  await editor.locator('[data-waveform-cancel]').click();
+  expect(errors).toEqual([]);
+  const requests=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
+  expect(mutationRequests(requests)).toEqual([]);
+});
