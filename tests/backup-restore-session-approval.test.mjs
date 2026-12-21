@@ -16,12 +16,23 @@ const fakeElement=()=>({
   addEventListener(){},append(){},querySelector(){return null;}
 });
 
-async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewError,writeError,select=true}={}){
+async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewError,writeError,select=true,holdVerification=null,failVerification=null}={}){
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>fakeElement()};
   let session='device-a:epoch-1',approved=null,queueWait=null,queueEnter=null,afterConfirmation=false;
   const writes=[];
-  const transactions=[];
+  const transactions=[],statuses=[],verificationCalls=[];
+  let enterVerification,releaseVerification;
+  const verificationEntered=new Promise(resolve=>{enterVerification=resolve;});
+  const verificationReleased=new Promise(resolve=>{releaseVerification=resolve;});
+  const verify=async stage=>{
+    verificationCalls.push(stage);
+    if(stage===holdVerification){
+      enterVerification();
+      await verificationReleased;
+    }
+    return stage!==failVerification;
+  };
   const queued=new Promise(resolve=>{queueEnter=resolve;});
   const stalled=new Promise(resolve=>{queueWait=resolve;});
   const device={sku:'TE032AS001',metadata:{os_version:'2.5.1'}};
@@ -32,6 +43,7 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
     samples:refs.map(slot=>({slot,data:sample,metadata:{}}))
   });
   const button=fakeElement();
+  const detail=fakeElement(),progress=fakeElement();
   const previewCalls=[];
   const uploadProjectArchive=Object.assign(async(file,options)=>{
     options.assertSession?.();
@@ -45,7 +57,7 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
     }
   });
   const controller=createBackupRestoreController({
-    dialog:fakeElement(),restoreButton:button,restoreSummary:fakeElement(),
+    dialog:{...fakeElement(),querySelector:selector=>selector==='#ep133-backup-detail'?detail:selector==='#ep133-backup-operation'?progress:null},restoreButton:button,restoreSummary:fakeElement(),
     restoreProjectSelect:fakeElement(),getConnectedDeviceInfo:()=>device,
     getActiveDeviceProfile:()=>({sampleTransfers:true,playModes:[],sampleBars:{writeValues:[]}}),
     captureBatchSession:()=>session,
@@ -67,8 +79,8 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
     },
     uploadProjectArchive,prepareSampleTransferMetadata:data=>data,
     confirmAction:()=>new Promise(resolve=>{approved=resolve;}),
-    readDevice:async()=>{},refreshProjects:async()=>{},listProjectRecoveryCheckpoints:async()=>[],markDeviceUnsafe:()=>{},
-    setStatus(){},setGlobalProgress(){},hideGlobalProgress(){}
+    readDevice:()=>verify('library'),refreshProjects:()=>verify('projects'),listProjectRecoveryCheckpoints:async()=>[],markDeviceUnsafe:()=>{},
+    setStatus:status=>statuses.push(status),setGlobalProgress(){},hideGlobalProgress(){}
   });
   const restoreFile=new File([blob],'backup.zip',{type:'application/zip'});
   if(select){
@@ -76,7 +88,7 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
     assert.equal(button.disabled,false,'preflight permits a restorable project');
   }
   return{
-    controller,writes,transactions,previewCalls,restoreFile,
+    controller,writes,transactions,previewCalls,restoreFile,statuses,verificationCalls,verificationEntered,releaseVerification,detail,
     swap:()=>{session='device-b:epoch-2';},
     accept:()=>{afterConfirmation=true;assert.ok(approved);approved(true);},
     queued,release:()=>queueWait(),
@@ -157,6 +169,40 @@ test('restore preflight queued after approval fails closed when session changes 
   }finally{f.cleanup();}
 });
 
+for(const stage of ['library','projects']){
+  test('restore never reports VERIFIED after the original session changes during '+stage+' verification',async()=>{
+    const f=await fixture({holdVerification:stage});
+    try{
+      const pending=f.controller.executeRestore();
+      f.accept();
+      await f.verificationEntered;
+      assert.equal(f.writes.length,1,'the original authorized writer already completed');
+      f.swap();
+      f.releaseVerification();
+      const result=await pending.then(()=>null,error=>error);
+      assert.deepEqual(f.statuses,[],'the disconnected restore must not publish a verified result');
+      assert.match(result?.message||'',/session changed/i);
+      assert.deepEqual(f.verificationCalls,stage==='library'?['library']:['library','projects']);
+      assert.equal(f.writes.length,1,'no second write or retry');
+    }finally{f.cleanup();}
+  });
+}
+
+for(const [stage,view] of [['library','SAMPLE LIBRARY AND PROJECTS'],['projects','PROJECTS']]){
+  test('restore distinguishes the verified write from an unsuccessful '+stage+' refresh',async()=>{
+    const f=await fixture({failVerification:stage});
+    try{
+      const pending=f.controller.executeRestore();
+      f.accept();
+      await pending;
+      assert.equal(f.writes.length,1,'the original writer completed and was never retried');
+      assert.deepEqual(f.statuses,['RESTORE P02 WRITTEN · REFRESH INCOMPLETE']);
+      assert.deepEqual(f.verificationCalls,stage==='library'?['library']:['library','projects']);
+      assert.match(f.detail.textContent,new RegExp(view+' NOT REFRESHED.*NO NEED TO RESTORE AGAIN'));
+    }finally{f.cleanup();}
+  });
+}
+
 test('restore on the same authorized session keeps strict project writer admission',async()=>{
   const f=await fixture();
   try{
@@ -165,6 +211,8 @@ test('restore on the same authorized session keeps strict project writer admissi
     await pending;
     assert.equal(f.writes.length,1);
     assert.equal(f.writes[0].name,'P02.tar');
+    assert.deepEqual(f.statuses,['RESTORE P02 VERIFIED']);
+    assert.deepEqual(f.verificationCalls,['library','projects']);
     assert.equal(typeof f.writes[0].options.assertSession,'function',
       'the queued project writer must check approval inside its own FILE lease');
     f.writes[0].options.assertSession();

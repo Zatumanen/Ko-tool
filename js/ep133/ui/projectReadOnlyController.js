@@ -242,7 +242,7 @@ export function createProjectReadOnlyController({
   };
 
   const refresh=async()=>{
-    if(loading||!isConnected())return;
+    if(loading||!isConnected())return false;
     const {ownsView,canPublish}=captureRead();
     loading=true;
     let initialProject=null;
@@ -250,7 +250,7 @@ export function createProjectReadOnlyController({
     try{
       const preferredProject=selectedProject;
       const nextListing=await listProjectArchivesReadOnly();
-      if(!canPublish())return;
+      if(!canPublish())return false;
       listing=nextListing;
       selectedProject=
         listing.projects.find(project=>project.project===preferredProject)?.project||
@@ -267,28 +267,30 @@ export function createProjectReadOnlyController({
         renderEmpty('NO PROJECTS FOUND.');
       }
     }catch(error){
-      if(!canPublish())return;
+      if(!canPublish())return false;
       listing=null;selectedProject=null;initialProject=null;renderList();
       renderEmpty('COULD NOT READ PROJECTS. CHECK THE DEVICE STATUS AND PRESS REFRESH TO RETRY.');
       setStatus('PROJECT LIST READ FAILED · CHECK LOGS');
       reportError('COULD NOT READ PROJECTS.',error);
+      return false;
     }finally{
       if(ownsView()){
         loading=false;
         hideGlobalProgress();
       }
     }
-    if(initialProject&&canPublish())await selectProject(initialProject,{skipListRender:true});
+    if(!canPublish())return false;
+    return initialProject?selectProject(initialProject,{skipListRender:true}):true;
   };
 
   async function selectProject(project,{skipListRender=false}={}){
-    if(!isConnected())return;
+    if(!isConnected())return false;
     const id=String(project||'').padStart(2,'0');
     selectedProject=id;
     if(!skipListRender)renderList();
     if(loading){
       pendingProject=id;
-      return;
+      return false;
     }
     pendingProject=null;
     const {ownsView,canPublish}=captureRead();
@@ -302,6 +304,7 @@ export function createProjectReadOnlyController({
         renderInspector(summarizeProjectReadOnly(result,{getSampleSlot}));
         onProjectLoaded(result);
         setStatus('PROJECT P'+id+' · READ ONLY');
+        return true;
       }
     }catch(error){
       if(canPublish()&&selectedProject===id){
@@ -320,6 +323,7 @@ export function createProjectReadOnlyController({
         if(queued&&queued!==id&&canPublish())void selectProject(queued);
       }
     }
+    return false;
   }
 
   /** Quiet background reconciliation. No FILE writes, no progress takeover,

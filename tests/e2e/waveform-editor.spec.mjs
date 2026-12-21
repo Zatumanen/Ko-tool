@@ -241,3 +241,138 @@ test('waveform chop modes detect transients, build even slices, allow manual mar
 
 
 test('reference AudioEngine preserves LOOP playmode and x2 pitch compensation in the actual WAV',async({page})=>{await page.goto('/');await page.locator('.playmode-control [data-value="loop"]').click();await page.locator('#auto-trim').uncheck();await page.locator('#audio-upload').setInputFiles({name:'reference-metadata.wav',mimeType:'audio/wav',buffer:wav16Mono(48000,12000)});await expect(page.locator('.result-item')).toHaveCount(1,{timeout:15000});const result=await page.evaluate(async()=>{const item=[...window.__speedUpperCutFiles.values()][0],bytes=new Uint8Array(await item.result.blob.arrayBuffer());const{parseKo2Metadata,parseWavAudioMeta}=await import('./js/ep133/audio.js?v=20261001-1');const metadata=parseKo2Metadata(bytes),wav=parseWavAudioMeta(bytes);if(!metadata)throw new Error('Teenage Engineering metadata not found');if(!wav)throw new Error('WAV metadata not found');return{metadata,sampleRate:wav.rate,duration:item.result.epStorage.duration};});expect(result.metadata['sound.playmode']).toBe('loop');expect(result.metadata['sound.pitch']).toBe(-12);expect(result.metadata['time.mode']).toBe('off');expect(result.sampleRate).toBe(46875);expect(result.duration).toBeGreaterThan(.12);expect(result.duration).toBeLessThan(.13);});
+
+test('clearing results during pending chop ZIP preparation cannot start an obsolete save',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({
+  name:'discard-chops.wav',mimeType:'audio/wav',buffer:wav16Mono(48000,6000)
+ });
+ await expect(page.locator('#preview-window')).toBeVisible();
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-chop-target]').fill('4');
+ await page.locator('[data-chop-target]').press('Tab');
+ await page.locator('[data-chop-mode="even"]').click();
+ await expect(page.locator('[data-chop-status]')).toHaveText('4 SLICES');
+ const downloaded=[];
+ page.on('download',file=>downloaded.push(file.suggestedFilename()));
+ await page.evaluate(()=>{
+  const read=Blob.prototype.arrayBuffer;
+  window.chopExportButton=document.querySelector('[data-chop-export]');
+  window.chopPickerCalls=[];window.chopZipReads=0;
+  Blob.prototype.arrayBuffer=function(...args){
+   if(!new Error().stack?.includes('/js/zip.js?'))return read.apply(this,args);
+   if(++window.chopZipReads!==1)return read.apply(this,args);
+   const blob=this;
+   return new Promise((resolve,reject)=>{
+    window.releaseChopZip=()=>{
+     Blob.prototype.arrayBuffer=read;
+     read.apply(blob,args).then(resolve,reject);
+    };
+   });
+  };
+  window.showSaveFilePicker=async({suggestedName})=>{
+   window.chopPickerCalls.push(suggestedName);
+   return {createWritable:async()=>({write:async()=>{},close:async()=>{}})};
+  };
+ });
+ await page.locator('[data-chop-export]').click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.releaseChopZip)).toBe('function');
+ await page.locator('[data-waveform-close]').click();
+ await page.locator('#clear-button').click();
+ await expect(page.locator('#status-bar')).toHaveText('File list cleared');
+ await page.evaluate(()=>window.releaseChopZip());
+ // The detached button's finally-path proves the old async click settled.
+ await expect.poll(()=>page.evaluate(()=>window.chopExportButton.textContent)).toBe('EXPORT CHOPS');
+ expect(await page.evaluate(()=>window.chopPickerCalls)).toEqual([]);
+ expect(downloaded).toEqual([]);
+ await expect(page.locator('#status-bar')).toHaveText('File list cleared');
+ await expect(page.locator('.result-item')).toHaveCount(0);
+});
+
+test('an already chosen chop destination finishes once, without updating cleared results',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({
+  name:'keep-authorized-chops.wav',mimeType:'audio/wav',buffer:wav16Mono(48000,6000)
+ });
+ await expect(page.locator('#preview-window')).toBeVisible();
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-chop-mode="even"]').click();
+ await expect(page.locator('[data-chop-export]')).toBeEnabled();
+ await page.evaluate(()=>{
+  window.chopExportButton=document.querySelector('[data-chop-export]');
+  window.chopDestination={names:[],writes:0,closes:0,aborts:0};
+  window.showSaveFilePicker=async({suggestedName})=>{
+   const evidence=window.chopDestination;evidence.names.push(suggestedName);
+   return {createWritable:async()=>({
+    write:blob=>new Promise(resolve=>{
+     evidence.writes++;
+     evidence.bytes=blob.size;
+     window.finishChopWrite=resolve;
+    }),
+    close:async()=>{evidence.closes++;},
+    abort:async()=>{evidence.aborts++;}
+   })};
+  };
+ });
+ await page.locator('[data-chop-export]').click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishChopWrite)).toBe('function');
+ await page.locator('[data-waveform-close]').click();
+ await page.locator('#clear-button').click();
+ await expect(page.locator('#status-bar')).toHaveText('File list cleared');
+ await page.evaluate(()=>window.finishChopWrite());
+ await expect.poll(()=>page.evaluate(()=>window.chopExportButton.textContent)).toBe('EXPORT CHOPS');
+ expect(await page.evaluate(()=>window.chopDestination)).toEqual({
+  names:['keep-authorized-chops_x2_chops.zip'],writes:1,closes:1,aborts:0,bytes:expect.any(Number)
+ });
+ await expect(page.locator('#status-bar')).toHaveText('File list cleared');
+ await expect(page.locator('#log-tab')).not.toContainText('keep-authorized-chops');
+});
+
+for(const closed of [true,false])test('a refused chop picker starts fallback only for a current editor (closed='+closed+')',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({
+  name:'fallback-chops.wav',mimeType:'audio/wav',buffer:wav16Mono(48000,6000)
+ });
+ await expect(page.locator('#preview-window')).toBeVisible();
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-chop-mode="even"]').click();
+ await expect(page.locator('[data-chop-export]')).toBeEnabled();
+ await page.evaluate(()=>{
+  window.chopExportButton=document.querySelector('[data-chop-export]');
+  window.chopFallbackNames=[];
+  const click=HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click=function(...args){
+   if(this.download.endsWith('_chops.zip'))window.chopFallbackNames.push(this.download);
+   return click.apply(this,args);
+  };
+  window.showSaveFilePicker=()=>new Promise((_,reject)=>{
+   window.refuseChopPicker=()=>reject(new DOMException('Fixture picker unavailable','SecurityError'));
+  });
+ });
+ await page.locator('[data-chop-export]').click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.refuseChopPicker)).toBe('function');
+ if(closed){
+  await page.locator('[data-waveform-close]').click();
+  await page.locator('#clear-button').click();
+  await expect(page.locator('#status-bar')).toHaveText('File list cleared');
+ }
+ const download=closed?null:page.waitForEvent('download');
+ await page.evaluate(()=>window.refuseChopPicker());
+ // The old async click (including a possible fallback) has fully settled.
+ await expect.poll(()=>page.evaluate(()=>window.chopExportButton.textContent)).toBe('EXPORT CHOPS');
+ const filename='fallback-chops_x2_chops.zip';
+ expect(await page.evaluate(()=>window.chopFallbackNames)).toEqual(closed?[]:[filename]);
+ if(closed){
+  await expect(page.locator('#status-bar')).toHaveText('File list cleared');
+  await expect(page.locator('#error-dialog')).toBeHidden();
+ }else{
+  expect((await download).suggestedFilename()).toBe(filename);
+  await expect(page.locator('#status-bar')).toContainText('Download requested');
+ }
+});
