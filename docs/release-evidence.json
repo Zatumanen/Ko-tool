@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
-    "TESTED_SHA": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
-    "MERGED_SHA": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
+    "SOURCE_SHA": "374b6614329251fe3de33c29a1bbf2a50547298a",
+    "TESTED_SHA": "374b6614329251fe3de33c29a1bbf2a50547298a",
+    "MERGED_SHA": "374b6614329251fe3de33c29a1bbf2a50547298a",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50714899609",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/238",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50720155440",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/239",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -339,11 +339,21 @@
       "sourceSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "paths": [
         "js/ep133/officialPak.js",
-        "tests/official-pak-export.test.mjs"
+        "tests/official-pak-export.test.mjs",
+        "js/zip.js",
+        "tests/resampler-zip.test.mjs"
       ],
       "verification": "physical interchange acceptance remains separate.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "d096b78519ee6346af488bbe53852ac37d22f7fd",
+        "tests": [
+          "tests/resampler-zip.test.mjs",
+          "tests/official-pak-export.test.mjs"
+        ],
+        "note": "ZIP assembly omits one archive-size temporary copy without changing STORE or DEFLATE bytes. Synthetic Linux Node benchmark, folder ZIP Chromium coverage and official PAK codec tests do not establish real-device or target-host acceptance."
+      }
     },
     {
       "id": "MEP-PAK-PREVIEW",
@@ -471,17 +481,20 @@
       "sourceSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "paths": [
         "js/app.js",
-        "tests/e2e/folder-import-recovery.spec.mjs"
+        "tests/e2e/folder-import-recovery.spec.mjs",
+        "js/zip.js",
+        "tests/resampler-zip.test.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "374b6614329251fe3de33c29a1bbf2a50547298a",
+        "baseSha": "d096b78519ee6346af488bbe53852ac37d22f7fd",
         "tests": [
+          "tests/resampler-zip.test.mjs",
           "tests/e2e/folder-import-recovery.spec.mjs"
         ],
-        "note": "Folder ZIP rebuilds serially from current waveform edits; stale or cleared generations cannot replace current downloads, while partial-success ZIP remains supported. Chromium automation checks edited PCM bytes and clearing while a rebuild is held."
+        "note": "ZIP assembly omits one archive-size temporary copy without changing STORE or DEFLATE bytes. Synthetic Linux Node benchmark, folder ZIP Chromium coverage and official PAK codec tests do not establish real-device or target-host acceptance."
       }
     },
     {
