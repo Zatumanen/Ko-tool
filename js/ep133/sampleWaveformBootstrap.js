@@ -1,3 +1,4 @@
+import{getDeviceSessionToken}from './device.js?v=20261001-1';
 import{withFileTransaction}from './filesystem.js?v=20261001-1';
 import{createSampleWaveformController}from './ui/sampleWaveformController.js?v=20261003-2';
 
@@ -39,7 +40,7 @@ export function startMyEpSampleWaveform({documentRef=globalThis.document,windowR
   installStyle(documentRef);
 
   const controller=createSampleWaveformController({
-    withFileTransaction,
+    withFileTransaction,getCurrentSession:getDeviceSessionToken,
     reportError:(label,error)=>reportWaveformError(label,error,documentRef)
   });
   const button=documentRef.createElement('button');
