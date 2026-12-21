@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {readFile} from "node:fs/promises";
 
 function sineWav(frames=4000,sampleRate=48000){
  const bytes=Buffer.alloc(44+frames*2);
@@ -60,4 +61,86 @@ test('plain dropped files work if the browser exposes files but no FileSystem en
  },data);
  await expect(page.locator('#status-bar')).toContainText('Processed 1/1 audio file(s)',{timeout:90000});
  await expect(page.locator('#results-list .result-item')).toHaveCount(1);
+});
+
+async function dropEditableFolder(page){
+ await page.locator('#drop-zone').evaluate((drop,data)=>{
+  const file=new File([new Uint8Array(data)],'kick.wav',{type:'audio/wav'});
+  let pending=true;
+  const directory={name:'BEAT PACK',isFile:false,isDirectory:true,createReader:()=>({
+   readEntries:resolve=>{
+    resolve(pending?[{isFile:true,isDirectory:false,name:file.name,file:resolveFile=>resolveFile(file)}]:[]);
+    pending=false;
+   }
+  })};
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>directory}],files:[]}});
+  drop.dispatchEvent(event);
+ },Array.from(sineWav(48000)));
+}
+
+test('folder ZIP downloads the latest applied waveform edit',async({page})=>{
+ await page.goto('/');
+ await dropEditableFolder(page);
+ const zipButton=page.locator('#folder-download-area button');
+ await expect(zipButton).toBeVisible({timeout:15000});
+ await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+ const getBytes=async button=>{
+  const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
+  return readFile(await download.path());
+ };
+ const wavButton=page.getByRole('button',{name:'Download',exact:true});
+ const original=await getBytes(wavButton);
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-waveform-start]').fill('0.100');
+ await page.locator('[data-waveform-start]').press('Tab');
+ await page.locator('[data-waveform-end]').fill('0.300');
+ await page.locator('[data-waveform-end]').press('Tab');
+ await page.locator('[data-waveform-apply]').click();
+ await expect(page.locator('.result-item')).toHaveAttribute('data-edited','true');
+ const edited=await getBytes(wavButton);
+ expect(edited.length).toBeLessThan(original.length);
+ const archive=await getBytes(zipButton);
+ const offset=30+archive.readUInt16LE(26)+archive.readUInt16LE(28);
+ const member=archive.subarray(offset,offset+archive.readUInt32LE(18));
+ expect(archive.readUInt16LE(8)).toBe(0); // Folder WAVs are stored without compression.
+ expect(member.equals(edited)).toBe(true);
+});
+
+test('clearing results during a held ZIP rebuild does not resurrect the download',async({page})=>{
+ await page.goto('/');
+ await dropEditableFolder(page);
+ const zipButton=page.locator('#folder-download-area button');
+ await expect(zipButton).toBeVisible({timeout:15000});
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-waveform-start]').fill('0.100');
+ await page.locator('[data-waveform-start]').press('Tab');
+ await page.locator('[data-waveform-end]').fill('0.300');
+ await page.locator('[data-waveform-end]').press('Tab');
+ await page.evaluate(()=>{
+  const payloads=window.__speedUpperCutFiles;
+  const set=payloads.set;
+  payloads.set=function(id,item){
+   if(item.result.edit){
+    const blob=item.result.blob, arrayBuffer=blob.arrayBuffer.bind(blob);
+    blob.arrayBuffer=async()=>{
+     const bytes=await arrayBuffer();
+     await new Promise(resolve=>{window.releaseHeldZip=resolve;});
+     return bytes;
+    };
+   }
+   return set.call(this,id,item);
+  };
+ });
+ await page.locator('[data-waveform-apply]').click();
+ await page.waitForFunction(()=>typeof window.releaseHeldZip==='function');
+ await expect(zipButton).toHaveCount(0);
+ await page.locator('#clear-button').click();
+ await page.evaluate(async()=>{
+  window.releaseHeldZip();
+  // Drain the resumed Blob read, ZIP packing, and download publication microtasks.
+  for(let i=0;i<20;i++)await Promise.resolve();
+ });
+ await expect(zipButton).toHaveCount(0);
+ await expect(page.locator('#results-list .result-item')).toHaveCount(0);
 });
