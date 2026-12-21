@@ -46,6 +46,7 @@ export function createSampleDeleteController({
     if(!targets?.length||!isConnected()||!isSynchronized())return false;
     if(hasPendingPropertyWrites())
       throw new Error('Wait for the pending sample property write to finish before deleting samples.');
+    const sessionToken=captureBatchSession();
     const canonicalTargets=targets.map(target=>sampleStore.getSlot(target.id)).filter(slot=>slot?.file);
     if(!canonicalTargets.length)return false;
     const message=canonicalTargets.length>1
@@ -53,16 +54,19 @@ export function createSampleDeleteController({
       :'DELETE "'+String(canonicalTargets[0]?.meta?.name||canonicalTargets[0]?.file?.name||'SAMPLE').toUpperCase()+'"?';
     if(!await confirmAction(message))return false;
 
-    const sessionToken=captureBatchSession();
+    assertBatchSession(sessionToken);
     const soundsParentId=Number(getSoundsParentId())||0;
     const runDeleteTransaction=operation=>{
       tagDependencyGuard(operation,canonicalTargets.map(slot=>slot.id),'delete',async blockers=>{
+        assertBatchSession(sessionToken);
         const detail=describeDependencyLocations(blockers);
-        return confirmAction(
+        const approved=await confirmAction(
           'WARNING: '+detail+'. THESE PROJECT PADS WILL BE LEFT WITHOUT THEIR SOUND. '+
           'THE PROJECTS WILL NOT BE REWRITTEN. DELETE ANYWAY?',
           {confirmLabel:'DELETE ANYWAY'}
         );
+        if(approved)assertBatchSession(sessionToken);
+        return approved;
       });
       return typeof withFileTransaction==='function'
         ?withFileTransaction('sample delete transaction',operation,{strict:true})
@@ -76,6 +80,7 @@ export function createSampleDeleteController({
           const slot=canonicalTargets[index];
           setGlobalProgress('DELETE',(index/canonicalTargets.length)*100);
           await assertDeleteTargetUnchanged(slot,fileOps);
+          assertBatchSession(sessionToken);
           const metadataUpdate=waitForMetadataUpdate(soundsParentId);
           await fileOps.deleteFile(slot.nodeId||slot.id);
           assertBatchSession(sessionToken);

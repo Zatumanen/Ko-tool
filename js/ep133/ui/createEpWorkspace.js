@@ -364,7 +364,10 @@ export function createEpWorkspace({
   // A selected sample may still be auditioning. Stop it before opening a
   // guarded FILE delete transaction; do not overlap playback and mutation.
   const deleteSamples=async targets=>{
+    if(!targets?.length||!isConnected()||!synchronized)return false;
+    const sessionToken=captureBatchSession();
     await stopCurrentPreview();
+    assertBatchSession(sessionToken);
     return sampleDeleteController.deleteSamples(targets);
   };
   const fileEventController=createFileEventController({

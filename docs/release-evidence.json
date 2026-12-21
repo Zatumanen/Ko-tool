@@ -174,11 +174,21 @@
       "sourceSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "paths": [
         "js/ep133/ui/sampleDeleteController.js",
-        "tests/e2e/sample-dependency-guard.spec.mjs"
+        "tests/e2e/sample-dependency-guard.spec.mjs",
+        "tests/sample-delete-origin-session.test.mjs",
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
       ],
       "verification": "Scoped software evidence. no destructive HIL run.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "7409e99e9394707707615a9eae6a21599d595f6c",
+        "tests": [
+          "tests/sample-delete-origin-session.test.mjs",
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        ],
+        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission."
+      }
     },
     {
       "id": "MEP-PADS-READ",
@@ -282,21 +292,21 @@
         "tests/e2e/my-ep.spec.mjs",
         "js/ep133/sampleFilesystem.js",
         "tests/sample-tabs-profile.test.mjs",
-        "tests/e2e/sample-tabs-profile.spec.mjs"
+        "tests/e2e/sample-tabs-profile.spec.mjs",
+        "tests/sample-delete-origin-session.test.mjs",
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "f9b2e42ff67cf28a20679fd27c374eb824a9ffd0",
+        "baseSha": "7409e99e9394707707615a9eae6a21599d595f6c",
         "tests": [
-          "tests/sample-tabs-profile.test.mjs",
-          "tests/e2e/sample-tabs-profile.spec.mjs",
-          "tests/sample-rename-authority.test.mjs",
-          "tests/e2e/my-ep.spec.mjs"
+          "tests/sample-delete-origin-session.test.mjs",
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
         ],
-        "note": "Shared workspace runtime visibility affects only the device identity badge. Rename authority and slot guards are unchanged. Synthetic tests do not authorize new physical writes."
+        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission."
       }
     },
     {
