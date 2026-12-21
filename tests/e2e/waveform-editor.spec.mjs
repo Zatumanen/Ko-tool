@@ -420,3 +420,112 @@ test('playing a waveform preserves an uncommitted numeric crop, then applies tho
  expect(item.crop.end).toBeCloseTo(1.600,3);
  expect(item.frames).toBe(Math.ceil(1.60*item.rate)-Math.floor(.25*item.rate));
 });
+
+test('gain and peak normalization update the wave preview already playing',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.addInitScript(()=>{
+  const createGain=AudioContext.prototype.createGain;
+  window.waveformPreviewGains=[];
+  AudioContext.prototype.createGain=function(){
+   const node=createGain.call(this);
+   window.waveformPreviewGains.push(node);
+   return node;
+  };
+ });
+ await page.goto('/');
+ await page.locator('#auto-trim').uncheck();
+ await page.locator('#audio-upload').setInputFiles({
+  name:'preview-gain.wav',mimeType:'audio/wav',buffer:wav16Mono(46875,46875*6)
+ });
+ await expect(page.locator('#preview-window')).toBeVisible({timeout:15000});
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-waveform-play]').click();
+ const head=page.locator('[data-waveform-playhead]');
+ await expect(head).not.toHaveText('00:00.000');
+ const initial=await page.evaluate(()=>{
+  const node=window.waveformPreviewGains.at(-1);
+  window.playingWaveformGain=node;
+  const buffer=window.__speedUpperCutFiles.values().next().value.result.buffer;
+  let peak=0;
+  for(let channel=0;channel<buffer.numberOfChannels;channel++){
+   for(const sample of buffer.getChannelData(channel))peak=Math.max(peak,Math.abs(sample));
+  }
+  return {peak,count:window.waveformPreviewGains.length,gain:node.gain.value};
+ });
+ expect(initial.gain).toBeCloseTo(1,5);
+ expect(initial.peak).toBeGreaterThan(0);
+ await page.locator('[data-waveform-gain]').fill('-6');
+ await expect(page.locator('[data-waveform-gain-label]')).toHaveText('-6 dB');
+ expect(await page.evaluate(()=>window.playingWaveformGain.gain.value)).toBeCloseTo(10**(-6/20),5);
+ await page.locator('[data-waveform-normalize]').check();
+ expect(await page.evaluate(()=>window.playingWaveformGain.gain.value)).toBeCloseTo(1/initial.peak,5);
+ await page.locator('[data-waveform-gain]').fill('-12');
+ await expect(page.locator('[data-waveform-gain-label]')).toHaveText('-12 dB');
+ expect(await page.evaluate(()=>window.playingWaveformGain.gain.value)).toBeCloseTo(1/initial.peak,5);
+ await page.locator('[data-waveform-normalize]').uncheck();
+ expect(await page.evaluate(()=>window.playingWaveformGain.gain.value)).toBeCloseTo(10**(-12/20),5);
+ expect(await page.evaluate(()=>window.waveformPreviewGains.length)).toBe(initial.count);
+ await page.locator('[data-waveform-stop]').click();
+});
+
+test('normalization uses the playing range even after trimming to a quiet tail',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.addInitScript(()=>{
+  const createGain=AudioContext.prototype.createGain;
+  AudioContext.prototype.createGain=function(){
+   const node=createGain.call(this);
+   window.scheduledPreviewGain=node;
+   return node;
+  };
+  const start=AudioBufferSourceNode.prototype.start;
+  window.scheduledPreviewSources=[];
+  AudioBufferSourceNode.prototype.start=function(when,offset,duration){
+   start.call(this,when,offset,duration);
+   window.scheduledPreviewSources.push({node:this,offset,duration,at:this.context.currentTime});
+  };
+ });
+ await page.goto('/');
+ await page.locator('#auto-trim').uncheck();
+ const wav=wav16Mono(46875,46875*8);
+ for(let frame=46875*4;frame<46875*8;frame++){
+  wav.writeInt16LE(Math.round(wav.readInt16LE(44+frame*2)/12),44+frame*2);
+ }
+ await page.locator('#audio-upload').setInputFiles({name:'loud-then-quiet.wav',mimeType:'audio/wav',buffer:wav});
+ await expect(page.locator('#preview-window')).toBeVisible({timeout:15000});
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-waveform-play]').click();
+ await expect.poll(()=>page.evaluate(()=>window.scheduledPreviewSources.length)).toBe(1);
+ const levels=await page.evaluate(()=>{
+  const {node,offset,duration}=window.scheduledPreviewSources[0],{buffer}=node;
+  const peak=(start,end)=>{
+   let value=0;
+   for(let channel=0;channel<buffer.numberOfChannels;channel++){
+    const frames=buffer.getChannelData(channel);
+    for(let i=Math.floor(start*buffer.sampleRate);i<Math.min(frames.length,Math.ceil(end*buffer.sampleRate));i++)
+     value=Math.max(value,Math.abs(frames[i]));
+   }
+   return value;
+  };
+  return {full:peak(offset,offset+duration),tail:peak(2.5,offset+duration)};
+ });
+ expect(levels.full).toBeGreaterThan(5*levels.tail);
+ expect(levels.tail).toBeGreaterThan(0);
+ const start=page.locator('[data-waveform-start]');
+ await start.fill('2.500');
+ await start.press('Tab');
+ await expect(start).toHaveValue('2.500');
+ await page.locator('[data-waveform-normalize]').check();
+ const first=await page.evaluate(()=>{
+  const {node,offset,at}=window.scheduledPreviewSources[0];
+  return {time:offset+node.context.currentTime-at,gain:window.scheduledPreviewGain.gain.value,count:window.scheduledPreviewSources.length};
+ });
+ expect(first.count).toBe(1);
+ expect(first.time).toBeLessThan(2);
+ expect(first.gain).toBeCloseTo(1/levels.full,5);
+ await page.locator('[data-waveform-stop]').click();
+ await page.locator('[data-waveform-play]').click();
+ await expect.poll(()=>page.evaluate(()=>window.scheduledPreviewSources.length)).toBe(2);
+ expect(await page.evaluate(()=>window.scheduledPreviewGain.gain.value)).toBeCloseTo(1/levels.tail,5);
+});

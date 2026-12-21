@@ -120,7 +120,7 @@ export function openSharedWaveformEditor(source,{
 
   let dragStart=null,dragStartX=0,markerDragIndex=null;
   let audioSource=null,gainNode=null,raf=0,playbackStartedAt=0,playbackOffset=0;
-  let ctx=state?.ctx||null,resizeObserver=null,closed=false,pendingPlay=null;
+  let ctx=state?.ctx||null,resizeObserver=null,closed=false,pendingPlay=null,playbackRange=null;
   const current=()=>model.getState();
 
   const timeAtClientX=clientX=>{
@@ -151,12 +151,17 @@ export function openSharedWaveformEditor(source,{
   };
   const previewGain=()=>{
     const snapshot=current(),manual=gainDbToLinear(snapshot.gainDb);
-    if(!snapshot.normalize)return manual;
-    const peak=model.getSelectionPeak()*manual;
-    return peak>0?manual/peak:manual;
+    if(!snapshot.normalize||!playbackRange)return manual;
+    // Trim controls can change the model selection without rescheduling
+    // this source. Normalize what is actually scheduled, once per source.
+    playbackRange.peak??=model.getSelectionPeak(playbackRange);
+    return playbackRange.peak>0?1/playbackRange.peak:manual;
+  };
+  const updatePreviewGain=()=>{
+    if(audioSource&&gainNode)gainNode.gain.value=previewGain();
   };
   const stopPlayback=()=>{
-    pendingPlay=null;
+    pendingPlay=null;playbackRange=null;
     if(audioSource){audioSource.onended=null;try{audioSource.stop();}catch{}try{audioSource.disconnect();}catch{}audioSource=null;}
     if(gainNode){try{gainNode.disconnect();}catch{}gainNode=null;}
     cancelAnimationFrame(raf);
@@ -192,12 +197,15 @@ export function openSharedWaveformEditor(source,{
       if(snapshot.playhead<snapshot.selection.start||snapshot.playhead>=snapshot.selection.end){
         model.setPlayhead(snapshot.selection.start);snapshot=current();
       }
+      playbackOffset=snapshot.playhead;
+      const duration=Math.max(.001,snapshot.selection.end-playbackOffset);
+      playbackRange={start:playbackOffset,end:Math.min(sourceBuffer.duration,playbackOffset+duration),peak:null};
       audioSource=ctx.createBufferSource();gainNode=ctx.createGain();
       audioSource.buffer=sourceBuffer;gainNode.gain.value=previewGain();
       audioSource.connect(gainNode).connect(ctx.destination);
-      playbackOffset=snapshot.playhead;playbackStartedAt=ctx.currentTime;
-      audioSource.onended=()=>{audioSource=null;cancelAnimationFrame(raf);model.setPlayhead(current().selection.end);draw({syncControls:false});};
-      audioSource.start(0,playbackOffset,Math.max(.001,snapshot.selection.end-playbackOffset));
+      playbackStartedAt=ctx.currentTime;
+      audioSource.onended=()=>{audioSource=null;playbackRange=null;cancelAnimationFrame(raf);model.setPlayhead(current().selection.end);draw({syncControls:false});};
+      audioSource.start(0,playbackOffset,duration);
       pendingPlay=null;
       raf=requestAnimationFrame(playbackTick);
     }catch{
@@ -297,8 +305,14 @@ export function openSharedWaveformEditor(source,{
   editor.querySelector('[data-waveform-trim-end]').onclick=()=>{const s=current();model.setSelection(s.selection.start,s.playhead);draw();};
   editor.querySelector('[data-waveform-full]').onclick=()=>{model.setSelection(0,current().totalDuration);draw();};
   zoomInput.oninput=()=>{model.setZoom(zoomInput.value);draw();};
-  gainInput.oninput=()=>{model.setGainDb(gainInput.value);draw();};
-  normalizeInput.onchange=()=>{model.setNormalize(normalizeInput.checked);draw();};
+  gainInput.oninput=()=>{
+    const snapshot=model.setGainDb(gainInput.value);
+    // For a non-silent selection, peak normalization cancels manual gain.
+    // Avoid rescanning the selection on every slider move in that mode.
+    if(!snapshot.normalize)updatePreviewGain();
+    draw();
+  };
+  normalizeInput.onchange=()=>{model.setNormalize(normalizeInput.checked);updatePreviewGain();draw();};
   chopModeButtons.forEach(button=>button.onclick=()=>{model.setChopMode(button.dataset.chopMode);draw();});
   chopTargetInput.onchange=()=>{model.setChopTarget(chopTargetInput.value);draw();};
   editor.querySelector('[data-chop-add]').onclick=()=>{model.addCut(model.frameAtTime(current().playhead));draw();};
