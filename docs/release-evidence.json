@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "a4e83175333daa33b8e7f531ac21ecbd73435937",
-    "TESTED_SHA": "a4e83175333daa33b8e7f531ac21ecbd73435937",
-    "MERGED_SHA": "a4e83175333daa33b8e7f531ac21ecbd73435937",
+    "SOURCE_SHA": "3c9b71989eadfe1863cbf5287ee2e9c7a2a8759c",
+    "TESTED_SHA": "3c9b71989eadfe1863cbf5287ee2e9c7a2a8759c",
+    "MERGED_SHA": "3c9b71989eadfe1863cbf5287ee2e9c7a2a8759c",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50751055272",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/254",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50753995309",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/255",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -80,19 +80,22 @@
         "tests/e2e/my-ep-waveform.spec.mjs",
         "tests/ep133-ui-helpers.test.mjs",
         "tests/device-compatibility-matrix.test.mjs",
-        "js/ep133/ui/feedback.js"
+        "js/ep133/ui/feedback.js",
+        "tests/e2e/sample-bank-drag-refresh.spec.mjs",
+        "tests/e2e/sample-move-dependencies.spec.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
+        "baseSha": "3c9b71989eadfe1863cbf5287ee2e9c7a2a8759c",
         "tests": [
-          "tests/sample-tabs-profile.test.mjs",
-          "tests/e2e/my-ep.spec.mjs"
+          "tests/e2e/sample-bank-drag-refresh.spec.mjs",
+          "tests/e2e/sample-move-dependencies.spec.mjs",
+          "tests/e2e/sample-tabs-profile.spec.mjs"
         ],
-        "note": "SYNC delayed hide verifies live session and its last written progress revision, preserving a newer project/sample indicator. Rename/device capability paths unchanged; deterministic controller and synthetic browser evidence only."
+        "note": "Native chromium mouse drag with Fake EP live metadata reorder cancels only obsolete hover navigation, issues no MOVE, and retains normal bank hover/empty-slot drop behavior. Real hardware not tested."
       }
     },
     {
@@ -141,17 +144,22 @@
       "sourceSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "paths": [
         "js/ep133/ui/sampleMoveController.js",
-        "tests/e2e/sample-move-dependencies.spec.mjs"
+        "tests/e2e/sample-move-dependencies.spec.mjs",
+        "js/ep133/sampleMemory.js",
+        "tests/e2e/sample-bank-drag-refresh.spec.mjs",
+        "tests/e2e/sample-tabs-profile.spec.mjs"
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "4057a8be368b98691c14638c275318b566992ef9",
+        "baseSha": "3c9b71989eadfe1863cbf5287ee2e9c7a2a8759c",
         "tests": [
-          "tests/e2e/sample-move-dependencies.spec.mjs"
+          "tests/e2e/sample-bank-drag-refresh.spec.mjs",
+          "tests/e2e/sample-move-dependencies.spec.mjs",
+          "tests/e2e/sample-tabs-profile.spec.mjs"
         ],
-        "note": "Native cross-tab drag test targets the exact numeric fallback 600–699 that covers the same sample slot 600; existing no-write-on-hover, native MOVE and pad-preservation assertions remain. Fake EP only."
+        "note": "Native chromium mouse drag with Fake EP live metadata reorder cancels only obsolete hover navigation, issues no MOVE, and retains normal bank hover/empty-slot drop behavior. Real hardware not tested."
       }
     },
     {

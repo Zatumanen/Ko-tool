@@ -766,6 +766,8 @@ export function createSampleMemory({
         const prior=sampleTabs[i];
         return tab.name===prior.name&&tab.range[0]===prior.range[0]&&tab.range[1]===prior.range[1];
       }))return;
+      // A pending drag hover refers to the old tab order.
+      clearTabHover();
       // A live table update can reorder banks without changing the selected slot.
       const followSelection=keepSelectedVisible&&selectedId&&!dragSourceId;
       if(followSelection){
