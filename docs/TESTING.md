@@ -126,6 +126,8 @@ Before **any** device write, destructive action, firmware test, or deliberately 
 | Projects | Read-only display and backup; write only with proof; block missing scene refs, 27-byte pad records and unsafe active projects |
 | Opt-in auto refresh | `AUTO: OFF` has no periodic reads; `AUTO: ON` reads saved data, stops when hidden/busy/disconnected; no writes |
 
+For an authorized reconnect acceptance check, use an expendable project and open its write diff before reconnecting. Accepting the old confirmation must refuse without dispatching FILE PUT, even if the reconnected unit still has the exact same project CRC. Re-open and re-preview after sync; never retry an ambiguous WRITE based on a UI error alone. The corresponding Fake EP cases are not physical HIL.
+
 Refer to [EP FILE hardware capture workflow](testing/ep-file-capture-workflow.md) for missing GET/MOVE traces and failure cases. Do not convert synthetic data into “real hardware” evidence.
 
 ## Feature-specific acceptance (implemented and planned)
