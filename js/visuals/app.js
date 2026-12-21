@@ -80,16 +80,21 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     else collapsed=false;
     persist();render();
   }
+  function updateCaptureControls(active){
+    // A stream may already be granted while AudioContext/worklets are still starting.
+    const running=active||!!captureRequest;
+    const start=root.querySelector('.vis-toolbar [data-action="start"]');
+    const stop=root.querySelector('.vis-toolbar [data-action="stop"]');
+    if(start)start.hidden=running;
+    if(stop)stop.hidden=!running;
+  }
   function audioState(next){
     if(next.reason==='channel-format')disarmCapture();
     recorderUi.update();
     status=next.message||'Аудиовход не выбран';
     const element=root.querySelector('[data-audio-status]');
     if(element){element.textContent=status;element.title=status}
-    const start=root.querySelector('[data-action="start"]');
-    const stop=root.querySelector('[data-action="stop"]');
-    if(start)start.hidden=!!next.active;
-    if(stop)stop.hidden=!next.active;
+    updateCaptureControls(next.active);
     const capture=root.querySelector('.vis-capture-indicator');
     if(capture){capture.hidden=!(next.active&&(root.classList.contains('vis-hidden')));capture.querySelector('span').textContent='● LIVE · '+(status.slice(0,50))}
     if(next.active)kick();
@@ -175,6 +180,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     if(!ownsAudio(current)||captureRequest||permissionRequest?.audio===current||current.active)return;
     const request={};
     captureRequest=request;
+    updateCaptureControls(current.active);
     const relevant=()=>ownsAudio(current)&&captureRequest===request;
     try{
       const ok=await current.start();
@@ -187,7 +193,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
       status=error?.message||String(error);
       render();
     }finally{
-      if(relevant())captureRequest=null;
+      if(relevant()){captureRequest=null;updateCaptureControls(current.active);}
     }
   }
   async function refreshInputs({requestPermission=false,preserveStatus=false}={}){
@@ -272,8 +278,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     root.className=(collapsed?'vis-collapsed ':'')+(autoHide&&root.dataset.hidden==='1'?'vis-hidden ':'');
     root.querySelector('.vis-tab').hidden=!collapsed;
     root.querySelector('[data-module-picker]').hidden=!picker;
-    root.querySelector('[data-action="start"]').hidden=audio.active;
-    root.querySelector('[data-action="stop"]').hidden=!audio.active;
+    updateCaptureControls(audio.active);
     root.querySelector('[data-preset]').value=presets.includes(activePreset)?activePreset:'Custom';
     root.querySelector('[data-theme]').value=mode;
     const source=root.querySelector('[data-source]');
@@ -501,7 +506,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     const action=button.dataset.action;
     if(action==='start')void startCapture(audio,{refresh:true});
     if(action==='recorder')recorderUi.toggle();
-    if(action==='stop'){disarmCapture();void audio.finishAndStop();stopAnimation();}
+    if(action==='stop')stop('Захват остановлен');
     if(action==='reset-output'){audio.resetOutputMeters();lastData=audio.active?audio.sample():null;drawAll(lastData);return;}
     if(action==='reset-loudness'){audio.resetLoudness();lastData=audio.active?audio.sample():null;drawAll(lastData);return;}
     if(action==='refresh')void refreshInputs();

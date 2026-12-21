@@ -75,6 +75,54 @@ test('Close cancels a pending START and disposes the late stream without changin
   expect(errors).toEqual([]);
 });
 
+test('STOP releases a granted track while Visuals is still starting',async({page})=>{
+  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+  await page.addInitScript(()=>{
+    let held=false;
+    const addModule=AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule=async function(url,...rest){
+      if(!held&&new URL(url).pathname.endsWith('/triggerWorklet.js')){
+        held=true;
+        await new Promise(resolve=>{window.resumeVisualsStartup=resolve;});
+      }
+      return addModule.call(this,url,...rest);
+    };
+    window.visualsStartupInputs=[];
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+      enumerateDevices:async()=>[{kind:'audioinput',deviceId:'chosen',label:'Chosen Input'}],
+      getUserMedia:async({audio})=>{
+        const context=new AudioContext(),destination=context.createMediaStreamDestination();
+        window.visualsStartupInputs.push({id:audio.deviceId.exact,context,track:destination.stream.getAudioTracks()[0]});
+        return destination.stream;
+      }
+    }});
+  });
+  await page.goto('/');
+  await page.locator('#visuals-icon').click();
+  const toolbar=page.locator('.vis-toolbar'),start=toolbar.locator('[data-action="start"]'),stop=toolbar.locator('[data-action="stop"]');
+  const status=toolbar.locator('[data-audio-status]'),source=toolbar.locator('[data-source]');
+  await source.selectOption('chosen');
+  await start.click();
+  try{
+    await expect.poll(()=>page.evaluate(()=>typeof window.resumeVisualsStartup)).toBe('function');
+    expect(await page.evaluate(()=>window.visualsStartupInputs[0].track.readyState)).toBe('live');
+    await expect(status).not.toContainText('LIVE');
+    await expect(stop).toBeVisible({timeout:2500});
+    await expect(start).toBeHidden();
+    await stop.click();
+    await expect.poll(()=>page.evaluate(()=>window.visualsStartupInputs[0].track.readyState)).toBe('ended');
+    await expect(status).toContainText('Захват остановлен');
+    await expect(source).toHaveValue('chosen');
+    await expect(start).toBeVisible();
+  }finally{await page.evaluate(()=>window.resumeVisualsStartup?.());}
+  await start.click();
+  await expect(status).toContainText('LIVE');
+  expect(await page.evaluate(()=>window.visualsStartupInputs.map(input=>[input.id,input.track.readyState]))).toEqual([['chosen','ended'],['chosen','live']]);
+  await stop.click();
+  await expect.poll(()=>page.evaluate(()=>window.visualsStartupInputs[1].track.readyState)).toBe('ended');
+  await page.evaluate(()=>Promise.all(window.visualsStartupInputs.map(input=>input.context.close())));
+});
+
 test('START cannot overlap the permission-only ACCESS stream',async({page})=>{
   await page.addInitScript(()=>{
     window.visualsRequests=[];

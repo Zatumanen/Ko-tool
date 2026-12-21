@@ -1,8 +1,8 @@
 import{outputFileName}from './output-name.js';
 
 export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
-  const old=document.getElementById('preview-window');
-  if(old) old.remove();
+  // Reuse the close path so a replaced preview cannot keep playing.
+  document.querySelector('#preview-window .preview-close')?.click();
 
   const w=document.createElement('div');
   w.id='preview-window';
@@ -167,6 +167,8 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   const onKey=e=>{
     if(!document.body.contains(w))return;
     if(e.key==='Escape'){e.preventDefault();close();return}
+    // A focused slider already handled its seek keys.
+    if(e.target===bar&&e.defaultPrevented)return;
     if(e.target.matches('input,button'))return;
     if(e.code==='Space'){e.preventDefault();togglePlay();return}
     if(e.key==='ArrowLeft'){e.preventDefault();seek(pos()-5);return}
