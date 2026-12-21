@@ -92,6 +92,7 @@ test(`COPY failure (${alteredSource?'source change':'read error'}, target event 
   if(preProof&&!reached){
     const outcome=await result;
     assert.match(outcome?.message||'',/COPY destination changed.*010 were not automatically deleted/);
+    assert.match(outcome.message,observeReplacement==='duplicate-add'?/FILE_ADDED: repeated matching add/:/FILE_UPDATED/);
     assert.deepEqual(intents,[['put',10]]);
     return;
   }
