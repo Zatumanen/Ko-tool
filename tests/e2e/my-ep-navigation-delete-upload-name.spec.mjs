@@ -383,3 +383,26 @@ test('failed sample upload is marked FAILED and the next queued sample still upl
   expect(result.slots).toEqual([10]);
   expect(result.puts).toEqual([9,10]);
 });
+
+test('My EP rejects a stale sample deletion confirmation after reconnect',async({page})=>{
+ await open(page);
+ await page.evaluate(()=>window.__fakeEp.seedSample(10));
+ const slot=page.locator('[data-slot="10"]');
+ await expect(slot.locator('[data-name-input]')).toHaveValue('sample10');
+ await slot.click();
+ await slot.locator('[data-delete-row]').click();
+ await expect(page.locator('#ep133-confirm-dialog')).toBeVisible();
+ const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+ await page.evaluate(()=>window.__fakeEp.disconnect());
+ await expect(page.locator('#ep133-status')).toHaveText('DEVICE DISCONNECTED');
+ await page.evaluate(()=>window.__fakeEp.reconnect());
+ await expect(slot.locator('[data-name-input]')).toHaveValue('sample10',{timeout:15000});
+ await expect(page.locator('#ep133-status')).toContainText('SYNCED',{timeout:15000});
+ await page.locator('#ep133-confirm-ok').click();
+ await expect(page.locator('#error-message')).toContainText(/connection changed/i);
+ const outcome=await page.evaluate(index=>({
+   stillPresent:window.__fakeEp.snapshot().some(sample=>sample.id===10),
+   deletes:window.__fakeEp.requestLog.slice(index).filter(entry=>entry.command===5&&entry.sub===6)
+ }),start);
+ expect(outcome).toEqual({stillPresent:true,deletes:[]});
+});
