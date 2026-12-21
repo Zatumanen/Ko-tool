@@ -3,7 +3,7 @@ import{
   TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_PLAYBACK_START,TE_SYSEX_FILE_PLAYBACK_STOP
 }from './constants.js';
 import{
-  requestRead,requestFile,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
+  requestRead,requestFile,requestObservedPropertyMetadata,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
 }from './device.js?v=20261001-1';
 import{parseNullTerminatedString}from './packing.js';
 import{assertWireFid,assertFileMetadata}from './coreContracts.js?v=20261008-1';
@@ -278,18 +278,21 @@ export async function moveFile(fileId,parentId,newFileId,options={}){
   return runGuardedFileMutation('FILE_MOVE mutation',()=>moveFileUnlocked(fileId,parentId,newFileId,options));
 }
 
-async function setFileMetadataUnlocked(fileId,metadata,{timeout=2000}={}){
+async function setFileMetadataUnlocked(fileId,metadata,{timeout=2000,canDispatchObservedProperty}={}){
   assertWireFid(fileId,{label:'METADATA_SET id'});
   assertFileMetadata(metadata);
   const chunkSize=getCachedChunkSize()||await initFileSystemUnlocked();
+  const firstSet=payload=>canDispatchObservedProperty===undefined
+    ?requestFile(TE_SYSEX_FILE,payload,timeout)
+    :requestObservedPropertyMetadata(payload,timeout,canDispatchObservedProperty);
   const json=JSON.stringify(metadata);
-  if(json.length<=chunkSize-8){await requestFile(TE_SYSEX_FILE,buildMetadataSetPayload(fileId,metadata),timeout);return;}
+  if(json.length<=chunkSize-8){await firstSet(buildMetadataSetPayload(fileId,metadata));return;}
   const data=new TextEncoder().encode(json);
   const {maxPayload,eofPage}=planFileWrite(data.byteLength,chunkSize-8,'METADATA SET');
   let streamOpened=false,streamClosed=false;
   try{
     try{
-      await requestFile(TE_SYSEX_FILE,buildMetadataPagedInitPayload(fileId,data.byteLength),timeout);
+      await firstSet(buildMetadataPagedInitPayload(fileId,data.byteLength));
     }catch(error){
       if(isRequestTimeoutError(error))markDeviceUnsafe('Paged METADATA SET init timed out after request dispatch; device write state is unknown: '+String(error?.message||error));
       throw error;

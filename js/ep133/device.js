@@ -1,4 +1,4 @@
-import{IDENTITY_SYSEX,TE_SYSEX_GREET,TE_SYSEX_FILE,TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_LIST,TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_GET,TE_SYSEX_FILE_METADATA_SET_PAGED,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_INFO,TE_SYSEX_FILE_MOVED,TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED,STATUS_OK}from './constants.js';
+import{IDENTITY_SYSEX,TE_SYSEX_GREET,TE_SYSEX_FILE,TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_LIST,TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_GET,TE_SYSEX_FILE_METADATA_SET_PAGED,TE_SYSEX_FILE_METADATA_SET_PAGED_TYPE_INIT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_INFO,TE_SYSEX_FILE_MOVED,TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED,STATUS_OK}from './constants.js';
 import{parseIdentityResponse,isSupportedEpSku,isDiscoverableEpIdentitySku,buildTeSysex,parseTeSysex}from './sysex.js';
 import{metadataStringToObject,parseNullTerminatedString}from './packing.js';
 import{assertDeviceIdentity,assertFileMetadata}from './coreContracts.js?v=20261008-1';
@@ -248,7 +248,7 @@ export function formatDeviceRejection(response){
     : `EP-series device returned status ${status}`;
 }
 
-async function sendRequest(command,payload=new Uint8Array(),timeout=2000){
+async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDispatchObservedProperty){
   if(deviceUnsafe)throw unsafeError();
   // Do not queue FILE intents raised before GREET verified this session.
   if(command===TE_SYSEX_FILE&&!initialized)throw new Error('EP-series device is not connected.');
@@ -304,8 +304,16 @@ async function sendRequest(command,payload=new Uint8Array(),timeout=2000){
         }
       });
       try{
-        notifyMidiActivity('tx',{command,requestId:frame.id});
-        output.send(frame.bytes);
+        if(canDispatchObservedProperty){
+          // No async work or observer callback between this local veto and native send.
+          if(canDispatchObservedProperty()!==true)
+            throw new Error('Sample in this slot changed before the property write was sent.');
+          output.send(frame.bytes);
+          notifyMidiActivity('tx',{command,requestId:frame.id});
+        }else{
+          notifyMidiActivity('tx',{command,requestId:frame.id});
+          output.send(frame.bytes);
+        }
       }catch(error){
         finishReject(error);
       }
@@ -417,7 +425,7 @@ export function requestRead(command,payload=new Uint8Array(),timeout=2000){
   return sendRequest(command,payload,timeout);
 }
 
-export function requestFile(command,payload=new Uint8Array(),timeout=2000){
+function requestFileWithGuard(command,payload,timeout,canDispatchObservedProperty){
   if(command!==TE_SYSEX_FILE)return Promise.reject(new Error(`EP-series FILE command rejected: ${command}`));
   const subcommand=payload[0];
   if(!WRITE_SUBCOMMANDS.has(subcommand))return Promise.reject(new Error(`EP-series unsupported FILE subcommand: ${subcommand}`));
@@ -426,7 +434,18 @@ export function requestFile(command,payload=new Uint8Array(),timeout=2000){
   // but must never send FILE_PUT, METADATA_SET, DELETE, MOVE or PLAYBACK.
   if(deviceInfo&&!isSupportedEpSku(deviceInfo.sku)&&subcommand!==TE_SYSEX_FILE_INIT)
     return Promise.reject(new Error('EP identity '+deviceInfo.identitySku+' has no verified base_sku; FILE writes are disabled.'));
-  return sendRequest(command,payload,timeout);
+  return sendRequest(command,payload,timeout,canDispatchObservedProperty);
+}
+export function requestFile(command,payload=new Uint8Array(),timeout=2000){
+  return requestFileWithGuard(command,payload,timeout);
+}
+export function requestObservedPropertyMetadata(payload,timeout,canDispatchObservedProperty){
+  const firstSet=payload?.[0]===TE_SYSEX_FILE_METADATA&&
+    (payload[1]===TE_SYSEX_FILE_METADATA_SET||
+      (payload[1]===TE_SYSEX_FILE_METADATA_SET_PAGED&&payload[2]===TE_SYSEX_FILE_METADATA_SET_PAGED_TYPE_INIT));
+  if(!firstSet||typeof canDispatchObservedProperty!=='function')
+    return Promise.reject(new Error('Observed sample guard requires a first metadata SET request.'));
+  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedProperty);
 }
 
 export function getMidiPorts(){return{input,output};}

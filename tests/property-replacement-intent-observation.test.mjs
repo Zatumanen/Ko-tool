@@ -150,3 +150,44 @@ test('an earlier reconciliation or a previous device callback cannot reopen the 
   props.open(sampleStore.getSlot(7));
   assert.equal(props.getCurrentSlotId(),7);
 });
+
+test('property controller retires its dispatch validator after the journal handoff',async()=>{
+  const sampleStore=createSampleStore(),entered=deferred(),release=deferred();
+  sampleStore.replaceFiles([file(7,'old')]);
+  sampleStore.setMetadata(7,{'sound.pitch':4});
+  let callback,checks=0,dispatchAttempts=0,readbacks=0;
+  const props=createSamplePropertiesController({
+    sampleStore,getActiveDeviceProfile:()=>({advancedSampleMetadataWrites:true}),
+    isConnected:()=>true,isSynchronized:()=>true,isMetadataHydrating:()=>false,isMutating:()=>false,
+    captureBatchSession:()=>1,assertBatchSession:session=>assert.equal(session,1),
+    setTimeoutFn:fn=>{callback=fn;return 1;},clearTimeoutFn:()=>{},
+    withFileTransaction:(_name,action,{strict})=>{
+      assert.equal(strict,true);
+      return action({
+        async setFileMetadata(_id,_payload,options){
+          entered.resolve();
+          await release.promise;
+          checks++;
+          if(options?.canDispatchObservedProperty?.()===false)throw new Error('Passive pre-send veto');
+          dispatchAttempts++;
+        },
+        async getFileMetadata(){readbacks++;return{'sound.pitch':5};}
+      });
+    }
+  });
+  const events=createFileEventController({
+    isConnected:()=>true,sampleStore,getSoundsParentId:()=>1000,
+    invalidateReplacementProperties:props.invalidateReplacedSlot,
+    getFileInfo:async id=>file(id,'replacement'),
+    fileItemFromInfo:item=>item,
+    getFileMetadata:async()=>({name:'replacement','sound.pitch':-7})
+  });
+  props.change(sampleStore.getSlot(7),'sound.pitch',1);
+  const running=callback();
+  await entered.promise;
+  await events.handleFileEvent({type:TE_SYSEX_FILE_EVENT_FILE_UPDATED,data:{nodeId:7}});
+  release.resolve();
+  await running;
+  assert.deepEqual([checks,dispatchAttempts,readbacks],[1,0,0]);
+  assert.equal(sampleStore.getMetadata(7)['sound.pitch'],-7);
+});
