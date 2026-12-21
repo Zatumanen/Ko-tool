@@ -25,8 +25,8 @@ export function openSharedWaveformEditor(source,{
   allowApply=true,
   allowExportChops=true
 }={}){
-  const old=document.getElementById('waveform-editor');
-  if(old)old.remove();
+  // Replace through Close so the old audio graph, listeners and observer are released.
+  document.querySelector('#waveform-editor [data-waveform-close]')?.click();
   const sourceBuffer=source?.buffer;
   if(!sourceBuffer?.getChannelData)throw new Error('Audio buffer is unavailable.');
   const sourceName=source?.name||'AUDIO';

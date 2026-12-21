@@ -11,7 +11,7 @@ export function openWaveformEditor(item,options={}){
     if(verdict.kind!=='trusted')
       throw new Error('Edited WAV needs verified SpeedUpperCut ×2 provenance; no output was saved.');
   };
-  return openSharedWaveformEditor({
+  const controller=openSharedWaveformEditor({
     buffer:item?.result?.buffer,
     name:item?.file?.name||'AUDIO',
     playmode:item?.playmode||item?.result?.metadata?.['sound.playmode']||'oneshot',
@@ -19,9 +19,15 @@ export function openWaveformEditor(item,options={}){
   },{
     ...options,
     onApply:async(edited,details)=>{
-      await assertTrustedSource();
-      const blob=await markSpeedUppercutWav(edited.blob);
-      await options.onApply?.({...edited,blob},details);
+      if(!editor.isConnected)return;
+      try{
+        await assertTrustedSource();
+        if(!editor.isConnected)return;
+        const blob=await markSpeedUppercutWav(edited.blob);
+        if(editor.isConnected)await options.onApply?.({...edited,blob},details);
+      }catch(error){
+        if(editor.isConnected)throw error;
+      }
     },
     onExportChops:async(outputs,details)=>{
       await assertTrustedSource();
@@ -38,6 +44,9 @@ export function openWaveformEditor(item,options={}){
     allowApply:true,
     allowExportChops:true
   });
+  // An Apply belongs to this editor, not a later window with the same ID.
+  const editor=document.getElementById('waveform-editor');
+  return controller;
 }
 
 export{openSharedWaveformEditor};

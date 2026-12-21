@@ -94,6 +94,7 @@ export function createBackupRestoreController({
   let restorePlan=null;
   let restoreSelectionRequest=0;
   let selectedRecoveryId=null;
+  let recoveryDownloadView=0,recoveryDownloadPending=false,recoveryDownloadProgress=null;
   let busy=false;
   const pakPreviewInput=dialog.querySelector('#ep133-pak-preview-file');
   const pakPreviewSummary=dialog.querySelector('#ep133-pak-preview-summary');
@@ -126,6 +127,11 @@ export function createBackupRestoreController({
   const progressFill=dialog.querySelector?.('#ep133-backup-progress-fill')||null;
   let backupProgress={phase:'PREPARING',projectDone:0,projectTotal:0,
     sampleDone:0,sampleTotal:0,current:'—',detail:'',percent:0};
+  const resetRecoveryDownloadView=()=>{
+    ++recoveryDownloadView;
+    if(progressPanel&&recoveryDownloadProgress===backupProgress)progressPanel.hidden=true;
+    recoveryDownloadProgress=null;
+  };
   const updateBackupProgress=(phase,updates={},state='running')=>{
     if(backupInProgress&&cancelRequested&&state==='running'){
       phase='CANCELLING';
@@ -270,12 +276,14 @@ export function createBackupRestoreController({
     if(restoreProjectSelect)restoreProjectSelect.disabled=busy;
   };
   const open=async(mode='backup')=>{
+    resetRecoveryDownloadView();
     dialog.hidden=false;
     dialog.dataset.mode=mode;
     if(mode==='recovery')await refreshRecovery();
   };
   const close=()=>{
     if(busy)return; // Non-cancellable FILE_GET/restore cannot be interrupted by closing.
+    resetRecoveryDownloadView();
     discardPreparedBackup();
     dialog.hidden=true;
   };
@@ -894,11 +902,15 @@ export function createBackupRestoreController({
     if(!recoveryList)return;
     if(!records.length){
       recoveryList.innerHTML='<div class="ep-backup-empty">NO RECOVERY CHECKPOINTS</div>';
+      resetRecoveryDownloadView();
       selectedRecoveryId=null;
       renderRecoveryDetail(null);
       return;
     }
-    if(!records.some(item=>item.id===selectedRecoveryId))selectedRecoveryId=records[0].id;
+    if(!records.some(item=>item.id===selectedRecoveryId)){
+      resetRecoveryDownloadView();
+      selectedRecoveryId=records[0].id;
+    }
     recoveryList.innerHTML=records.map(record=>
       '<button type="button" class="ep-recovery-row'+(record.id===selectedRecoveryId?' selected':'')+
       '" data-recovery-id="'+escapeHtml(record.id)+'">'+
@@ -908,6 +920,7 @@ export function createBackupRestoreController({
     ).join('');
     recoveryList.querySelectorAll('[data-recovery-id]').forEach(button=>{
       button.onclick=async()=>{
+        if(selectedRecoveryId!==button.dataset.recoveryId)resetRecoveryDownloadView();
         selectedRecoveryId=button.dataset.recoveryId;
         await refreshRecovery();
       };
@@ -981,17 +994,38 @@ export function createBackupRestoreController({
     }finally{hideGlobalProgress();setBusy(false);}
   };
   const downloadRecovery=async()=>{
-    if(!selectedRecoveryId)return;
-    const record=await getProjectRecoveryCheckpoint(selectedRecoveryId);
-    if(!record?.original?.data)return;
-    const data=bytes(record.original.data);
-    if(crc32Hex(data)!==String(record.original.crc32||''))throw new Error('Recovery original checksum mismatch.');
-    const storedName=String(record.original.name||'');
-    const projectName='P'+String(record.project?.number||'').padStart(2,'0')+'.tar';
-    await saveBlob(
-      new Blob([data],{type:'application/x-tar'}),
-      /P\d{2}\.tar$/i.test(storedName)?storedName:projectName
-    );
+    const id=selectedRecoveryId,view=recoveryDownloadView;
+    if(!id||recoveryDownloadPending)return;
+    const isCurrent=()=>view===recoveryDownloadView&&selectedRecoveryId===id&&
+      !dialog.hidden&&dialog.dataset.mode==='recovery';
+    const initialProgress=backupProgress;
+    let pendingProgress=null;
+    recoveryDownloadPending=true;
+    try{
+      const record=await getProjectRecoveryCheckpoint(id);
+      if(!isCurrent()||backupProgress!==initialProgress)return;
+      if(!record?.original?.data)throw new Error('Recovery original is no longer available.');
+      const data=bytes(record.original.data);
+      if(crc32Hex(data)!==String(record.original.crc32||''))throw new Error('Recovery original checksum mismatch.');
+      const storedName=String(record.original.name||'');
+      const projectName='P'+String(record.project?.number||'').padStart(2,'0')+'.tar';
+      const name=/P\d{2}\.tar$/i.test(storedName)?storedName:projectName;
+      updateBackupProgress('RECOVERY DOWNLOAD',{
+        current:name,detail:'REQUESTING FILE SAVE',percent:99,
+        projectDone:0,projectTotal:0,sampleDone:0,sampleTotal:0
+      });
+      pendingProgress=recoveryDownloadProgress=backupProgress;
+      const outcome=await saveBlob(new Blob([data],{type:'application/x-tar'}),name);
+      if(isCurrent()&&backupProgress===pendingProgress){
+        finishBackup(outcome);
+        recoveryDownloadProgress=backupProgress;
+      }
+    }catch(error){
+      if(isCurrent()&&backupProgress===(pendingProgress??initialProgress)){
+        reportDialogError('RECOVERY DOWNLOAD FAILED.',error);
+        recoveryDownloadProgress=backupProgress;
+      }
+    }finally{recoveryDownloadPending=false;}
   };
   const deleteRecovery=async()=>{
     const checkpointId=selectedRecoveryId;
@@ -1047,7 +1081,7 @@ export function createBackupRestoreController({
   });
   restoreButton?.addEventListener('click',()=>executeRestore().catch(error=>reportDialogError('RESTORE FAILED.',error)));
   recoveryRestoreButton?.addEventListener('click',()=>restoreRecovery().catch(error=>reportDialogError('RECOVERY RESTORE FAILED.',error)));
-  recoveryDownloadButton?.addEventListener('click',()=>downloadRecovery().catch(error=>reportDialogError('RECOVERY DOWNLOAD FAILED.',error)));
+  recoveryDownloadButton?.addEventListener('click',()=>{void downloadRecovery();});
   recoveryDeleteButton?.addEventListener('click',()=>deleteRecovery().catch(error=>reportDialogError('RECOVERY DELETE FAILED.',error)));
 
   renderRestorePlan(null);

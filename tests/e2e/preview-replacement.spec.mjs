@@ -107,3 +107,96 @@ test('Escape handled by My EP search leaves the independent K.O. Play II window 
  await expect(preview).toHaveCount(0);
  await expect(search).toBeVisible();
 });
+
+test('K.O. Play II waits for audio resume, reports rejection and retries on Play',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.addInitScript(()=>{
+  const NativeContext=window.AudioContext;
+  window.AudioContext=class extends NativeContext{
+   constructor(...args){super(...args);window.previewContext=this;}
+  };
+ });
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'resume.wav',mimeType:'audio/wav',buffer:wav(12*48000)});
+ const player=page.locator('#preview-window'),play=player.locator('.preview-play');
+ await expect(player).toBeVisible({timeout:30000});
+ await page.evaluate(async()=>{
+  const context=window.previewContext;
+  await context.suspend();
+  const resume=context.resume.bind(context);
+  context.resume=()=>new Promise((_,reject)=>{window.rejectPreviewResume=()=>{
+   context.resume=resume;
+   reject(new DOMException('Fixture resume denied','NotAllowedError'));
+  };});
+ });
+ await play.click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.rejectPreviewResume)).toBe('function');
+ const pendingTitle=await play.getAttribute('title');
+ await page.evaluate(()=>window.rejectPreviewResume());
+ expect(pendingTitle).not.toBe('Pause');
+ await expect(player.getByRole('status')).toContainText('Playback could not start');
+ await expect(play).toHaveAttribute('title','Play');
+ expect(errors).toEqual([]);
+ await play.click();
+ await expect(play).toHaveAttribute('title','Pause');
+ await expect(player.getByRole('status')).toBeHidden();
+ await player.getByRole('button',{name:'Close',exact:true}).click();
+});
+
+test('closing then replacing a preview or pressing STOP cancels its pending audio resume',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.addInitScript(()=>{
+  const NativeContext=window.AudioContext;
+  window.AudioContext=class extends NativeContext{
+   constructor(...args){super(...args);window.previewContext=this;}
+  };
+ });
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles(['pending.wav','replacement.wav'].map(name=>({name,mimeType:'audio/wav',buffer:wav(12*48000)})));
+ const rows=page.locator('#results-list .result-item'),player=page.locator('#preview-window');
+ await expect(rows).toHaveCount(2);
+ await expect(page.locator('#overlay')).not.toBeVisible();
+ await rows.filter({hasText:'pending_x2.wav'}).getByRole('button',{name:'Preview'}).click();
+ await expect(player.locator('.preview-file')).toHaveText('pending_x2.wav');
+ await page.evaluate(async()=>{
+  const context=window.previewContext;
+  await context.suspend();
+  window.previewStarts=0;
+  const createSource=context.createBufferSource.bind(context);
+  context.createBufferSource=()=>{
+   const source=createSource(),start=source.start.bind(source);
+   source.start=(...args)=>{window.previewStarts++;return start(...args);};
+   return source;
+  };
+  const resume=context.resume.bind(context);
+  window.holdPreviewResume=async()=>{
+   await context.suspend();
+   window.finishPreviewResume=null;
+   context.resume=()=>new Promise((resolve,reject)=>{window.finishPreviewResume=()=>{
+    context.resume=resume;
+    return resume().then(resolve,reject);
+   };});
+  };
+  await window.holdPreviewResume();
+ });
+ await player.locator('.preview-play').click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishPreviewResume)).toBe('function');
+ await player.getByTitle('Stop',{exact:true}).click();
+ await page.evaluate(()=>window.finishPreviewResume());
+ expect(await page.evaluate(()=>window.previewStarts)).toBe(0);
+ await expect(player.locator('.preview-play')).toHaveAttribute('title','Play');
+ await page.evaluate(()=>window.holdPreviewResume());
+ await player.locator('.preview-play').click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishPreviewResume)).toBe('function');
+ await player.getByRole('button',{name:'Close',exact:true}).click();
+ await rows.filter({hasText:'replacement_x2.wav'}).getByRole('button',{name:'Preview'}).click();
+ await expect(player.locator('.preview-file')).toHaveText('replacement_x2.wav');
+ await page.evaluate(()=>window.finishPreviewResume());
+ expect(await page.evaluate(()=>window.previewStarts)).toBe(0);
+ await expect(player.locator('.preview-play')).toHaveAttribute('title','Play');
+ await player.locator('.preview-play').click();
+ expect(await page.evaluate(()=>window.previewStarts)).toBe(1);
+ await player.getByRole('button',{name:'Close',exact:true}).click();
+});
