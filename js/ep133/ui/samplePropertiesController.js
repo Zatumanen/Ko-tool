@@ -154,7 +154,9 @@ export function createSamplePropertiesController({
           payload['envelope.release']=Number.isFinite(release)?release:255;
         }
         state.handedOff=true; // Set/verification continue inside the existing journaled lease.
-        await fileOps.setFileMetadata(slot.nodeId||slot.id,payload);
+        await fileOps.setFileMetadata(slot.nodeId||slot.id,payload,{
+          canDispatchObservedProperty:()=>propertyStates.get(id)===state&&!state.replaced
+        });
         assertCurrentWrite(id,state);
         const readback=await fileOps.getFileMetadata(slot.nodeId||slot.id);
         assertCurrentWrite(id,state);

@@ -677,7 +677,7 @@ test('EP request timeouts match TE while interrupted streams keep the safety loc
   const fs=await import('node:fs/promises');
   const deviceSource=await fs.readFile(new URL('../js/ep133/device.js',import.meta.url),'utf8');
   const transportSource=await fs.readFile(new URL('../js/ep133/fileTransport.js',import.meta.url),'utf8');
-  assert.match(deviceSource,/async function sendRequest\(command,payload=new Uint8Array\(\),timeout=2000\)/);
+  assert.match(deviceSource,/async function sendRequest\(command,payload=new Uint8Array\(\),timeout=2000,canDispatchObservedProperty\)/);
   assert.match(deviceSource,/export function requestRead\(command,payload=new Uint8Array\(\),timeout=2000\)/);
   assert.match(deviceSource,/export function requestFile\(command,payload=new Uint8Array\(\),timeout=2000\)/);
   const sendStart=deviceSource.indexOf('async function sendRequest');
@@ -2279,7 +2279,7 @@ test('My EP Properties uses source-backed enums, debounced writes, playmode rele
   assert.match(helpers,/export const PROPERTY_DEBOUNCE_MS=120/);
   assert.match(source,/payload\['envelope\.release'\]=Number\.isFinite\(release\)\?release:255/);
   assert.match(source,/withFileTransaction\('sample property write',operation,\{strict:true\}\)/);
-  assert.match(source,/await fileOps\.setFileMetadata\(slot\.nodeId\|\|slot\.id,payload\)/);
+  assert.match(source,/await fileOps\.setFileMetadata\(slot\.nodeId\|\|slot\.id,payload,\{\s*canDispatchObservedProperty:\(\)=>propertyStates\.get\(id\)===state&&!state\.replaced\s*\}\)/);
   assert.match(source,/const readback=await fileOps\.getFileMetadata\(slot\.nodeId\|\|slot\.id\)/);
   assert.match(source,/if\(!matches\)throw new Error\('EP did not confirm sample property '\+key\+'\.'\)/);
   assert.match(source,/key==='sound\.bars'&&profile\.sampleBars\?\.authoring!==true/);

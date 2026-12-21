@@ -127,8 +127,11 @@ export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensu
     };
     return{};
   };
-  const record=async(action,detail,operation)=>{
+  const record=async(action,detail,operation,canDispatchObservedProperty)=>{
     await beforeMutation();
+    // Known supersession before opening MUTATE is still preflight; the wire rechecks later.
+    if(typeof canDispatchObservedProperty==='function'&&canDispatchObservedProperty()!==true)
+      throw new Error('Sample in this slot changed before the property write was sent.');
     await journal.beginPhase(transactionId,'MUTATE',{action,...detail});
     try{
       const result=await operation();
@@ -174,7 +177,7 @@ export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensu
     'set-metadata',{
       slotId:Number(slotId)||null,
       keys:payload&&typeof payload==='object'?Object.keys(payload).sort():[]
-    },()=>fileOps.setFileMetadata(slotId,payload,...rest)
+    },()=>fileOps.setFileMetadata(slotId,payload,...rest),rest[0]?.canDispatchObservedProperty
   );
   Object.defineProperty(wrapped,'sampleJournalState',{
     value:Object.freeze({transactionId,ensurePrecheckComplete:beforeMutation}),enumerable:false
