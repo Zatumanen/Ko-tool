@@ -711,3 +711,18 @@ test('Project Sequencer stale P02 confirmation cannot write after Fake EP reconn
   ),reconnectFrom);
   expect(writes).toEqual([]);
 });
+
+test('a partial multi-sample download reports the already handed-off WAV and last attempted slot',async({page})=>{
+  await installFake(page);
+  await openMyEp(page);
+  await page.evaluate(()=>window.__fakeEp.rejectNextGet(8));
+  await page.locator('[data-slot="7"] .ep133-sample-number').click({modifiers:['Control']});
+  await page.locator('[data-slot="8"] .ep133-sample-number').click({modifiers:['Control']});
+  await expect(page.locator('.ep133-sample-row.occupied[aria-selected=true]')).toHaveCount(2);
+  const first=page.waitForEvent('download');
+  await page.locator('[data-download-row="8"]').click();
+  expect((await first).suggestedFilename()).toBe('kick808.wav');
+  const message=page.locator('#error-message');
+  await expect(message).toContainText('1 of 2 WAV downloads requested');
+  await expect(message).toContainText('slot 008');
+});

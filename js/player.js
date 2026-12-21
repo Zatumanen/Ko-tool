@@ -166,10 +166,9 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     window.removeEventListener('keydown',onKey);
   };
   const onKey=e=>{
-    if(!document.body.contains(w))return;
+    // A focused control or another window may already have handled this key.
+    if(e.defaultPrevented||!document.body.contains(w))return;
     if(e.key==='Escape'){e.preventDefault();close();return}
-    // A focused slider already handled its seek keys.
-    if(e.target===bar&&e.defaultPrevented)return;
     if(e.target.matches('input,button'))return;
     if(e.code==='Space'){e.preventDefault();togglePlay();return}
     if(e.key==='ArrowLeft'){e.preventDefault();seek(pos()-5);return}
@@ -225,6 +224,8 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   title.addEventListener('pointerup',()=>drag=false);
   title.addEventListener('pointercancel',()=>drag=false);
 
+  // A focused player handles Escape before other windows' document listeners.
+  w.addEventListener('keydown',e=>{if(e.key==='Escape')onKey(e);});
   window.addEventListener('keydown',onKey);
 
   Promise.resolve(item.result?.buffer).then(decoded=>{
