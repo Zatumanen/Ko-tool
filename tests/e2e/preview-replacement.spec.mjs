@@ -78,3 +78,32 @@ test('seeking to the end during one-shot playback stops until another Play',asyn
  expect(Number(await slider.getAttribute('aria-valuenow'))).toBeLessThan(20);
  await player.getByRole('button',{name:'Close',exact:true}).click();
 });
+
+test('Escape handled by My EP search leaves the independent K.O. Play II window open',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.addInitScript({path:new URL('./fake-ep-browser.js',import.meta.url).pathname});
+ await page.goto('/');
+ await page.locator('#my-ep-icon').click();
+ await expect(page.locator('#ep133-status')).toContainText('SYNCED',{timeout:12000});
+ await page.locator('#audio-upload').setInputFiles({name:'Two windows.wav',mimeType:'audio/wav',buffer:wav()});
+ const preview=page.locator('#preview-window');
+ await expect(preview).toBeVisible();
+ await expect(page.locator('#overlay')).toBeHidden();
+
+ const search=page.locator('#ep133-sample-search');
+ await search.focus();
+ await search.fill('kick');
+ await expect(search).toBeFocused();
+ await expect(search).toHaveValue('kick');
+ await expect(preview).toBeVisible();
+ await search.press('Escape');
+ await expect(search).toHaveValue('');
+ await expect(search).toBeFocused();
+ await expect(preview).toBeVisible();
+
+ const slider=preview.getByRole('slider',{name:'Playback position'});
+ await slider.focus();
+ await slider.press('Escape');
+ await expect(preview).toHaveCount(0);
+ await expect(search).toBeVisible();
+});

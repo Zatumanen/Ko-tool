@@ -177,12 +177,18 @@ export function createSampleReadController({
     const sessionToken=captureBatchSession();
     try{
       for(let index=0;index<selectedSlots.length;index++){
-        assertBatchSession(sessionToken);
-        await performDownload(selectedSlots[index],{
-          saveAs:false,
-          index,
-          total:selectedSlots.length
-        });
+        try{
+          assertBatchSession(sessionToken);
+          await performDownload(selectedSlots[index],{
+            saveAs:false,
+            index,
+            total:selectedSlots.length
+          });
+        }catch(cause){
+          const slotId=String(selectedSlots[index]?.id||'?').padStart(3,'0');
+          throw new Error(index+' of '+selectedSlots.length+' WAV downloads requested before stopping at slot '+slotId+
+            (cause?.message?'. '+cause.message:'.'),{cause});
+        }
       }
     }finally{
       hideGlobalProgress();

@@ -105,3 +105,109 @@ for(const fromFolder of [false,true]){
   expect(await fs.readFile(await fromPlayer.path())).toEqual(await fs.readFile(await fromRow.path()));
  });
 }
+
+test('a failed native WAV save is visible and the same audio can be saved on explicit retry',async({page})=>{
+ const uncaught=[],browserDownloads=[];
+ page.on('pageerror',error=>uncaught.push(error.message));
+ page.on('download',event=>browserDownloads.push(event.suggestedFilename()));
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'Save.wav',mimeType:'audio/wav',buffer:sineWav()});
+ const preview=page.locator('#preview-window');
+ await expect(preview).toBeVisible();
+ await expect(page.locator('#overlay')).toBeHidden();
+ await page.evaluate(()=>{
+  window.__save={calls:0,writes:[],aborts:0};
+  window.showSaveFilePicker=async options=>{
+   const attempt=++window.__save.calls;
+   if(attempt===2)throw new DOMException('User dismissed the picker','AbortError');
+   return {async createWritable(){return {
+    async write(blob){window.__save.writes.push({name:options.suggestedName,bytes:Array.from(new Uint8Array(await blob.arrayBuffer()))});},
+    async close(){if(attempt===1)throw new DOMException('Disk is full','QuotaExceededError');},
+    async abort(){window.__save.aborts++;}
+   };}};
+  };
+ });
+ const playerSave=preview.getByRole('button',{name:'Download WAV',exact:true});
+ await playerSave.click();
+ const dialog=page.getByRole('alertdialog');
+ await expect(dialog).toContainText('Could not save Save_x2.wav');
+ await expect(dialog).toContainText('Disk is full');
+ await expect(dialog).toContainText('Try Download again');
+ await dialog.getByRole('button',{name:'OK',exact:true}).click();
+ await playerSave.click(); // Picker cancelled: no false error and no fallback.
+ await expect.poll(()=>page.evaluate(()=>window.__save.calls)).toEqual(2);
+ await expect(dialog).toBeHidden();
+ await preview.getByRole('button',{name:'Close',exact:true}).click();
+ await page.locator('#results-list .result-item').getByRole('button',{name:'Download',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__save.writes.length)).toEqual(2);
+ const result=await page.evaluate(()=>window.__save);
+ expect(result.writes[1]).toEqual(result.writes[0]);
+ expect(result.aborts).toEqual(1);
+ expect(uncaught).toEqual([]);
+ expect(browserDownloads).toEqual([]);
+});
+
+test('denied write for a prepared folder ZIP is reported without an implicit browser download',async({page})=>{
+ const browserDownloads=[];
+ page.on('download',event=>browserDownloads.push(event.suggestedFilename()));
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#drop-zone').evaluate((drop,bytes)=>{
+  const file=new File([new Uint8Array(bytes)],'Kick.wav',{type:'audio/wav'});
+  const entries=[{isFile:true,isDirectory:false,name:file.name,file:resolve=>resolve(file)}];
+  const folder={name:'Kit',isDirectory:true,isFile:false,createReader:()=>({
+   readEntries:resolve=>resolve(entries.splice(0))
+  })};
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>folder}],files:[]}});
+  drop.dispatchEvent(event);
+ },Array.from(sineWav()));
+ const exportZip=page.locator('#folder-download-area button');
+ await expect(exportZip).toBeVisible();
+ await expect(page.locator('#overlay')).toBeHidden();
+ await page.evaluate(()=>{
+  window.__zipSave=[];
+  window.showSaveFilePicker=async options=>({async createWritable(){
+   window.__zipSave.push(options.suggestedName);
+   if(window.__zipSave.length===1)throw new DOMException('Write permission was denied','NotAllowedError');
+   return {async write(blob){window.__zipBytes=Array.from(new Uint8Array(await blob.arrayBuffer()));},async close(){}};
+  }});
+ });
+ await exportZip.click();
+ const dialog=page.getByRole('alertdialog');
+ await expect(dialog).toContainText('Could not save Kit_x2.zip');
+ await expect(dialog).toContainText('Write permission was denied');
+ await dialog.getByRole('button',{name:'OK',exact:true}).click();
+ await exportZip.click();
+ await expect.poll(()=>page.evaluate(()=>window.__zipBytes?.slice(0,4))).toEqual([80,75,3,4]);
+ expect(await page.evaluate(()=>window.__zipSave)).toEqual(['Kit_x2.zip','Kit_x2.zip']);
+ expect(browserDownloads).toEqual([]);
+});
+
+test('cancelling the save picker does not report the chop ZIP as exported',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'Chop.wav',mimeType:'audio/wav',buffer:sineWav(48000)});
+ await expect(page.locator('#preview-window')).toBeVisible();
+ await expect(page.locator('#overlay')).toBeHidden();
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await expect(page.locator('[data-chop-mode="even"]')).toBeVisible();
+ await page.locator('[data-chop-mode="even"]').click();
+ await page.evaluate(()=>{
+  window.__chopSaveAttempts=0;
+  window.showSaveFilePicker=async()=>{
+   window.__chopSaveAttempts++;
+   throw new DOMException('User dismissed the picker','AbortError');
+  };
+ });
+ const exportChops=page.locator('[data-chop-export]');
+ await expect(exportChops).toBeEnabled();
+ await exportChops.click();
+ await expect.poll(()=>page.evaluate(()=>window.__chopSaveAttempts)).toBe(1);
+ await expect(exportChops).toHaveText('EXPORT CHOPS');
+ await expect(page.locator('#status-bar')).not.toContainText('Exported');
+ await expect(page.locator('#log-tab')).not.toContainText('Exported');
+ await expect(page.getByRole('alertdialog')).toBeHidden();
+});
