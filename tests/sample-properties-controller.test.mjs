@@ -53,7 +53,13 @@ const setup=({transaction=true,sessions=true}={})=>{
     showError:message=>errors.push(message),logTechnical(){}
   });
   const slot=()=>sampleStore.getSlot(7);
-  const flush=(key='sound.pitch')=>controller.flushPropertyWrite('7:'+key);
+  const flush=()=>{
+    if(!timers.size)return Promise.resolve(); // Reset or refused edits schedule no work.
+    assert.equal(timers.size,1,'this fixture advances exactly one scheduled property callback');
+    const [id,callback]=timers.entries().next().value;
+    timers.delete(id);
+    return callback();
+  };
   return{controller,sampleStore,slot,flush,writes,reads,errors,profile,properties,propertiesGrid,gridHandlers,documentHandlers,timers,
     original,scheduler,open:()=>controller.open(slot(),{clientX:100,clientY:100}),
     ignore:value=>{ignore=value;},reject:value=>{reject=value;},
@@ -136,7 +142,7 @@ test('a finite nonblank numeric string readback still confirms the matching libr
 for(const [key,value]of [['sound.playmode','key'],['time.mode','bpm']])
 test('an array cannot confirm the scalar '+key+' library setting',async()=>{
   const s=setup();s.open();s.nextReadPatch({[key]:[value]});
-  s.controller.change(s.slot(),key,1);await s.flush(key);
+  s.controller.change(s.slot(),key,1);await s.flush();
   assert.match(s.propertiesGrid.innerHTML,/NOT SAVED/);
   assert.match(s.errors[0],/did not confirm/);
 });
@@ -155,14 +161,14 @@ for(const reset of [false,true])test('queued recovery GET cannot cross a reconne
 
 test('saving time mode does not conceal a previous unconfirmed pitch',async()=>{
   const s=setup();s.ignore(true);s.controller.change(s.slot(),'sound.pitch',1);await s.flush();
-  s.ignore(false);s.controller.change(s.slot(),'time.mode',1);await s.flush('time.mode');
+  s.ignore(false);s.controller.change(s.slot(),'time.mode',1);await s.flush();
   s.controller.render(s.slot());assert.match(s.propertiesGrid.innerHTML,/NOT SAVED.*sound.pitch/);
   assert.equal(s.slot().meta['time.mode'],'bpm');assert.equal(s.slot().meta['sound.pitch'],0);
 });
 
 test('playmode keeps the library release companion and unknown metadata intact',async()=>{
   const s=setup();
-  s.controller.change(s.slot(),'sound.playmode',1);await s.flush('sound.playmode');
+  s.controller.change(s.slot(),'sound.playmode',1);await s.flush();
   assert.deepEqual(s.writes[0].patch,{'sound.playmode':'key','envelope.release':44});
   assert.equal(s.slot().meta['envelope.release'],44);
   assert.equal(s.slot().meta.custom,'preserve');
@@ -170,7 +176,7 @@ test('playmode keeps the library release companion and unknown metadata intact',
 
 test('playmode takes its release companion from current metadata after acquiring the FILE lease',async()=>{
   const s=setup(),gate=s.deferLease();s.controller.change(s.slot(),'sound.playmode',1);
-  const writing=s.flush('sound.playmode');await gate.entered.promise;
+  const writing=s.flush();await gate.entered.promise;
   s.replaceMetadata({'envelope.release':90});gate.release.resolve();await writing;
   assert.deepEqual(s.writes[0].patch,{'sound.playmode':'key','envelope.release':90});
   assert.equal(s.slot().meta['envelope.release'],90);

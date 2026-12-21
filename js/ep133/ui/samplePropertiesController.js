@@ -25,8 +25,24 @@ export function createSamplePropertiesController({
   const propertyStates=new Map();
   const pendingPropertyKeys=new Set();
   const propertyResults=new Map();
+  const replacements=new Map();
 
-  const propertyStateId=(slotId,key)=>String(slotId)+':'+key;
+  const replacementPending=slotId=>replacements.get(Number(slotId))?.pending===true;
+  const propertyStateId=(slotId,key)=>String(slotId)+':'+(replacements.get(Number(slotId))?.version||0)+':'+key;
+  const invalidateReplacedSlot=slotId=>{
+    const id=Number(slotId);
+    const replacement={version:(replacements.get(id)?.version||0)+1,pending:true};
+    replacements.set(id,replacement);
+    if(currentPropertySlotId===id)close();
+    for(const [key,state] of propertyStates){
+      if(state.slotId!==id)continue;
+      clearTimeoutFn(state.timer);
+      if(state.handedOff)state.replaced=true; // Original strict SET/readback owns its lease.
+      else{propertyStates.delete(key);pendingPropertyKeys.delete(key);}
+    }
+    for(const [key,result] of propertyResults)if(result.slotId===id)propertyResults.delete(key);
+    return ()=>{if(replacements.get(id)===replacement)replacement.pending=false;};
+  };
   const isPropertyPending=(slotId,key)=>pendingPropertyKeys.has(propertyStateId(slotId,key));
   const assertCurrentWrite=(id,state)=>{
     if(propertyStates.get(id)!==state)throw new Error('Sample property edit was cancelled.');
@@ -46,7 +62,7 @@ export function createSamplePropertiesController({
       isPending:key=>isPropertyPending(slot.id,key),
       escapeHtml
     });
-    const pending=[...propertyStates.values()].some(state=>state.slotId===slot.id);
+    const pending=[...propertyStates.values()].some(state=>!state.replaced&&state.slotId===slot.id);
     const results=[...propertyResults.values()].filter(result=>result.slotId===slot.id);
     const result=results.find(result=>result.error)||results[0];
     const status=pending?'SAVING TO EP…':result?.error?'NOT SAVED · '+result.error:result?'SAVED ON EP':'READY';
@@ -95,7 +111,7 @@ export function createSamplePropertiesController({
   const open=(slot,event)=>{
     const profile=getActiveDeviceProfile();
     const canonical=sampleStore?.getSlot?.(slot?.id)||slot;
-    if(!canonical?.file||!isConnected()||!isSynchronized()||isMetadataHydrating()||isMutating())return;
+    if(!canonical?.file||replacementPending(canonical.id)||!isConnected()||!isSynchronized()||isMetadataHydrating()||isMutating())return;
     if(!profile.advancedSampleMetadataWrites){
       close();
       showError?.('SAMPLE PROPERTIES ARE NOT VERIFIED FOR '+(profile.name||'THIS EP')+'.');
@@ -109,7 +125,7 @@ export function createSamplePropertiesController({
 
   const flushPropertyWrite=async id=>{
     const state=propertyStates.get(id);
-    if(!state)return;
+    if(!state||state.replaced)return;
     if(state.inFlight){
       state.timer=setTimeoutFn(()=>flushPropertyWrite(id),debounceMs);
       return;
@@ -137,6 +153,7 @@ export function createSamplePropertiesController({
           const release=Number(sampleStore.getSlot(state.slotId)?.meta?.['envelope.release']);
           payload['envelope.release']=Number.isFinite(release)?release:255;
         }
+        state.handedOff=true; // Set/verification continue inside the existing journaled lease.
         await fileOps.setFileMetadata(slot.nodeId||slot.id,payload);
         assertCurrentWrite(id,state);
         const readback=await fileOps.getFileMetadata(slot.nodeId||slot.id);
@@ -152,6 +169,7 @@ export function createSamplePropertiesController({
         return readback;
       });
 
+      if(state.replaced)return;
       assertCurrentWrite(id,state);
       sampleStore.setMetadata(slot.id,readback,{verification:'verified'});
       state.committed=readback?.[state.key]??sentValue;
@@ -168,13 +186,14 @@ export function createSamplePropertiesController({
       pendingPropertyKeys.delete(id);
       propertyStates.delete(id);
     }catch(error){
-      if(propertyStates.get(id)!==state)return;
+      if(propertyStates.get(id)!==state||state.replaced)return;
       logTechnical?.('PROPERTY '+state.key,error);
       let restored=null;
       try{
         // Never read from a different device to "recover" an old edit.
         assertCurrentWrite(id,state);
         restored=await runPropertyTransaction(async fileOps=>{
+          if(state.replaced)return null;
           assertCurrentWrite(id,state);
           const readback=await fileOps.getFileMetadata(slot.nodeId||slot.id);
           assertCurrentWrite(id,state);
@@ -184,7 +203,7 @@ export function createSamplePropertiesController({
         logTechnical?.('PROPERTY READBACK '+state.key,readbackError);
       }
 
-      if(propertyStates.get(id)!==state)return;
+      if(propertyStates.get(id)!==state||state.replaced)return;
       let currentSession=false;
       try{assertBatchSession(state.session);currentSession=isConnected();}catch{}
       if(restored&&currentSession){
@@ -203,16 +222,18 @@ export function createSamplePropertiesController({
       propertyResults.set(id,{slotId:slot.id,error:reason});
       showError?.('COULD NOT UPDATE SAMPLE PROPERTY.\n'+reason);
     }finally{
-      const latest=propertyStates.get(id);
-      if(latest===state)latest.inFlight=false;
-      renderIfCurrent(slot.id);
+      if(propertyStates.get(id)===state){
+        if(state.replaced){pendingPropertyKeys.delete(id);propertyStates.delete(id);}
+        else{state.inFlight=false;state.handedOff=false;}
+      }
+      if(!state.replaced)renderIfCurrent(slot.id);
     }
   };
 
   const scheduleWrite=(slot,key,value,extra={})=>{
     const profile=getActiveDeviceProfile();
     const canonical=sampleStore?.getSlot?.(slot?.id)||slot;
-    if(!canonical?.file||!isConnected()||!isSynchronized()||isMutating()||!profile.advancedSampleMetadataWrites)return;
+    if(!canonical?.file||replacementPending(canonical.id)||!isConnected()||!isSynchronized()||isMutating()||!profile.advancedSampleMetadataWrites)return;
 
     const id=propertyStateId(canonical.id,key);
     let state=propertyStates.get(id);
@@ -255,12 +276,12 @@ export function createSamplePropertiesController({
   const change=(slot,key,direction)=>{
     const profile=getActiveDeviceProfile();
     const canonical=sampleStore?.getSlot?.(slot?.id)||slot;
-    if(!canonical?.file||canonical.node?.isWritable!==true||!profile.advancedSampleMetadataWrites)return;
+    if(!canonical?.file||replacementPending(canonical.id)||canonical.node?.isWritable!==true||!profile.advancedSampleMetadataWrites)return;
     if(key==='sound.bars'&&profile.sampleBars?.authoring!==true)return;
 
     const desiredMeta={...canonical.meta};
     for(const state of propertyStates.values()){
-      if(state.slotId===canonical.id)Object.assign(desiredMeta,{[state.key]:state.desired},state.extra);
+      if(!state.replaced&&state.slotId===canonical.id)Object.assign(desiredMeta,{[state.key]:state.desired},state.extra);
     }
     const result=getSamplePropertyChange({...canonical,meta:desiredMeta},key,direction,{
       playModes:profile.playModes,
@@ -312,10 +333,10 @@ export function createSamplePropertiesController({
   });
 
   return{
-    close,open,render,renderCurrent,renderIfCurrent,
+    close,open,render,renderCurrent,renderIfCurrent,invalidateReplacedSlot,
     reset(){
       for(const state of propertyStates.values())clearTimeoutFn(state.timer);
-      propertyStates.clear();pendingPropertyKeys.clear();propertyResults.clear();close();
+      propertyStates.clear();pendingPropertyKeys.clear();propertyResults.clear();replacements.clear();close();
     },
     scheduleWrite,flushPropertyWrite,change,
     hasPendingWrites:()=>pendingPropertyKeys.size>0,

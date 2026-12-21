@@ -5,15 +5,15 @@
 
 | Checkpoint | SHA |
 | --- | --- |
-| SOURCE_SHA | `205235e8f704ad194503f5be33e09b45fdd374f0` |
-| TESTED_SHA | `205235e8f704ad194503f5be33e09b45fdd374f0` |
-| MERGED_SHA | `205235e8f704ad194503f5be33e09b45fdd374f0` |
+| SOURCE_SHA | `79a134c3eabc05f3069f61ee693dc600730adcd9` |
+| TESTED_SHA | `79a134c3eabc05f3069f61ee693dc600730adcd9` |
+| MERGED_SHA | `79a134c3eabc05f3069f61ee693dc600730adcd9` |
 | PUBLISHED_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 | LIVE_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 
 Pages evidence · MATCH.
 
-[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/50772810462) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/260) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-12-21](https://zatumanen.github.io/Ko-tool/build-version.json)
+[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/50778785157) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/261) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-12-21](https://zatumanen.github.io/Ko-tool/build-version.json)
 
 | ID | CODE | AUTOMATED | HIL | OWNER |
 | --- | --- | --- | --- | --- |
