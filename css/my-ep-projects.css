@@ -316,7 +316,7 @@
 .ep-pak-preview-summary .ep-pak-disabled{border-top:1px solid #999;padding-top:5px;font-weight:700}
 
 
-.ep-backup-operation-actions{display:flex;justify-content:flex-end}
+.ep-backup-operation-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .ep-backup-operation-actions button{min-height:29px;padding:5px 12px;cursor:pointer;border:2px outset var(--win-gray);background:var(--win-gray);font:700 10px "Courier New",monospace}
 .ep-backup-operation-actions button[hidden]{display:none!important}
 .ep-backup-operation-actions button:disabled{opacity:.55;cursor:default}
