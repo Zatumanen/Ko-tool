@@ -185,3 +185,33 @@ test('Saved scenes and repeated song positions navigate exact group links withou
  expect(await page.evaluate(()=>({count:window.__fakeEp.requestLog.length,projects:window.__fakeEp.projectSnapshot(),access:window.__fakeEp.midiAccessRequests.length}))).toEqual(before);
  await page.evaluate(()=>window.__fakeEp.disconnect());await expect(app.locator('[data-saved-view]')).toBeEmpty();
 });
+
+test('inspecting a Saved Piano Roll note does not move the scrolled viewport',async({page})=>{
+ await page.addInitScript({path:fakeEpScript});await page.goto('/');
+ await page.evaluate(()=>window.__fakeEp.setProjectSceneSong(1));await page.locator('#my-ep-icon').click();
+ await expect(page.locator('#ep133-status')).toContainText('SYNCED ·');await page.locator('#ep133-close').click();
+ await page.locator('#sequencer-icon').click();const app=page.getByRole('dialog',{name:'Sequencer',exact:true});
+ await app.getByRole('button',{name:'List projects',exact:true}).click();await app.getByLabel('Saved project').selectOption('01');
+ await app.getByRole('button',{name:'Read / Refresh',exact:true}).click();
+ await expect(app.locator('[data-saved-status]')).toContainText('SAVED PROJECT P01');
+ await app.getByLabel('Saved scene',{exact:true}).selectOption('2');
+ await app.getByLabel('Sequencer view').selectOption('piano');
+ await app.getByLabel('Piano Roll zoom').selectOption('2');
+ const roll=app.getByRole('region',{name:'Piano Roll scroll area',exact:true});
+ await roll.scrollIntoViewIfNeeded();
+ const before=await roll.evaluate(el=>{
+   el.scrollTo(120,40);
+   const note=el.querySelector('[data-saved-note="0"]'),cell=note.getBoundingClientRect(),area=el.getBoundingClientRect();
+   const x=Math.max(cell.x,area.x)+20,y=cell.y+8;
+   return{left:el.scrollLeft,top:el.scrollTop,x,y,noteHit:document.elementFromPoint(x,y)===note};
+ });
+ expect(before).toMatchObject({left:120,top:40,noteHit:true});
+ const count=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+ await page.mouse.click(before.x,before.y);
+ const note=app.getByRole('button',{name:'Select note 0',exact:true});
+ await expect(note).toHaveAttribute('aria-pressed','true');
+ await expect(note).toBeFocused();
+ await expect(app.locator('[data-saved-selection]')).toContainText('tick 25 · note 67 · velocity 88 · duration 400');
+ expect(await roll.evaluate(el=>[el.scrollLeft,el.scrollTop])).toEqual([before.left,before.top]);
+ expect(await page.evaluate(()=>window.__fakeEp.requestLog.length)).toBe(count);
+});

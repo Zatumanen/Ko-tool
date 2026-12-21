@@ -26,8 +26,11 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
  };
  const sampleFor=(p,slot)=>p.config.samples?.find((s,i)=>(s.pos??i)===slot);
  function updateStatus(){if(!opened)return;if(q('[data-fx-error]'))q('[data-fx-error]').textContent=error;if(q('[data-fx-status]'))q('[data-fx-status]').textContent=status;}
- function changed(next,expected=store.revision){
+ function recordChange(next,expected=store.revision){
   const before=store.snapshot();store.replace(next,expected);history.push(before);if(history.length>10)history.shift();error='';
+ }
+ function changed(next,expected){
+  recordChange(next,expected);
   const p=currentPreset();if(previewCoverage(p).playable)audio.update(p);else audio.stop();render();
  }
  function editConfig(edit){const next=store.snapshot();edit(next.config);changed(next);}
@@ -98,6 +101,7 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
   const section=q('[data-fx-live]');
   if(opened&&mode==='live'&&section)section.innerHTML=livePanel();
  }
+ const packBudget=stats=>`${esc(STOCK_PROFILE.label)}<br><strong>${stats.bytes.toLocaleString()} bytes</strong> WAV + config · ${(STOCK_PROFILE.budgetBytes-stats.bytes).toLocaleString()} bytes budget remaining${stats.nearLimit?' · Near authoring limit':''}. ZIP compression does not increase device capacity.`;
  function render(){
   if(!opened)return;
   const pack=store.snapshot(),p=currentPreset(),stats=validatePack(pack),validation=validateConfig(pack.config),coverage=previewCoverage(p);
@@ -111,7 +115,7 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
     ${[['presets','Presets'],['samples','Samples'],['preview','Audition'],['all','All sections']].map(([key,label])=>`<button type="button" data-workspace="${key}" aria-pressed="${workspace===key}">${esc(label)}</button>`).join('')}
    </nav>
    <div class="fx-toolbar fx-pack-toolbar"><label>Pack name<input aria-label="Pack name" data-pack-name maxlength="128" value="${esc(pack.config.name||'')}"></label><label>Import ZIP / config.json<input aria-label="Import ZIP or config" data-import type="file" accept=".zip,.json"></label><button data-action="export">Export ZIP</button><button data-action="json">Export config</button></div>
-   <p class="fx-budget">${esc(STOCK_PROFILE.label)}<br><strong>${stats.bytes.toLocaleString()} bytes</strong> WAV + config · ${(STOCK_PROFILE.budgetBytes-stats.bytes).toLocaleString()} bytes budget remaining${stats.nearLimit?' · Near authoring limit':''}. ZIP compression does not increase device capacity.</p>
+   <p class="fx-budget">${packBudget(stats)}</p>
    <details class="fx-install-guide"><summary>Install a finished pack on the physical FX-MIC</summary><ol>
     <li>Back up the original device config.json and custom WAV files first.</li>
     <li>Export ZIP, then unpack it. Check the effect routing and WAV names before copying.</li>
@@ -328,7 +332,18 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    if(el.matches('[data-live-firmware]')){liveFirmware=el.value;liveConfirmed=false;liveReplConsent=false;renderLive();return;}
    if(el.matches('[data-live-repl-consent]')){liveReplConsent=el.checked;return;}
   if(el.matches('[data-live-confirm]')){liveConfirmed=el.checked;q('[data-action="live-apply"]').disabled=!liveConfirmed;return;}
-  if(el.matches('[data-pack-name]')){editConfig(c=>{c.name=el.value;});return;}
+  if(el.matches('[data-pack-name]')){
+   // A blur-triggered render would remove the button the user just clicked.
+   const next=store.snapshot();next.config.name=el.value;
+   try{recordChange(next);}catch(e){
+    // Restore the committed name and invalidate the click started with the rejected draft.
+    render();throw e;
+   }
+   q('[data-action="undo"]').disabled=false;
+   q('[data-config]').value=configText(next.config);
+   q('.fx-budget').innerHTML=packBudget(validatePack(next));
+   return;
+  }
   if(el.matches('[data-preset-name]')){editPreset(p=>{p.name=el.value;});return;}
   if(el.matches('[data-preset-comment]')){editPreset(p=>{p.comment=el.value;});return;}
   if(el.matches('[data-preset]')){audio.stop();selected=Number(el.value);render();return;}
