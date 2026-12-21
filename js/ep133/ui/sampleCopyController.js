@@ -1,5 +1,11 @@
 import{verifySamplePcm}from './samplePcmVerification.js?v=20261001-1';
 
+const reportedSampleCrc=value=>{
+  if(typeof value!=='number'&&(typeof value!=='string'||!value.trim()))return null;
+  const crc=Number(value);
+  return Number.isInteger(crc)&&crc>=0&&crc<=0xffffffff?crc:null;
+};
+
 export function createSampleCopyController({
   sampleStore,
   getSoundsParentId,getSoundsMetadata,getActiveDeviceProfile,
@@ -67,6 +73,12 @@ export function createSampleCopyController({
 
         const sourceMetadata=await fileOps.getFileMetadata(source.nodeId||source.id);
         assertBatchSession(sessionToken);
+        // Destination PCM equality cannot detect that the dragged source was replaced while waiting.
+        const intendedCrc=source.verification?.file==='verified'&&source.verification?.metadata==='verified'
+          ?reportedSampleCrc(source.meta?.crc):null;
+        const observedCrc=reportedSampleCrc(sourceMetadata?.crc);
+        if(intendedCrc!==null&&observedCrc!==null&&intendedCrc!==observedCrc)
+          throw new Error('COPY source sample changed before upload; select the sample again.');
 
         const metadata=prepareSampleTransferMetadata(sourceMetadata,{
           allowedPlayModes:profile.playModes

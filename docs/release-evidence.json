@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "9a038b259009ed0eae611d87d814c8863e5da30b",
-    "TESTED_SHA": "9a038b259009ed0eae611d87d814c8863e5da30b",
-    "MERGED_SHA": "9a038b259009ed0eae611d87d814c8863e5da30b",
+    "SOURCE_SHA": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
+    "TESTED_SHA": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
+    "MERGED_SHA": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50782435015",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/262",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50786177607",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/263",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -97,23 +97,21 @@
         "tests/property-dispatch-fence-init.test.mjs",
         "tests/property-dispatch-fence-queue.test.mjs",
         "tests/property-dispatch-fence-paged.test.mjs",
-        "tests/property-prejournal-fence.test.mjs"
+        "tests/property-prejournal-fence.test.mjs",
+        "tests/e2e/my-ep-download-save-authority.spec.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "9a038b259009ed0eae611d87d814c8863e5da30b",
+        "baseSha": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
         "tests": [
-          "tests/property-dispatch-fence-init.test.mjs",
-          "tests/property-dispatch-fence-queue.test.mjs",
-          "tests/property-dispatch-fence-paged.test.mjs",
-          "tests/property-replacement-intent-observation.test.mjs",
-          "tests/ep133.test.mjs",
-          "tests/property-prejournal-fence.test.mjs"
+          "tests/e2e/my-ep-download-save-authority.spec.mjs",
+          "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
+          "tests/sample-download-name.test.mjs"
         ],
-        "note": "Property-only validator checks known observed occupant at first queued native SET or paged INIT. Passive counter tests preserve other requests, begun page streams and strict readback. No journal relaxation, firmware permission, native atomic compare-and-set, actual HIL or uncertain send classification. Same opt-in check also retires an already obsolete intent before its MUTATE phase opens, without changing recovery classification."
+        "note": "Single WAV native save refusal no longer falls back after picker/writer attempt. Unavailable picker and known expired activation still use the normal browser handoff. Real local Chromium/Fake EP confirms no second destination, unchanged original PCM, and session guard persists in batch."
       }
     },
     {
@@ -211,18 +209,21 @@
         "js/ep133/ui/sampleCopyController.js",
         "tests/e2e/sample-copy-pcm-readback.spec.mjs",
         "js/ep133/sampleFilesystem.js",
-        "tests/sample-upload-name-normalization.test.mjs"
+        "tests/sample-upload-name-normalization.test.mjs",
+        "tests/sample-copy-pcm-readback.test.mjs",
+        "tests/e2e/sample-copy-source-freshness.spec.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
+        "baseSha": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
         "tests": [
-          "tests/sample-upload-name-normalization.test.mjs",
-          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+          "tests/sample-copy-pcm-readback.test.mjs",
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/e2e/sample-copy-source-freshness.spec.mjs"
         ],
-        "note": "Prepared dotted EP names retain their suffix and transfer names remain separate; fake EP still verifies copied PCM."
+        "note": "Current device CRC mismatch with captured jointly verified source stops COPY before PUT. Fake EP actual drop handler and passive Node; empty destination and final PCM safeguards unchanged, with no claims of atomic identity or HIL."
       }
     },
     {
