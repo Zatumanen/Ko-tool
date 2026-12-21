@@ -304,6 +304,13 @@ export function createBackupRestoreController({
       const projectsRoot=root.find(item=>item.fileName==='/projects'&&item.fileType==='folder');
       const soundsRoot=root.find(item=>item.fileName==='/sounds'&&item.fileType==='folder');
       if(!projectsRoot)throw new Error('EP-series /projects node is unavailable.');
+      // A complete backup must distinguish an empty directory from a
+      // directory that the fresh device inventory did not identify.
+      if(scope==='device'){
+        const soundsRootId=Number(soundsRoot?.nodeId);
+        if(!Number.isInteger(soundsRootId)||soundsRootId<1||soundsRootId>0xffff)
+          throw new Error('The /sounds library could not be verified. No whole-device backup was saved.');
+      }
       const projectNodes=(await fileOps.listDirectory(projectsRoot.nodeId,'/projects'))
         .filter(item=>item.fileType==='folder'&&/^\/projects\/\d{2}$/.test(item.fileName))
         .sort((a,b)=>a.fileName.localeCompare(b.fileName));

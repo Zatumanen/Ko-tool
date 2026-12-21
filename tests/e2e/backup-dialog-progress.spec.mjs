@@ -98,6 +98,41 @@ test('paused FILE_GET leaves visible activity, identifies current project and fo
   ),before)).toEqual([]);
 });
 
+test('whole-device backup refuses a root reply missing sounds rather than claiming zero samples',async({page})=>{
+  test.setTimeout(70000);
+  await openBackup(page,{selectProject02:true});
+  const start=await page.evaluate(()=>{
+    window.__omittedSoundsSaveCount=0;
+    window.showSaveFilePicker=async()=>({
+      async createWritable(){return{
+        async write(){window.__omittedSoundsSaveCount++;},async close(){}
+      };}
+    });
+    window.__fakeEp.omitSoundsFromNextRootList();
+    return window.__fakeEp.requestLog.length;
+  });
+  await page.locator('#ep133-backup-device').click();
+  const phase=page.locator('#ep133-backup-phase');
+  await expect(phase).toHaveText(/^(FAILED|RESULT|READY TO SAVE)$/,{timeout:30000});
+  if(await phase.textContent()==='READY TO SAVE'){
+    await page.getByRole('button',{name:'Save prepared backup',exact:true}).click();
+    await expect(phase).toHaveText(/^(FAILED|RESULT)$/);
+  }
+  const outcome=await page.evaluate(start=>({
+    writes:window.__omittedSoundsSaveCount,
+    phase:document.querySelector('#ep133-backup-phase').textContent,
+    detail:document.querySelector('#ep133-backup-detail').textContent,
+    counts:document.querySelector('#ep133-backup-counts').textContent,
+    traffic:window.__fakeEp.requestLog.slice(start).filter(r=>r.command===5)
+  }),start);
+  console.log('WHOLE BACKUP MISSING SOUNDS ROOT',JSON.stringify({writes:outcome.writes,
+    phase:outcome.phase,detail:outcome.detail,counts:outcome.counts}));
+  expect(outcome.writes).toBe(0);
+  expect(outcome.phase).toBe('FAILED');
+  expect(outcome.detail).toMatch(/\/sounds library.*could not be verified/i);
+  expect(outcome.traffic.filter(r=>[2,3,6,12].includes(r.sub)||r.sub===7&&r.type===1)).toEqual([]);
+});
+
 test('mid-backup FILE_GET error is visible as FAILED; next backup can retry',async({page})=>{
   await openBackup(page);
   await page.evaluate(()=>{
