@@ -28,3 +28,15 @@ test('ZIP local and central headers use the same UTF-8 flag',async()=>{
   assert.ok(central>0);
   assert.equal(view.getUint16(central+8,true),0x800);
 });
+
+test('ZIP cancellation during a member read does not start another member',async()=>{
+  const calls=[];
+  let cancelled=false;
+  const files=['one.wav','two.wav'].map(path=>({path,blob:{async arrayBuffer(){
+    calls.push(path);
+    cancelled=true;
+    return new ArrayBuffer(4);
+  }}}));
+  await assert.rejects(createZip(files,{shouldCancel:()=>cancelled}),{name:'AbortError'});
+  assert.deepEqual(calls,['one.wav']);
+});

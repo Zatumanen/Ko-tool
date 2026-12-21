@@ -5,18 +5,21 @@ function text(s){return new TextEncoder().encode(s);}
  * Deflate is optional. Legacy SpeedUpperCut archives remain byte-for-byte
  * stored ZIPs; only explicit official .pak export requests DEFLATE (method 8).
  */
-export async function createZip(files,{compression='store'}={}){
+export async function createZip(files,{compression='store',shouldCancel}={}){
   if(!['store','deflate'].includes(compression))throw new Error('Unsupported ZIP compression.');
   if(files.length>65535)throw new Error('ZIP64 entry counts are unsupported.');
   if(compression==='deflate'){
     try{new CompressionStream('deflate-raw');}
     catch{throw new Error('This browser does not support ZIP/Deflate export.');}
   }
+  const checkCancel=()=>{if(shouldCancel?.())throw new DOMException('ZIP creation cancelled','AbortError');};
   const locals=[],central=[];
   let offset=0;
   for(const file of files){
+    checkCancel();
     const name=text(file.path.replace(/\\/g,'/'));
     const data=new Uint8Array(await file.blob.arrayBuffer());
+    checkCancel();
     const crc=crc32(data);
     let encoded=data;
     if(compression==='deflate'){
@@ -34,6 +37,7 @@ export async function createZip(files,{compression='store'}={}){
     central.push(cd);offset+=local.length;
     if(offset>0xffffffff)throw new Error('ZIP64 file size is unsupported.');
   }
+  checkCancel();
   const centralBytes=cat(central);
   const end=cat([u32(0x06054b50),u16(0),u16(0),u16(central.length),u16(central.length),
     u32(centralBytes.length),u32(offset),u16(0)]);

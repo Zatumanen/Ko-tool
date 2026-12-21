@@ -144,3 +144,28 @@ test('clearing results during a held ZIP rebuild does not resurrect the download
  await expect(zipButton).toHaveCount(0);
  await expect(page.locator('#results-list .result-item')).toHaveCount(0);
 });
+
+test('cancelling during folder ZIP packing reports cancellation and keeps converted WAVs',async({page})=>{
+ await page.goto('/');
+ await page.evaluate(()=>{
+  const payloads=window.__speedUpperCutFiles;
+  const set=payloads.set;
+  payloads.set=function(id,item){
+   const blob=item.result.blob,arrayBuffer=blob.arrayBuffer.bind(blob);
+   blob.arrayBuffer=async()=>{
+    await new Promise(resolve=>{window.releaseHeldZip=resolve;});
+    return arrayBuffer();
+   };
+   return set.call(this,id,item);
+  };
+ });
+ await dropEditableFolder(page);
+ await page.waitForFunction(()=>typeof window.releaseHeldZip==='function');
+ await page.locator('#cancel-button').click();
+ await page.evaluate(()=>window.releaseHeldZip());
+ await expect(page.locator('#overlay')).not.toBeVisible();
+ await expect(page.locator('#status-bar')).toContainText('Processing cancelled');
+ await expect(page.locator('#folder-download-area button')).toHaveCount(0);
+ await expect(page.locator('#results-list .result-item')).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'Download',exact:true})).toBeEnabled();
+});

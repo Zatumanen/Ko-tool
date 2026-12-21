@@ -49,7 +49,7 @@ function createFolderZip({refresh=false}={}){
     const usedNames=new Set();const files=state.folderResults.map(item=>{const original=item.file.webkitRelativePath||item.file.name;const parts=original.split('/');parts[parts.length-1]=folderOutputFileName(item.file.name);const relative=parts.length>1?parts.slice(1).join('/'):parts[0];const name=folderName+'_x2/'+relative;return{path:uniqueOutputPath(name,usedNames),blob:item.result.blob};});
     if(!refresh)status('Creating processed folder ZIP...');
     try{
-      const blob=await createZip(files);
+      const blob=await createZip(files,{shouldCancel:()=>!refresh&&state.cancelled});
       if(generation!==state.folderZipGeneration)return;
       if(!refresh&&state.cancelled){state.folderZipEnabled=false;return;}
       const button=document.createElement('button');
@@ -156,6 +156,7 @@ async function process(files,isFolder,{ignored=0}={}){
     updateStats();
     // Preserve an exportable ZIP containing only successfully decoded inputs.
     if(isFolder&&batch.length&&!state.cancelled)await createFolderZip();
+    if(state.cancelled)throw new DOMException('Processing cancelled','AbortError');
     if(!isFolder&&batch.length===1&&!state.cancelled&&failures.length===0){
       const openPreview=await loadPreview();
       openPreview(batch[0],{state,saveBlob,esc,createAudioContext});
@@ -170,7 +171,7 @@ async function process(files,isFolder,{ignored=0}={}){
       showError(summary+'. See Errors tab for the filenames and reasons. '+(batch.length?'The successful files are available.':failures[0]));
     }
   }catch(error){
-    if(error?.name==='AbortError')status('Processing cancelled; completed files remain available.');
+    if(error?.name==='AbortError'){updateStats();status('Processing cancelled; completed files remain available.');}
     else{
       const message=String(error?.message||error);
       $('errors-tab').insertAdjacentHTML('beforeend','<div><i class="fas fa-times-circle"></i> '+esc(message)+'</div>');
