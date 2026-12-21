@@ -169,3 +169,54 @@ test('cancelling during folder ZIP packing reports cancellation and keeps conver
  await expect(page.locator('#results-list .result-item')).toHaveCount(1);
  await expect(page.getByRole('button',{name:'Download',exact:true})).toBeEnabled();
 });
+
+test('an unreadable dropped file does not discard readable siblings or their folder ZIP',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#drop-zone').evaluate((drop,data)=>{
+  const file=new File([new Uint8Array(data)],'good.wav',{type:'audio/wav'});
+  const good={isFile:true,isDirectory:false,name:'good.wav',file:resolve=>resolve(file)};
+  const unreadable={isFile:true,isDirectory:false,name:'missing.wav',file:(_,reject)=>reject(new DOMException('File disappeared before read','NotFoundError'))};
+  let pending=true;
+  const directory={name:'Recordings',isFile:false,isDirectory:true,createReader:()=>({
+   readEntries:resolve=>{resolve(pending?[unreadable,good]:[]);pending=false;}
+  })};
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>directory}],files:[]}});
+  drop.dispatchEvent(event);
+ },Array.from(sineWav()));
+ await expect(page.locator('#error-message')).toContainText('could not be read');
+ await expect(page.locator('#status-bar')).toContainText('Processed 1/1 audio file(s)');
+ await expect(page.locator('#errors-tab')).toContainText('Recordings/missing.wav');
+ await expect(page.locator('#errors-tab')).toContainText('File disappeared before read');
+ await page.locator('#error-ok').click();
+ await expect(page.locator('#results-list .result-item')).toHaveCount(1);
+ await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#folder-download-area button').click()]);
+ expect(download.suggestedFilename()).toBe('Recordings_x2.zip');
+ const archive=await readFile(await download.path());
+ const nameLength=archive.readUInt16LE(26);
+ expect(archive.toString('utf8',30,30+nameLength)).toBe('Recordings_x2/good.wav');
+ expect(archive.includes(Buffer.from('missing.wav'))).toBe(false);
+});
+
+test('a failed directory read reports the folder without replacing existing results',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'previous.wav',mimeType:'audio/wav',buffer:sineWav()});
+ await expect(page.locator('#overlay')).not.toBeVisible({timeout:20000});
+ await expect(page.locator('#results-list .result-item')).toHaveCount(1);
+ await page.locator('#drop-zone').evaluate(drop=>{
+  const directory={name:'Missing Folder',isFile:false,isDirectory:true,createReader:()=>({
+   readEntries:(_,reject)=>reject(new DOMException('Directory no longer available','NotFoundError'))
+  })};
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>directory}],files:[]}});
+  drop.dispatchEvent(event);
+ });
+ await expect(page.locator('#error-message')).toContainText('No usable audio files found');
+ await expect(page.locator('#status-bar')).toContainText('1 dropped entry could not be read');
+ await expect(page.locator('#errors-tab')).toContainText('Missing Folder: Directory no longer available');
+ await expect(page.locator('#results-list .result-item')).toHaveCount(1);
+ await expect(page.locator('#folder-download-area button')).toHaveCount(0);
+});

@@ -5,7 +5,7 @@ import{createZip}from './zip.js?v=20260921-7';
 import{outputFileName,folderOutputFileName,uniqueOutputPath}from './output-name.js';
 import{pickerTypesForFile}from './save-file.js';
 import{createConverterSrcSession}from './audio/converter-src-session.js';
-const state={ctx:null,fileResults:[],folderResults:[],folderName:'',cancelled:false,urls:new Set(),startedAt:0,folderZipGeneration:0,folderZipEnabled:false};
+const state={ctx:null,results:[],folderResults:[],folderName:'',cancelled:false,urls:new Set(),startedAt:0,folderZipGeneration:0,folderZipEnabled:false};
 window.__speedUpperCutFiles=window.__speedUpperCutFiles||new Map();let openPreviewPromise=null;const loadPreview=()=>openPreviewPromise||(openPreviewPromise=import('./player.js?v=20261001-1').then(m=>m.openPreview));let waveformEditorPromise=null;const loadWaveformEditor=()=>waveformEditorPromise||(waveformEditorPromise=import('./waveform-editor.js?v=20261001-1').then(m=>m.openWaveformEditor));
 // Clear and newer result-window requests supersede pending lazy imports.
 let resultWindowIntent=0;
@@ -54,7 +54,7 @@ async function saveBlob(blob,name){
 }
 function progress(v,text,i,total){$('progress-fill').style.width=`${v*100}%`;$('progress-text').textContent=`${Math.round(v*100)}%`;$('current-file').textContent=text;$('file-count').textContent=`File: ${i}/${total}`;$('progress-time').textContent=`Time: ${Math.max(0,Math.round((performance.now()-state.startedAt)/1000))}s`;}
 function updateStats(){
-  const all=[...state.fileResults,...state.folderResults];
+  const all=state.results;
   if(!all.length){$('stats-tab').innerHTML='<div><i class="fas fa-chart-pie"></i> No statistics yet.</div>';return;}
   const sourceFiles=all.reduce((sum,item)=>sum+(Number(item.file?.size)||0),0);
   const readyWavs=all.reduce((sum,item)=>sum+(Number(item.result?.blob?.size)||0),0);
@@ -111,39 +111,51 @@ function createFolderZip({refresh=false}={}){
 }
 function getFolderName(files){const path=files.find(f=>f.webkitRelativePath)?.webkitRelativePath||'';return path.split('/')[0]||'Processed Folder';}
 async function filesFromDropEntries(entries){
-  const out=[];
-  const walk=(entry,relative='')=>new Promise((resolve,reject)=>{
-    if(!entry)return resolve();
-    if(entry.isFile){
-      entry.file(f=>{
-        const path=relative+f.name;
-        try{Object.defineProperty(f,'webkitRelativePath',{value:path,configurable:true});}catch(e){}
-        out.push(f);resolve();
-      },reject);
-      return;
+  const files=[],readFailures=[];
+  const walk=async(entry,relative='')=>{
+    if(!entry)return;
+    const path=relative+entry.name;
+    try{
+      if(entry.isFile){
+        const file=await new Promise((resolve,reject)=>entry.file(resolve,reject));
+        try{Object.defineProperty(file,'webkitRelativePath',{value:relative+file.name,configurable:true});}catch{}
+        files.push(file);
+      }else if(entry.isDirectory){
+        const reader=entry.createReader();
+        for(;;){
+          const children=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject));
+          if(!children.length)break;
+          for(const child of children)await walk(child,path+'/');
+        }
+      }
+    }catch(error){
+      readFailures.push(path+': '+(error?.message||error?.name||'Unknown error'));
     }
-    if(entry.isDirectory){
-      const reader=entry.createReader(),nextRelative=relative+entry.name+'/';
-      const read=()=>reader.readEntries(async entries=>{
-        if(!entries.length){resolve();return;}
-        try{for(const child of entries)await walk(child,nextRelative);read();}catch(e){reject(e);}
-      },reject);
-      read();
-      return;
-    }
-    resolve();
-  });
+  };
   for(const entry of entries)await walk(entry);
-  return out;
+  return{files,readFailures};
 }
-function addFiles(list,fromFolder=false){
+function folderReadSummary(readFailures){
+  return readFailures.length+' dropped '+(readFailures.length===1?'entry':'entries')+' could not be read';
+}
+function addFiles(list,fromFolder=false,readFailures=[]){
   if($('overlay').style.display==='flex'){
     showError('Finish or cancel the current processing batch before adding more files.');
     return;
   }
+  for(const failure of readFailures){
+    $('errors-tab').insertAdjacentHTML('beforeend','<div><i class="fas fa-times-circle"></i> '+esc(failure)+'</div>');
+    $('log-tab').insertAdjacentHTML('beforeend','<div><i class="fas fa-exclamation-triangle"></i> Could not read '+esc(failure)+'</div>');
+  }
   const {accepted:files,ignored}=selectAudioImportFiles(list);
   if(!files.length){
-    showError('No usable audio files found. Hidden macOS metadata, empty files and non-audio files are ignored.');
+    if(readFailures.length){
+      const summary=folderReadSummary(readFailures);
+      status(summary);
+      showError(summary+'. No usable audio files found. See Errors tab for details.');
+    }else{
+      showError('No usable audio files found. Hidden macOS metadata, empty files and non-audio files are ignored.');
+    }
     return;
   }
   if(fromFolder){
@@ -155,9 +167,9 @@ function addFiles(list,fromFolder=false){
   $('log-tab').insertAdjacentHTML('beforeend',
     '<div><i class="fas fa-file-import"></i> Added '+files.length+' audio file(s)'+(fromFolder?' from folder':'')+
     (ignored?' · Ignored '+ignored+' unsupported, empty or macOS metadata file(s)':'')+'</div>');
-  void process(files,fromFolder,{ignored});
+  void process(files,fromFolder,{ignored,readFailures});
 }
-async function process(files,isFolder,{ignored=0}={}){
+async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
   if(!files.length||$('overlay').style.display==='flex')return;
   state.cancelled=false;
   state.startedAt=performance.now();
@@ -190,8 +202,9 @@ async function process(files,isFolder,{ignored=0}={}){
       state.urls.add(url);
       const item={file:f,result:r,url,fidelity,channels,playmode:r.playmode,fromFolder:!!isFolder};
       batch.push(item);
+      // Stats track all retained result rows; the folder ZIP tracks only the latest folder.
+      state.results.push(item);
       if(isFolder)state.folderResults.push(item);
-      else state.fileResults.push(item);
       renderFileResult(item);
       $('log-tab').insertAdjacentHTML('beforeend',
         '<div><i class="fas fa-check-circle"></i> '+esc(f.name)+' → x2 · '+p.label+' '+p.sampleRate+
@@ -214,12 +227,13 @@ async function process(files,isFolder,{ignored=0}={}){
     }
     const summary='Processed '+batch.length+'/'+files.length+' audio file(s)'+
       (failures.length?' · '+failures.length+' could not be decoded/processed':'')+
-      (ignored?' · '+ignored+' non-audio/metadata ignored':'');
+      (ignored?' · '+ignored+' non-audio/metadata ignored':'')+
+      (readFailures.length?' · '+folderReadSummary(readFailures):'');
     status(summary);
-    if(failures.length){
+    if(failures.length||readFailures.length){
       // Do not silently claim the folder was fully converted. Completed WAVs
       // and the partial ZIP remain available for download.
-      showError(summary+'. See Errors tab for the filenames and reasons. '+(batch.length?'The successful files are available.':failures[0]));
+      showError(summary+'. See Errors tab for the filenames and reasons. '+(batch.length?'The successful files are available.':failures[0]||readFailures[0]));
     }
   }catch(error){
     if(error?.name==='AbortError'){updateStats();status('Processing cancelled; completed files remain available.');}
@@ -253,7 +267,7 @@ function updatePlatformNotice(){
   }
   return support;
 }
-function clearAll(){if($('overlay').style.display==='flex')return;importIntent++;resultWindowIntent++;document.querySelector('#preview-window .preview-close')?.click();document.querySelector('#waveform-editor [data-waveform-close]')?.click();if(state.ctx){try{state.ctx.close?.()}catch(e){}state.ctx=null}state.fileResults=[];state.folderResults=[];state.folderName='';for(const u of state.urls)URL.revokeObjectURL(u);state.urls.clear();window.__speedUpperCutFiles?.clear();resetFolderZip();$('log-tab').innerHTML='<div><i class="fas fa-info-circle"></i> Drop or select audio files to begin.</div><div><i class="fas fa-tachometer-alt"></i> Files are processed at x2 speed.</div>';$('errors-tab').innerHTML='<div><i class="fas fa-check-circle"></i> No errors yet.</div>';$('stats-tab').innerHTML='<div><i class="fas fa-chart-pie"></i> No statistics yet.</div>';$('results-list').innerHTML='<div class="empty-results">Processed files will appear here with download buttons.</div>';$('memory-warning').style.display='none';status('File list cleared');}
+function clearAll(){if($('overlay').style.display==='flex')return;importIntent++;resultWindowIntent++;document.querySelector('#preview-window .preview-close')?.click();document.querySelector('#waveform-editor [data-waveform-close]')?.click();if(state.ctx){try{state.ctx.close?.()}catch(e){}state.ctx=null}state.results=[];state.folderResults=[];state.folderName='';for(const u of state.urls)URL.revokeObjectURL(u);state.urls.clear();window.__speedUpperCutFiles?.clear();resetFolderZip();$('log-tab').innerHTML='<div><i class="fas fa-info-circle"></i> Drop or select audio files to begin.</div><div><i class="fas fa-tachometer-alt"></i> Files are processed at x2 speed.</div>';$('errors-tab').innerHTML='<div><i class="fas fa-check-circle"></i> No errors yet.</div>';$('stats-tab').innerHTML='<div><i class="fas fa-chart-pie"></i> No statistics yet.</div>';$('results-list').innerHTML='<div class="empty-results">Processed files will appear here with download buttons.</div>';$('memory-warning').style.display='none';status('File list cleared');}
 function closeMain(){$('main-window').style.display='none';}function openMain(){$('main-window').style.display='block';}
 function makeMainWindowDraggable(){
   const win=$('main-window'),bar=win?.querySelector('.title-bar');
@@ -298,7 +312,7 @@ function makeMainWindowDraggable(){
     win.style.top=Math.min(maxY,Math.max(0,rect.top))+'px';
   });
 }
-window.addEventListener('DOMContentLoaded',()=>{openMain();makeMainWindowDraggable();updatePlatformNotice();const drop=$('drop-zone'),fi=$('audio-upload'),folder=$('folder-upload');drop.setAttribute('role','button');drop.setAttribute('tabindex','0');drop.setAttribute('aria-label','Select or drop audio files and folders');drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}});drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover')});drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));drop.addEventListener('drop',async e=>{e.preventDefault();drop.classList.remove('dragover');const intent=++importIntent;try{const fallback=[...e.dataTransfer.files];const entries=[...e.dataTransfer.items||[]].map(item=>item.webkitGetAsEntry?.()).filter(Boolean);const traversed=entries.length?await filesFromDropEntries(entries):[];if(intent!==importIntent)return;const files=traversed.length?traversed:fallback;const fromFolder=files.some(f=>f.webkitRelativePath)||entries.some(entry=>entry.isDirectory);addFiles(files,fromFolder);}catch(err){if(intent===importIntent)showError(err?.message||err);}});drop.addEventListener('click',e=>{if(e.target!==fi)fi.click()});fi.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,false);e.target.value=''});folder.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,true);e.target.value=''});$('select-file-button').onclick=()=>fi.click();$('select-folder-button').onclick=()=>folder.click();$('clear-button').onclick=clearAll;$('cancel-button').onclick=()=>{state.cancelled=true;status('Cancelling…')};$('error-ok').onclick=hideError;$('error-close').onclick=hideError;$('app-icon').onclick=openMain;$('app-icon').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMain();}});$('main-window').querySelector('.close').onclick=closeMain;$('main-window').querySelector('.minimize').onclick=closeMain;document.querySelectorAll('.win95-list').forEach(g=>{
+window.addEventListener('DOMContentLoaded',()=>{openMain();makeMainWindowDraggable();updatePlatformNotice();const drop=$('drop-zone'),fi=$('audio-upload'),folder=$('folder-upload');drop.setAttribute('role','button');drop.setAttribute('tabindex','0');drop.setAttribute('aria-label','Select or drop audio files and folders');drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}});drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover')});drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));drop.addEventListener('drop',async e=>{e.preventDefault();drop.classList.remove('dragover');const intent=++importIntent;try{const fallback=[...e.dataTransfer.files];const entries=[...e.dataTransfer.items||[]].map(item=>item.webkitGetAsEntry?.()).filter(Boolean);const {files:traversed,readFailures}=entries.length?await filesFromDropEntries(entries):{files:[],readFailures:[]};if(intent!==importIntent)return;const files=traversed.length||readFailures.length?traversed:fallback;const fromFolder=files.some(f=>f.webkitRelativePath)||entries.some(entry=>entry.isDirectory);addFiles(files,fromFolder,readFailures);}catch(err){if(intent===importIntent)showError(err?.message||err);}});drop.addEventListener('click',e=>{if(e.target!==fi)fi.click()});fi.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,false);e.target.value=''});folder.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,true);e.target.value=''});$('select-file-button').onclick=()=>fi.click();$('select-folder-button').onclick=()=>folder.click();$('clear-button').onclick=clearAll;$('cancel-button').onclick=()=>{state.cancelled=true;status('Cancelling…')};$('error-ok').onclick=hideError;$('error-close').onclick=hideError;$('app-icon').onclick=openMain;$('app-icon').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMain();}});$('main-window').querySelector('.close').onclick=closeMain;$('main-window').querySelector('.minimize').onclick=closeMain;document.querySelectorAll('.win95-list').forEach(g=>{
   const items=[...g.querySelectorAll('.list-item')];
   g.setAttribute('role','listbox');
   items.forEach((item,i)=>{
