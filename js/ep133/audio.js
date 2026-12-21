@@ -232,7 +232,15 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDur
   };
   const embedded=parseKo2Metadata(source);
   if(embedded)audioMeta.extra.json=JSON.stringify(embedded);
-  else if(audioMeta.sample_rate===target)Object.assign(audioMeta.extra,readWavSamplerMetadata(source,null));
+  else if(audioMeta.sample_rate===target){
+    const sampler=readWavSamplerMetadata(source,null);
+    // The SMPL end is an inclusive PCM frame index.
+    if(sampler.loop_end>=frames){
+      delete sampler.loop_start;
+      delete sampler.loop_end;
+    }
+    Object.assign(audioMeta.extra,sampler);
+  }
   if(audioMeta.sample_rate!==target)return null;
   return{
     data:source.slice(wav.dataOffset,wav.dataOffset+wav.dataSize),

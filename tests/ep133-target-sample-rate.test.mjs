@@ -132,3 +132,16 @@ test('same-rate direct WAV keeps TNGE authority over conflicting standard sample
   assert.deepEqual(direct.data,bytes);
   for(const [key,value] of Object.entries(embedded))assert.equal(direct.metadata[key],value);
 });
+
+test('same-rate standard WAV does not forward a sampler loop beyond its PCM frames',async()=>{
+  const bytes=Uint8Array.of(0,0,1,0,2,0,3,0,4,0,5,0);
+  for(const loop_end of [5,6,30000]){
+    const wav=writeWav({channels:1,format:'s16',sample_rate:46000,
+      extra:{midi_root_note:61,loop_start:2,loop_end}},bytes);
+    const direct=await prepareEp133Sample(new File([wav],'loop.wav'),{formats:pcm(range)});
+    assert.deepEqual(direct.data,bytes);
+    assert.equal(direct.metadata['sound.rootnote'],61);
+    assert.equal(direct.metadata['sound.loopstart'],loop_end===5?2:undefined);
+    assert.equal(direct.metadata['sound.loopend'],loop_end===5?5:undefined);
+  }
+});
