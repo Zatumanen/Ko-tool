@@ -77,6 +77,20 @@ test('Riddim fallback is neutral slot navigation, not a factory category map',()
   assert.deepEqual(getEpDeviceProfile('unknown','2.6.1').fallbackTabs,[{name:'SAMPLES',range:[1,999]}]);
 });
 
+test('K.O. II fallback preserves all ten navigation intervals without asserting unverified firmware names',()=>{
+  const ranges=[[1,99],[100,199],[200,299],[300,399],[400,499],[500,599],[600,699],[700,799],[800,899],[900,999]];
+  const names=['001–099','100–199','200–299','300–399','400–499','500–599','600–699','700–799','800–899','900–999'];
+  for(const os of ['', '2.0.5','2.5.1','2.6.1','unverified']){
+    const profile=getEpDeviceProfile('TE032AS001',os);
+    assert.equal(profile.name,'K.O. II');
+    assert.deepEqual(profile.fallbackTabs.map(tab=>tab.range),ranges);
+    assert.deepEqual(profile.fallbackTabs.map(tab=>tab.name),names);
+    assert.deepEqual(memory.resolveSampleTabs([{name:'Device bank',range:[1,99]}],profile.fallbackTabs),[
+      {name:'Device bank',range:[1,99]},{name:'100–999',range:[100,999]}
+    ]);
+  }
+});
+
 test('overlapping device ranges retain order and only uncovered spans get neutral tabs',()=>{
   const source=[{name:'Late',range:[700,900]},{name:'Early',range:[7,40]},{name:'Middle',range:[35,699]}];
   assert.deepEqual(memory.resolveSampleTabs(source,[]),[
