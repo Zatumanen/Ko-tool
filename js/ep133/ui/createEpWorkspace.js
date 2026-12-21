@@ -530,6 +530,7 @@ export function createEpWorkspace({
     const unsafe=runtimeUnsafe()||legacyConnectionUnsafe;
     if(unsafe){
       backupRestoreController.discardPreparedBackup();
+      backupRestoreController.invalidateRestorePreflight();
       metadataHydrating=false;synchronized=false;updateMutationAvailability();
       stopPreviewInBackground();closeProperties();hideGlobalProgress();
       panel.classList.add('device-disconnected');
@@ -547,7 +548,8 @@ export function createEpWorkspace({
     const hadConnection=deviceView.hasEverConnected();
     setConnectionOverlay(hadConnection?'DEVICE DISCONNECTED':'CONNECT EP SERIES');
     if(!hadConnection)renderDeviceStats({},0);
-    sampleStore.clear();projectReadOnlyController.reset();projectEditorController.close();projectSequencerController.close();backupRestoreController.close();
+    sampleStore.clear();projectReadOnlyController.reset();projectEditorController.close();projectSequencerController.close();
+    backupRestoreController.invalidateRestorePreflight();backupRestoreController.close();
     setStatus(hadConnection?'DEVICE DISCONNECTED':'CONNECT EP SERIES');
   };
 

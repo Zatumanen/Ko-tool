@@ -28,13 +28,20 @@ export function createFeedbackController({
     if(globalProgressText)globalProgressText.textContent='0%';
   };
 
-  const confirmAction=(message,{confirmLabel='OK',cancelLabel='CANCEL'}={})=>new Promise(resolve=>{
+  const confirmAction=(message,{confirmLabel='OK',cancelLabel='CANCEL',signal}={})=>new Promise(resolve=>{
+    if(signal?.aborted){resolve(false);return;}
     if(!confirmDialog||!confirmMessage||!confirmOk||!confirmCancel){
       resolve(window.confirm(message));
       return;
     }
     if(confirmResolver)confirmResolver(false);
-    confirmResolver=resolve;
+    const finish=value=>{
+      signal?.removeEventListener('abort',abort);
+      resolve(value);
+    };
+    const abort=()=>{if(confirmResolver===finish)resolveConfirm(false);};
+    confirmResolver=finish;
+    signal?.addEventListener('abort',abort,{once:true});
     confirmMessage.textContent=message;
     confirmOk.textContent=String(confirmLabel);
     confirmCancel.textContent=String(cancelLabel);

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "b5f3e7c69841ed5ca752c3fbb3b98147f18b2894",
-    "TESTED_SHA": "b5f3e7c69841ed5ca752c3fbb3b98147f18b2894",
-    "MERGED_SHA": "b5f3e7c69841ed5ca752c3fbb3b98147f18b2894",
+    "SOURCE_SHA": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+    "TESTED_SHA": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+    "MERGED_SHA": "4b712cfc1d0d3b778c003fc3a05483328c952790",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50823428261",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/270",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50829052264",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/271",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -121,12 +121,12 @@
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "1060cd6abb0cc619847b711218352090b195541e",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
           "tests/backup-restore-session-approval.test.mjs",
           "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "Legacy TAR/ZIP Restore verifies the original device session after each final library/projects refresh before publishing VERIFIED. An original write with failed refresh reports WRITTEN · REFRESH INCOMPLETE without retry and skips dependent Projects after library failure. Original guarded writer/readback and recovery remain unchanged; Fake EP and Node only, no grant to official PAK Restore."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       }
     },
     {
@@ -179,19 +179,20 @@
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
         "tests/sample-rename-authority.test.mjs",
-        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+        "tests/backup-restore-session-approval.test.mjs",
+        "tests/e2e/restore-result-session.spec.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
-          "tests/sample-rename-occupant.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
+          "tests/backup-restore-session-approval.test.mjs",
+          "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "A newer library selection cancels a pending old readonly name-click, without changing the operation authorization or transactions. Existing Rename occupant-intent guard from the verified base continues to guard both blur and queued metadata. No new device or hardware acceptance."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -216,18 +217,20 @@
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
         "tests/sample-rename-authority.test.mjs",
-        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+        "tests/backup-restore-session-approval.test.mjs",
+        "tests/e2e/restore-result-session.spec.mjs"
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
-          "tests/e2e/sample-move-dependencies.spec.mjs"
+          "tests/backup-restore-session-approval.test.mjs",
+          "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "An explicit drag start discards any older readonly-name click so it cannot steal the selected drag source later. Existing native MOVE/COPY authority, intent, preflight and transport are unchanged; software regression coverage only."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       }
     },
     {
@@ -263,19 +266,20 @@
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
         "tests/sample-rename-authority.test.mjs",
-        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+        "tests/backup-restore-session-approval.test.mjs",
+        "tests/e2e/restore-result-session.spec.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
-          "tests/sample-rename-occupant.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
+          "tests/backup-restore-session-approval.test.mjs",
+          "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "A newer library selection cancels a pending old readonly name-click, without changing the operation authorization or transactions. Existing Rename occupant-intent guard from the verified base continues to guard both blur and queued metadata. No new device or hardware acceptance."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       }
     },
     {
@@ -363,12 +367,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "1060cd6abb0cc619847b711218352090b195541e",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
           "tests/backup-restore-session-approval.test.mjs",
           "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "Legacy TAR/ZIP Restore verifies the original device session after each final library/projects refresh before publishing VERIFIED. An original write with failed refresh reports WRITTEN · REFRESH INCOMPLETE without retry and skips dependent Projects after library failure. Original guarded writer/readback and recovery remain unchanged; Fake EP and Node only, no grant to official PAK Restore."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       }
     },
     {
@@ -408,12 +412,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "1060cd6abb0cc619847b711218352090b195541e",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
           "tests/backup-restore-session-approval.test.mjs",
           "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "Legacy TAR/ZIP Restore verifies the original device session after each final library/projects refresh before publishing VERIFIED. An original write with failed refresh reports WRITTEN · REFRESH INCOMPLETE without retry and skips dependent Projects after library failure. Original guarded writer/readback and recovery remain unchanged; Fake EP and Node only, no grant to official PAK Restore."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -468,20 +472,20 @@
         "js/ep133/sampleMemory.js",
         "tests/sample-rename-occupant.test.mjs",
         "tests/sample-rename-native-fence.test.mjs",
-        "tests/e2e/rename-occupant-editor-observation.spec.mjs"
+        "tests/e2e/rename-occupant-editor-observation.spec.mjs",
+        "tests/e2e/restore-result-session.spec.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "44eab1e76604fbd80f327772ab916e191e37d327",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
-          "tests/sample-rename-occupant.test.mjs",
-          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
+          "tests/backup-restore-session-approval.test.mjs",
+          "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "A newer library selection cancels a pending old readonly name-click, without changing the operation authorization or transactions. Existing Rename occupant-intent guard from the verified base continues to guard both blur and queued metadata. No new device or hardware acceptance."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       }
     },
     {
@@ -513,12 +517,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "1060cd6abb0cc619847b711218352090b195541e",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
           "tests/backup-restore-session-approval.test.mjs",
           "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "Legacy TAR/ZIP Restore verifies the original device session after each final library/projects refresh before publishing VERIFIED. An original write with failed refresh reports WRITTEN · REFRESH INCOMPLETE without retry and skips dependent Projects after library failure. Original guarded writer/readback and recovery remain unchanged; Fake EP and Node only, no grant to official PAK Restore."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       }
     },
     {
@@ -568,12 +572,12 @@
       "verification": "**offline integrity staging only, Restore disabled**.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "1060cd6abb0cc619847b711218352090b195541e",
+        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
         "tests": [
           "tests/backup-restore-session-approval.test.mjs",
           "tests/e2e/restore-result-session.spec.mjs"
         ],
-        "note": "Legacy TAR/ZIP Restore verifies the original device session after each final library/projects refresh before publishing VERIFIED. An original write with failed refresh reports WRITTEN · REFRESH INCOMPLETE without retry and skips dependent Projects after library failure. Original guarded writer/readback and recovery remain unchanged; Fake EP and Node only, no grant to official PAK Restore."
+        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

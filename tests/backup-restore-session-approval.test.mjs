@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEpBackupBundle} from '../js/ep133/backupBundle.js';
 import {createBackupRestoreController} from '../js/ep133/ui/backupRestoreController.js';
+import {createFeedbackController} from '../js/ep133/ui/feedback.js';
 import {patchProjectArchiveMembers} from '../js/ep133/projectArchive.js';
 
 const emptyTar=()=>new Uint8Array(1024);
@@ -21,7 +22,7 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
   globalThis.document={createElement:()=>fakeElement()};
   let session='device-a:epoch-1',approved=null,queueWait=null,queueEnter=null,afterConfirmation=false;
   const writes=[];
-  const transactions=[],statuses=[],verificationCalls=[];
+  const transactions=[],statuses=[],verificationCalls=[],prompts=[];
   let enterVerification,releaseVerification;
   const verificationEntered=new Promise(resolve=>{enterVerification=resolve;});
   const verificationReleased=new Promise(resolve=>{releaseVerification=resolve;});
@@ -44,7 +45,7 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
   });
   const button=fakeElement();
   const detail=fakeElement(),progress=fakeElement();
-  const previewCalls=[];
+  const previewCalls=[],approvals=[];
   const uploadProjectArchive=Object.assign(async(file,options)=>{
     options.assertSession?.();
     if(writeError)throw writeError;
@@ -78,7 +79,14 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
       });
     },
     uploadProjectArchive,prepareSampleTransferMetadata:data=>data,
-    confirmAction:()=>new Promise(resolve=>{approved=resolve;}),
+    confirmAction:(message,{signal}={})=>{
+      prompts.push(message);
+      approvals.push(signal);
+      return new Promise(resolve=>{
+        approved=resolve;
+        signal?.addEventListener('abort',()=>resolve(false),{once:true});
+      });
+    },
     readDevice:()=>verify('library'),refreshProjects:()=>verify('projects'),listProjectRecoveryCheckpoints:async()=>[],markDeviceUnsafe:()=>{},
     setStatus:status=>statuses.push(status),setGlobalProgress(){},hideGlobalProgress(){}
   });
@@ -88,7 +96,8 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
     assert.equal(button.disabled,false,'preflight permits a restorable project');
   }
   return{
-    controller,writes,transactions,previewCalls,restoreFile,statuses,verificationCalls,verificationEntered,releaseVerification,detail,
+    controller,writes,transactions,previewCalls,restoreFile,statuses,prompts,approvals,verificationCalls,verificationEntered,releaseVerification,detail,
+    decline:()=>approved(false),
     swap:()=>{session='device-b:epoch-2';},
     accept:()=>{afterConfirmation=true;assert.ok(approved);approved(true);},
     queued,release:()=>queueWait(),
@@ -143,6 +152,104 @@ test('legacy ZIP binds the project write to preview CRCs after sample readback',
     assert.equal(f.writes[1].options.expectedCandidateCrc32,'89abcdef');
     assert.equal(f.previewCalls.length,1);
   }finally{f.cleanup();}
+});
+
+test('stale Restore preflight never prompts for confirmation on another session',async()=>{
+  const f=await fixture();
+  try{
+    f.swap();
+    const execution=f.controller.executeRestore();
+    // Complete the old undesired prompt so the baseline assertion cannot hang.
+    if(f.prompts.length)f.accept();
+    await assert.rejects(execution,/session changed|restore rejected/i);
+    assert.deepEqual(f.prompts,[],'old Restore approval must not be presented for a replacement device');
+    assert.deepEqual(f.writes,[]);
+  }finally{f.cleanup();}
+});
+
+test('disconnect invalidation keeps a pending ZIP preflight from repopulating Restore',async()=>{
+  const f=await fixture({select:false});
+  try{
+    let release,entered;
+    const reading=new Promise(resolve=>{entered=resolve;});
+    const gate=new Promise(resolve=>{release=resolve;});
+    const file={name:f.restoreFile.name,size:f.restoreFile.size,arrayBuffer:async()=>{
+      entered();
+      await gate;
+      return f.restoreFile.arrayBuffer();
+    }};
+    const pending=f.controller.onRestoreFile(file);
+    await reading;
+    f.swap();
+    f.controller.invalidateRestorePreflight();
+    release();
+    await pending;
+    assert.equal(f.controller.getState().restoreKind,null);
+    assert.deepEqual(f.transactions,[],'the abandoned archive must never start device preflight');
+    assert.deepEqual(f.writes,[]);
+
+    await f.controller.onRestoreFile(f.restoreFile);
+    assert.equal(f.controller.getState().restoreKind,'bundle');
+    assert.deepEqual(f.transactions,['backup restore preflight']);
+    assert.deepEqual(f.writes,[]);
+  }finally{f.cleanup();}
+});
+
+test('a preflight read rejection after invalidation is ignored, unlike a current rejection',async()=>{
+  const f=await fixture({select:false});
+  try{
+    let rejectRead;
+    const file={name:f.restoreFile.name,size:f.restoreFile.size,
+      arrayBuffer:()=>new Promise((resolve,reject)=>{rejectRead=reject;})};
+    const pending=f.controller.onRestoreFile(file);
+    f.swap();
+    f.controller.invalidateRestorePreflight();
+    rejectRead(Error('abandoned device read failed'));
+    const stale=await pending.then(()=>null,error=>error);
+    assert.equal(stale,null,'a stale failure must not reach the current dialog error handler');
+    const current=f.controller.onRestoreFile(file);
+    rejectRead(Error('current device read failed'));
+    await assert.rejects(current,/current device read failed/);
+  }finally{f.cleanup();}
+});
+
+test('disconnect retires only the already-open Restore approval without any writer',async()=>{
+  const f=await fixture();
+  try{
+    const pending=f.controller.executeRestore();
+    assert.equal(f.prompts.length,1);
+    f.swap();
+    f.controller.invalidateRestorePreflight();
+    // Release the old unowned baseline prompt so the expected RED is finite.
+    f.decline();
+    await pending;
+    assert.equal(f.approvals[0]?.aborted,true);
+    assert.deepEqual(f.writes,[]);
+  }finally{f.cleanup();}
+});
+
+test('aborting a superseded confirmation cannot close the unrelated current modal',async()=>{
+  const dialog=fakeElement(),message=fakeElement();
+  const button=()=>({...fakeElement(),focus(){}});
+  const {confirmAction,resolveConfirm}=createFeedbackController({
+    confirmDialog:dialog,confirmMessage:message,confirmOk:button(),confirmCancel:button()
+  });
+  const restore=new AbortController();
+  const old=confirmAction('Restore?',{signal:restore.signal});
+  const unrelated=confirmAction('Other operation?');
+  assert.equal(await old,false);
+  restore.abort();
+  assert.equal(dialog.hidden,false);
+  assert.equal(message.textContent,'Other operation?');
+  resolveConfirm(true);
+  assert.equal(await unrelated,true);
+
+  const next=new AbortController();
+  const exact=confirmAction('Current Restore?',{signal:next.signal});
+  next.abort();
+  assert.equal(dialog.hidden,true,'only the matching confirmation closes');
+  resolveConfirm(true); // releases baseline if ownership is not implemented
+  assert.equal(await exact,false);
 });
 
 test('restore confirmation cannot authorize another connected session with the same SKU/firmware',async()=>{
