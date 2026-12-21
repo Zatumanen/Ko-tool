@@ -92,7 +92,7 @@ export function createBackupRestoreController({
 
   let restoreSource=null;
   let restorePlan=null;
-  let restoreSelectionRequest=0;
+  let restoreSelectionRequest=0,restoreConfirmation=null;
   let selectedRecoveryId=null;
   let recoveryDownloadView=0,recoveryDownloadPending=false,recoveryDownloadProgress=null;
   let busy=false;
@@ -618,21 +618,41 @@ export function createBackupRestoreController({
     return{kind:'tar',file,project,data,preflight,sessionToken};
   };
 
+  const invalidateRestorePreflight=()=>{
+    const hadPlan=!!restorePlan;
+    ++restoreSelectionRequest;
+    restoreConfirmation?.abort();
+    restoreSource=null;restorePlan=null;
+    if(restoreInput)restoreInput.value='';
+    restoreProjectSelect.innerHTML='';
+    restoreProjectSelect.hidden=true;
+    renderRestorePlan(null);
+    if(hadPlan&&!busy&&backupProgress.detail==='RESTORE PLAN READY · NO DEVICE WRITES')
+      updateBackupProgress('RESTORE PLAN EXPIRED',{
+        detail:'DEVICE CONNECTION CHANGED · SELECT THE RESTORE FILE AGAIN',percent:0
+      },'cancelled');
+  };
+
   const onRestoreFile=async file=>{
     restoreSource=null;restorePlan=null;
     restoreProjectSelect.innerHTML='';
     restoreProjectSelect.hidden=true;
     renderRestorePlan(null);
     if(!file)return;
+    const request=++restoreSelectionRequest;
     const sessionToken=captureBatchSession();
+    const isCurrent=()=>request===restoreSelectionRequest;
     setBusy(true);setDialogProgress('READING BACKUP',15);
     try{
       if(/\.tar$/i.test(file.name)){
-        restorePlan=await prepareTarRestore(file,sessionToken);
-        restoreSource=restorePlan;
+        const plan=await prepareTarRestore(file,sessionToken);
+        if(!isCurrent())return;
+        assertBatchSession(sessionToken);
+        restorePlan=restoreSource=plan;
         renderRestorePlan(restorePlan);
       }else if(/\.zip$/i.test(file.name)){
         const bundle=await readEpBackupBundleFile(file);
+        if(!isCurrent())return;
         assertBatchSession(sessionToken);
         restoreSource={kind:'bundle',bundle,file,sessionToken};
         for(const project of bundle.projects){
@@ -647,11 +667,18 @@ export function createBackupRestoreController({
           :bundle.projects[0].number;
         restoreProjectSelect.value=selected;
         const plan=await authoritativeBundlePlan(bundle,selected,sessionToken);
+        if(!isCurrent())return;
+        assertBatchSession(sessionToken);
         restorePlan={kind:'bundle',bundle,project:selected,plan,sessionToken};
         renderRestorePlan(restorePlan);
       }else throw new Error('Choose a project .tar or SpeedUpperCut .zip backup.');
       updateBackupProgress('RESULT',{detail:'RESTORE PLAN READY · NO DEVICE WRITES'},'done');
-    }finally{hideGlobalProgress();setBusy(false);}
+    }catch(error){
+      if(isCurrent())throw error;
+    }finally{
+      if(isCurrent())hideGlobalProgress();
+      setBusy(false);
+    }
   };
 
   const onOfficialPakPreview=async file=>{
@@ -845,14 +872,24 @@ export function createBackupRestoreController({
   };
 
   const executeRestore=async()=>{
-    if(!restorePlan||restoreButton.disabled)return;
+    if(!restorePlan||restoreButton.disabled||restoreConfirmation)return;
     const approvedPlan=restorePlan;
     const sessionToken=approvedPlan.sessionToken;
     const project=approvedPlan.project;
-    const ok=await confirmAction(
-      'Restore P'+project+'? Project writes are checkpointed. Sample restore only fills empty slots and never overwrites conflicts.'
-    );
-    if(!ok)return;
+    // Don't present an obsolete plan as the current device's confirmation.
+    assertBatchSession(sessionToken);
+    const approval=new AbortController();
+    restoreConfirmation=approval;
+    let ok;
+    try{
+      ok=await confirmAction(
+        'Restore P'+project+'? Project writes are checkpointed. Sample restore only fills empty slots and never overwrites conflicts.',
+        {signal:approval.signal}
+      );
+    }finally{
+      if(restoreConfirmation===approval)restoreConfirmation=null;
+    }
+    if(!ok||approval.signal.aborted)return;
     assertBatchSession(sessionToken);
     if(restorePlan!==approvedPlan)throw new Error('Restore plan changed during confirmation.');
     setBusy(true);setDialogProgress('RESTORE PRECHECK',5);
@@ -1099,7 +1136,7 @@ export function createBackupRestoreController({
   renderRestorePlan(null);
   renderRecoveryDetail(null);
   return Object.freeze({
-    open,close,discardPreparedBackup,refreshRecovery,onRestoreFile,executeRestore,
+    open,close,discardPreparedBackup,invalidateRestorePreflight,refreshRecovery,onRestoreFile,executeRestore,
     getState:()=>Object.freeze({
       busy,
       restoreKind:restorePlan?.kind||null,
