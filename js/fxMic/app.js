@@ -34,11 +34,23 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
   const p=currentPreset();if(previewCoverage(p).playable)audio.update(p);else audio.stop();render();
  }
  function editConfig(edit){const next=store.snapshot();edit(next.config);changed(next);}
- function editPreset(edit){editConfig(c=>{
+ function editPreset(edit,commit=changed){
+  const next=store.snapshot(),c=next.config;
   c.presets??=[];let i=c.presets.findIndex((p,j)=>(p.pos??j)===selected);
   if(i<0){c.presets.push(currentPreset());i=c.presets.length-1;}
   const replacement=edit(c.presets[i]);if(replacement)c.presets[i]=replacement;
- });}
+  commit(next);
+ }
+ function commitPresetText(next){
+  // A blur from clicking another control must not replace the click target.
+  try{recordChange(next);}catch(error){render();throw error;}
+  const preset=currentPreset(),card=q('[data-select-preset="'+selected+'"]');
+  card.querySelector('strong').textContent=preset.name||'Empty preset';
+  card.querySelector('small').textContent=preset.list.length+' FX rows';
+  q('[data-action="undo"]').disabled=false;
+  q('[data-config]').value=configText(next.config);
+  q('.fx-budget').innerHTML=packBudget(validatePack(next));
+ }
  async function run(action){const token=lifecycle;try{error='';await action(token);if(token===lifecycle)updateStatus();}catch(e){if(token===lifecycle){error=e.message||String(e);updateStatus();}}}
  const ensureActive=token=>{if(!opened||token!==lifecycle)throw Error('Window closed during operation');};
  function download(blob,name){const url=URL.createObjectURL(blob),a=doc.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -348,8 +360,8 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    q('.fx-budget').innerHTML=packBudget(validatePack(next));
    return;
   }
-  if(el.matches('[data-preset-name]')){editPreset(p=>{p.name=el.value;});return;}
-  if(el.matches('[data-preset-comment]')){editPreset(p=>{p.comment=el.value;});return;}
+  if(el.matches('[data-preset-name]')){editPreset(p=>{p.name=el.value;},commitPresetText);return;}
+  if(el.matches('[data-preset-comment]')){editPreset(p=>{p.comment=el.value;},commitPresetText);return;}
   if(el.matches('[data-preset]')){audio.stop();selected=Number(el.value);render();return;}
   if(el.matches('[data-local]')){selectedLocal=el.value;render();return;}
   if(el.matches('[data-preview-slot]')){audio.stop();previewSlot=Number(el.value);render();return;}
