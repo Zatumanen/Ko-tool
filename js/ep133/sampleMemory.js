@@ -200,7 +200,13 @@ export function createSampleMemory({
       });
     }
   };
+  const cancelPendingNameClick=()=>{
+    if(pendingNameClickTimer==null)return;
+    clearTimeout(pendingNameClickTimer);
+    pendingNameClickTimer=null;
+  };
   const setSelection=(ids,activeId,{preview=false,navigate=true,anchor=true}={})=>{
+    cancelPendingNameClick();
     const valid=[...new Set((ids||[]).map(Number).filter(id=>Number.isInteger(id)&&id>=1&&id<=EP_SAMPLE_SLOT_COUNT))];
     if(!valid.length){
       selectedId=null;selectedIds=new Set();selectionAnchor=null;render();onSelect?.(null);return;
@@ -237,6 +243,7 @@ export function createSampleMemory({
     setSelection([slot.id],slot.id,{preview:!!slot.file});
   };
   const syncSearch=()=>{
+    cancelPendingNameClick();
     const q=query();
     if(!q){
       searchCursorId=null;
@@ -325,6 +332,7 @@ export function createSampleMemory({
         clearTabHover();
       });
       button.addEventListener('click',()=>{
+        cancelPendingNameClick();
         activeTab=Number(button.dataset.tab);
         renderTabs();
         const tab=sampleTabs[activeTab];
@@ -343,6 +351,7 @@ export function createSampleMemory({
   };
 
   const startRename=slot=>{
+    cancelPendingNameClick();
     if(!slot?.file||selectedIds.size>1)return false;
     if(!mutationsEnabled){
       onUserError?.('SAMPLE RENAME UNAVAILABLE.',new Error('Wait until the sample library finishes synchronizing and no FILE operation is active.'));
@@ -470,25 +479,20 @@ export function createSampleMemory({
           // A click selecting a row rerenders the input. Deferring an ordinary
           // click briefly keeps it alive for the native dblclick/rename event.
           // Modifier-assisted multi-selection is immediate.
-          if(pendingNameClickTimer!=null){
-            clearTimeout(pendingNameClickTimer);pendingNameClickTimer=null;
-          }
+          cancelPendingNameClick();
           const modifiers={ctrlKey:event.ctrlKey,metaKey:event.metaKey,shiftKey:event.shiftKey};
           if(modifiers.ctrlKey||modifiers.metaKey||modifiers.shiftKey){
             selectClick(slot,modifiers);
           }else{
             pendingNameClickTimer=setTimeout(()=>{
               pendingNameClickTimer=null;
-              if(editingId!==slot.id)selectClick(slot,modifiers);
+              // Do not reselect a replacement occupant or a hidden library.
+              if(editingId===null&&slots[slot.id-1]===slot&&listEl.offsetParent!==null)
+                selectClick(slot,modifiers);
             },240);
           }
         });
-        nameInput.addEventListener('dblclick',event=>{
-          if(pendingNameClickTimer!=null){
-            clearTimeout(pendingNameClickTimer);pendingNameClickTimer=null;
-          }
-          beginRename(event);
-        });
+        nameInput.addEventListener('dblclick',beginRename);
         if(editingId===slot.id){
           nameInput.readOnly=false;
           nameInput.addEventListener('input',()=>{editingValue=nameInput.value;});
@@ -545,6 +549,7 @@ export function createSampleMemory({
 
       row.addEventListener('dragstart',event=>{
         if(!mutationsEnabled||!slot.file){event.preventDefault();return;}
+        cancelPendingNameClick();
         if(!selectedIds.has(slot.id)){
           selectedIds=new Set([slot.id]);
           selectedId=slot.id;
@@ -717,6 +722,7 @@ export function createSampleMemory({
 
   const projection={
     setSlots(next){
+      cancelPendingNameClick();
       slots=Array.isArray(next)&&next.length?next:createSampleSlots([]);
       selectedId=null;selectedIds=new Set();selectionAnchor=null;previewingId=null;searchCursorId=null;
       activeTab=Math.min(activeTab,Math.max(0,sampleTabs.length-1));

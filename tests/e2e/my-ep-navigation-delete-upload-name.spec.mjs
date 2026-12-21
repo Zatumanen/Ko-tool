@@ -428,3 +428,36 @@ test('rapid My EP sample selection stops the acknowledged preview and skips the 
  await expect.poll(playback).toEqual([[1,7],[2,7],[1,10]]);
  await expect(page.locator('[data-slot="10"]')).toHaveClass(/selected/);
 });
+
+test('an older readonly name click cannot override a newer slot selection',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await open(page);
+ // Keep exactly the existing double-click disambiguation timer pending while
+ // using two real browser clicks. Complete it only after the newer choice.
+ await page.evaluate(()=>{
+   const schedule=window.setTimeout.bind(window),cancel=window.clearTimeout.bind(window);
+   const pending=new Map();
+   let token=-1;
+   window.setTimeout=(callback,delay,...args)=>{
+     if(delay!==240)return schedule(callback,delay,...args);
+     pending.set(token,()=>callback(...args));
+     return token--;
+   };
+   window.clearTimeout=id=>pending.has(id)?pending.delete(id):cancel(id);
+   window.__nameClickTest={pending,flush(){
+     for(const [id,callback] of [...pending])if(pending.delete(id))callback();
+   }};
+ });
+ const first=page.locator('[data-slot="7"]');
+ const next=page.locator('[data-slot="9"]');
+ await first.locator('[data-name-input]').click();
+ expect(await page.evaluate(()=>window.__nameClickTest.pending.size)).toBe(1);
+ await next.locator('.ep133-sample-number').click();
+ await expect(next).toHaveAttribute('aria-selected','true');
+ const midiBefore=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+ await page.evaluate(()=>window.__nameClickTest.flush());
+ await expect(next).toHaveAttribute('aria-selected','true');
+ await expect(first).toHaveAttribute('aria-selected','false');
+ const sent=await page.evaluate(from=>window.__fakeEp.requestLog.slice(from),midiBefore);
+ expect(sent.some(item=>item.command===5&&item.sub===5)).toBe(false);
+});
