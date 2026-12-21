@@ -50,7 +50,7 @@ export function normalizeBackupScope(scope){
 }
 
 export async function createEpBackupBundle({
-  scope,device,activeProject=null,projects=[],samples=[],createdAt=new Date()
+  scope,device,activeProject=null,projects=[],samples=[],createdAt=new Date(),shouldCancel
 }={}){
   const normalizedScope=normalizeBackupScope(scope);
   const timestamp=(createdAt instanceof Date?createdAt:new Date(createdAt)).toISOString();
@@ -108,7 +108,7 @@ export async function createEpBackupBundle({
     samples:sampleRecords
   };
   files.unshift({path:'manifest.json',blob:jsonBlob(manifest)});
-  return{blob:await createZip(files),manifest};
+  return{blob:await createZip(files,{shouldCancel}),manifest};
 }
 
 export function parseStoredZip(value){

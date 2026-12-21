@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "8db26e796617f672d6ef5d3708540b3528cff9cd",
-    "TESTED_SHA": "8db26e796617f672d6ef5d3708540b3528cff9cd",
-    "MERGED_SHA": "8db26e796617f672d6ef5d3708540b3528cff9cd",
+    "SOURCE_SHA": "3bd593a608b8b9911de66ac9336ab5b7338d1d5d",
+    "TESTED_SHA": "3bd593a608b8b9911de66ac9336ab5b7338d1d5d",
+    "MERGED_SHA": "3bd593a608b8b9911de66ac9336ab5b7338d1d5d",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50734566398",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/246",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50735872610",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/247",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -288,13 +288,13 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "a1af36560d7fbc91b028c93c2cd09e58a95c9d53",
+        "baseSha": "a35af7559dcf48a186a05875d2987db2a13322f2",
         "tests": [
           "tests/e2e/backup-dialog-progress.spec.mjs",
-          "tests/official-pak-export.test.mjs",
-          "tests/backup-restore-session-approval.test.mjs"
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "Chromium verifies no incomplete project sample ZIP or pre-refusal official PAK file reads on unverified OS, while whole ZIP includes both fake samples and verified backup paths still work. No physical writes or restore acceptance."
+        "note": "Chromium cancel during local ZIP or PAK packing finishes current held member, avoids subsequent members, preserves snapshot counts and never calls save or FILE writes. Existing regular export and restore unit behavior untouched."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -349,19 +349,20 @@
         "js/zip.js",
         "tests/resampler-zip.test.mjs",
         "tests/e2e/backup-dialog-progress.spec.mjs",
-        "tests/backup-restore-session-approval.test.mjs"
+        "tests/backup-restore-session-approval.test.mjs",
+        "tests/backup-bundle.test.mjs"
       ],
       "verification": "physical interchange acceptance remains separate.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "a1af36560d7fbc91b028c93c2cd09e58a95c9d53",
+        "baseSha": "a35af7559dcf48a186a05875d2987db2a13322f2",
         "tests": [
           "tests/e2e/backup-dialog-progress.spec.mjs",
-          "tests/official-pak-export.test.mjs",
-          "tests/backup-restore-session-approval.test.mjs"
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "Chromium verifies no incomplete project sample ZIP or pre-refusal official PAK file reads on unverified OS, while whole ZIP includes both fake samples and verified backup paths still work. No physical writes or restore acceptance."
+        "note": "Chromium cancel during local ZIP or PAK packing finishes current held member, avoids subsequent members, preserves snapshot counts and never calls save or FILE writes. Existing regular export and restore unit behavior untouched."
       }
     },
     {
@@ -400,18 +401,19 @@
         "tests/e2e/project-recovery-delete.spec.mjs",
         "tests/project-recovery.test.mjs",
         "tests/official-pak-export.test.mjs",
-        "tests/backup-restore-session-approval.test.mjs"
+        "tests/backup-restore-session-approval.test.mjs",
+        "tests/backup-bundle.test.mjs"
       ],
       "verification": "**offline integrity staging only, Restore disabled**.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "a1af36560d7fbc91b028c93c2cd09e58a95c9d53",
+        "baseSha": "a35af7559dcf48a186a05875d2987db2a13322f2",
         "tests": [
           "tests/e2e/backup-dialog-progress.spec.mjs",
-          "tests/official-pak-export.test.mjs",
-          "tests/backup-restore-session-approval.test.mjs"
+          "tests/backup-bundle.test.mjs",
+          "tests/official-pak-export.test.mjs"
         ],
-        "note": "Chromium verifies no incomplete project sample ZIP or pre-refusal official PAK file reads on unverified OS, while whole ZIP includes both fake samples and verified backup paths still work. No physical writes or restore acceptance."
+        "note": "Chromium cancel during local ZIP or PAK packing finishes current held member, avoids subsequent members, preserves snapshot counts and never calls save or FILE writes. Existing regular export and restore unit behavior untouched."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
