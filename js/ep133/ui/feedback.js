@@ -8,9 +8,11 @@ export function createFeedbackController({
   confirmOk,
   confirmCancel
 }={}){
-  let confirmResolver=null;
+  let confirmResolver=null,progressRevision=0;
+  const getGlobalProgressRevision=()=>progressRevision;
 
   const setGlobalProgress=(label,progress)=>{
+    progressRevision++;
     if(!globalProgress)return;
     const value=Math.max(0,Math.min(100,Number(progress)||0));
     globalProgress.hidden=false;
@@ -20,6 +22,7 @@ export function createFeedbackController({
   };
 
   const hideGlobalProgress=()=>{
+    progressRevision++;
     if(globalProgress)globalProgress.hidden=true;
     if(globalProgressFill)globalProgressFill.style.width='0%';
     if(globalProgressText)globalProgressText.textContent='0%';
@@ -50,5 +53,5 @@ export function createFeedbackController({
   confirmOk?.addEventListener('click',()=>resolveConfirm(true));
   confirmCancel?.addEventListener('click',()=>resolveConfirm(false));
 
-  return{setGlobalProgress,hideGlobalProgress,confirmAction,resolveConfirm};
+  return{setGlobalProgress,hideGlobalProgress,getGlobalProgressRevision,confirmAction,resolveConfirm};
 }

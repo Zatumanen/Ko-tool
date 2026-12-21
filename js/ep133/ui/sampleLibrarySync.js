@@ -7,7 +7,7 @@ export function createSampleLibrarySyncController({
   withFileTransaction,listDirectory,getFileMetadata,
   setSynchronized,setMetadataHydrating,
   updateMutationAvailability,closeProperties,
-  setGlobalProgress,hideGlobalProgress,renderDeviceStats,setStatus,
+  setGlobalProgress,hideGlobalProgress,getGlobalProgressRevision=()=>null,renderDeviceStats,setStatus,
   reportError,logTechnical,
   scheduleHide=(callback,delay)=>setTimeout(callback,delay)
 }={}){
@@ -22,6 +22,11 @@ export function createSampleLibrarySyncController({
     const sessionToken=captureBatchSession();
     const preferredSelectedId=memory.getSelected()?.id||null;
     const preferredTabIndex=memory.getActiveTab();
+    let lastProgressRevision=null;
+    const showSyncProgress=(label,value)=>{
+      setGlobalProgress(label,value);
+      lastProgressRevision=getGlobalProgressRevision();
+    };
     let lastListPage=null;
     let previewRootEntries=[];
     const streamedSoundEntries=[];
@@ -36,7 +41,7 @@ export function createSampleLibrarySyncController({
       assertCurrent();
       lastListPage=progress;
       if(progress.done)return;
-      setGlobalProgress('SOUNDS · '+progress.total+' FILES · PAGE '+(progress.page+1),4);
+      showSyncProgress('SOUNDS · '+progress.total+' FILES · PAGE '+(progress.page+1),4);
       setStatus('READING SAMPLE LIBRARY · '+progress.total+' FILES');
     };
     // Official EP Sample Tool emits each FILE_LIST item and paints groups of
@@ -55,7 +60,7 @@ export function createSampleLibrarySyncController({
     setMetadataHydrating(false);
     updateMutationAvailability();
     closeProperties();
-    setGlobalProgress('SYNC',0);
+    showSyncProgress('SYNC',0);
 
     try{
       memory.setTabs(activeDeviceProfile.fallbackTabs);
@@ -83,10 +88,10 @@ export function createSampleLibrarySyncController({
       assertCurrent();
 
       sampleStore.setSoundsParentId(soundsParentId);
-      setGlobalProgress('SYNC',4);
+      showSyncProgress('SYNC',4);
       sampleStore.replaceFiles([...rootEntries,...soundEntries]);
       renderDeviceStats({},sampleStore.countOccupied());
-      setGlobalProgress('SYNC',8);
+      showSyncProgress('SYNC',8);
       sampleStore.setSoundsMetadata(soundsMetadata);
 
       const activeTabs=resolveSampleTabs(soundsMetadata?.tabs,activeDeviceProfile.fallbackTabs);
@@ -112,7 +117,7 @@ export function createSampleLibrarySyncController({
       setMetadataHydrating(pending.length>0);
       setSynchronized(true);
       updateMutationAvailability();
-      setGlobalProgress('SYNC',8+(loaded/Math.max(1,occupied.length))*92);
+      showSyncProgress('SYNC',8+(loaded/Math.max(1,occupied.length))*92);
       if(pending.length)
         setStatus('SYNCED · '+occupied.length+' SAMPLES · LOADING '+pending.length+' METADATA · '+cached+' CACHED');
 
@@ -127,14 +132,14 @@ export function createSampleLibrarySyncController({
         }
         assertCurrent();
         loaded+=1;
-        setGlobalProgress('SYNC',8+(loaded/Math.max(1,occupied.length))*92);
+        showSyncProgress('SYNC',8+(loaded/Math.max(1,occupied.length))*92);
         if(loaded%8===0)await new Promise(resolve=>setTimeout(resolve,0));
       }
 
       assertCurrent();
       setMetadataHydrating(false);
       updateMutationAvailability();
-      setGlobalProgress('SYNC',100);
+      showSyncProgress('SYNC',100);
       setStatus('SYNCED · '+occupied.length+' SAMPLES');
     }catch(error){
       if(!isCurrent())return;
@@ -155,7 +160,9 @@ export function createSampleLibrarySyncController({
       setStatus('SAMPLE LIBRARY READ FAILED');
       reportError('COULD NOT READ EP SAMPLE LIBRARY.',error);
     }finally{
-      if(isCurrent())scheduleHide(hideGlobalProgress,180);
+      if(isCurrent())scheduleHide(()=>{
+        if(isCurrent()&&getGlobalProgressRevision()===lastProgressRevision)hideGlobalProgress();
+      },180);
     }
   };
 
