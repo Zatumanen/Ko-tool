@@ -950,26 +950,34 @@ test('sample copy controller preserves GET metadata PUT sync FILE_INFO commit or
   assert.ok(getIndex>=0&&metaIndex>getIndex&&uploadIndex>metaIndex&&syncIndex>uploadIndex&&infoIndex>syncIndex);
 });
 
-test('sample copy controller rolls created destinations back in reverse order and resyncs after failure',async()=>{
+for(const rollback of ['confirmed','unknown-ack','still-listed'])test('sample copy controller '+(rollback==='confirmed'?'rolls reverified destinations back in reverse order':rollback==='still-listed'?'stops other cleanup after DELETE ACK but occupied LIST':'stops other cleanup after ambiguous DELETE')+' and resyncs after failure',async()=>{
+  const ambiguousRollback=rollback!=='confirmed';
   const actions=[],sampleStore=createSampleStore();
-  sampleStore.replaceFiles([{nodeId:1000,fileName:'/sounds',fileType:'folder'},{nodeId:7,fileName:'/sounds/one',fileType:'file',fileSize:2,isReadable:true,isWritable:true,isDeletable:true,isMovable:true,isPlayable:true},{nodeId:9,fileName:'/sounds/two',fileType:'file',fileSize:2,isReadable:true,isWritable:true,isDeletable:true,isMovable:true,isPlayable:true}]);
-  const source7=sampleStore.getSlot(7),source9=sampleStore.getSlot(9);let uploadCount=0;
+  sampleStore.replaceFiles([{nodeId:1000,fileName:'/sounds',fileType:'folder'},{nodeId:7,fileName:'/sounds/one',fileType:'file',fileSize:2,isReadable:true,isWritable:true,isDeletable:true,isMovable:true,isPlayable:true},{nodeId:9,fileName:'/sounds/two',fileType:'file',fileSize:2,isReadable:true,isWritable:true,isDeletable:true,isMovable:true,isPlayable:true},{nodeId:11,fileName:'/sounds/three',fileType:'file',fileSize:2,isReadable:true,isWritable:true,isDeletable:true}]);
+  const source7=sampleStore.getSlot(7),source9=sampleStore.getSlot(9),source11=sampleStore.getSlot(11);let uploadCount=0;
   const controller=createSampleCopyController({
     sampleStore,getSoundsParentId:()=>1000,getSoundsMetadata:()=>({free_space_in_bytes:100}),getActiveDeviceProfile:()=>({playModes:[],advancedSampleMetadataWrites:true}),
     isConnected:()=>true,captureBatchSession:()=> 'session-a',assertBatchSession(){},getDeviceSessionToken:()=> 'session-a',setMutating(){},setGlobalProgress(){},hideGlobalProgress(){},
-    assertSlotsEmpty:async()=>{},refreshSoundsRuntimeMetadata:async()=>({free_space_in_bytes:100}),
-    getFile:async id=>({name:'source-'+id,data:Uint8Array.from([1,2])}),getFileMetadata:async id=>({name:'source-'+id}),prepareSampleTransferMetadata:x=>({...x}),createTransferFileName:(s,t)=>'mv'+s+'_'+t,
-    uploadSampleToSlot:async options=>{uploadCount++;options.onCreated?.(options.destinationId);actions.push(['upload',options.destinationId]);if(uploadCount===2)throw new Error('second copy failed');return options.destinationId;},
+    assertSlotsEmpty:async()=>{},listDirectory:async(parent,path)=>{
+      assert.deepEqual([parent,path],[1000,'/sounds']);
+      const id=actions.filter(([kind])=>kind==='delete').at(-1)[1];
+      actions.push(['absence',id]);
+      return rollback==='still-listed'?[{nodeId:id,fileName:'/sounds/still-present',fileType:'file'}]:[];
+    },refreshSoundsRuntimeMetadata:async()=>({free_space_in_bytes:100}),
+    getFile:async id=>({name:'source-'+id,data:Uint8Array.from([1,2])}),getFileMetadata:async id=>({name:'source-'+({8:7,10:9}[id]||id)}),prepareSampleTransferMetadata:x=>({...x}),createTransferFileName:(s,t)=>'mv'+s+'_'+t,
+    uploadSampleToSlot:async options=>{uploadCount++;actions.push(['upload',options.destinationId]);options.onCreated?.(options.destinationId);if(uploadCount===3)throw new Error('third copy failed');return options.destinationId;},
     waitForMetadataUpdate:()=>Promise.resolve(null),syncMetadataAfterMutation:async()=>{},
-    getFileInfo:async id=>({nodeId:id,parentId:1000,fileName:'copy'+id,fileSize:2,flags:1}),fileItemFromInfo:info=>({nodeId:info.nodeId,fileName:'/sounds/'+info.fileName,fileType:'file',fileSize:2}),
-    prepareSampleLocalMetadata:x=>({...x}),renderDeviceStats(){},deleteFile:async id=>actions.push(['delete',id]),readDevice:async()=>actions.push(['resync']),logTechnical(){}
+    getFileInfo:async id=>({nodeId:id,parentId:1000,fileName:id===8?'mv7_8':'mv9_10',fileSize:2,flags:1}),fileItemFromInfo:info=>({nodeId:info.nodeId,fileName:'/sounds/'+info.fileName,fileType:'file',fileSize:2,isDeletable:true}),
+    prepareSampleLocalMetadata:x=>({...x}),renderDeviceStats(){},deleteFile:async(id,options)=>{assert.equal(options.canDispatchObservedCopyRollback(),true);actions.push(['delete',id]);if(rollback==='unknown-ack')throw new Error('Passive DELETE ACK lost');},readDevice:async()=>actions.push(['resync']),logTechnical(){}
   });
-  await assert.rejects(()=>controller.copyTransfer(
-    [{sourceId:7,targetId:8},{sourceId:9,targetId:10}],
-    new Map([[7,source7],[9,source9]]),[source7,source9]
-  ),/second copy failed/);
-  assert.deepEqual(actions.filter(x=>x[0]==='delete'),[['delete',10],['delete',8]]);
-  assert.equal(sampleStore.getSlot(8).file,null);assert.equal(sampleStore.getSlot(10).file,null);
+  const outcome=await controller.copyTransfer(
+    [{sourceId:7,targetId:8},{sourceId:9,targetId:10},{sourceId:11,targetId:12}],
+    new Map([[7,source7],[9,source9],[11,source11]]),[source7,source9,source11]
+  ).catch(error=>error);
+  assert.deepEqual(actions.filter(x=>x[0]==='delete'),ambiguousRollback?[['delete',10]]:[['delete',10],['delete',8]]);
+  assert.match(outcome?.message||'',ambiguousRollback?/third copy failed.*cleanup was not confirmed for slots 010/:/third copy failed.*012 were not automatically deleted/);
+  assert.equal(!!sampleStore.getSlot(8).file,ambiguousRollback);assert.equal(!!sampleStore.getSlot(10).file,ambiguousRollback);
+  assert.deepEqual(actions.filter(x=>x[0]==='absence'),rollback==='unknown-ack'?[]:rollback==='confirmed'?[['absence',10],['absence',8]]:[['absence',10]]);
   assert.equal(actions.filter(x=>x[0]==='resync').length,1);
 });
 

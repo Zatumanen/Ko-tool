@@ -476,6 +476,7 @@ export function createEpWorkspace({
     captureBatchSession,assertBatchSession,logTechnical
   });
   onFileEvent(event=>{
+    sampleCopyController.observeFileEvent(event);
     void fileEventController.handleFileEvent(event);
     devicePadSelectionController.handleFileEvent(event);
   });

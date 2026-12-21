@@ -98,7 +98,12 @@
         "tests/property-dispatch-fence-queue.test.mjs",
         "tests/property-dispatch-fence-paged.test.mjs",
         "tests/property-prejournal-fence.test.mjs",
-        "tests/e2e/my-ep-download-save-authority.spec.mjs"
+        "tests/e2e/my-ep-download-save-authority.spec.mjs",
+        "js/ep133/ui/sampleCopyController.js",
+        "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+        "tests/copy-rollback-occupant-passive.test.mjs",
+        "tests/copy-rollback-dispatch-queue.test.mjs",
+        "tests/copy-rollback-dispatch-init.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
@@ -107,11 +112,15 @@
       "evidenceUpdate": {
         "baseSha": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
         "tests": [
+          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/copy-rollback-dispatch-queue.test.mjs",
+          "tests/copy-rollback-dispatch-init.test.mjs",
           "tests/e2e/my-ep-download-save-authority.spec.mjs",
           "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
           "tests/sample-download-name.test.mjs"
         ],
-        "note": "Single WAV native save refusal no longer falls back after picker/writer attempt. Unavailable picker and known expired activation still use the normal browser handoff. Real local Chromium/Fake EP confirms no second destination, unchanged original PCM, and session guard persists in batch."
+        "note": "COPY rollback alone confirms a previous destination with timely observation and authoritative path, metadata and PCM; preserves unproven or changed targets. Existing strict FILE request admission/readback and normal DELETE stay unchanged. A COPY rollback veto checks again at actual first native DELETE before any TX; acknowledged DELETE must pass authoritative same-directory absence readback before cleanup is reported. No atomic protection for an unobserved change, actual HIL, or new authorization. Native WAV save also surfaces refusal without a second destination."
       }
     },
     {
@@ -148,22 +157,26 @@
         "tests/property-dispatch-fence-init.test.mjs",
         "tests/property-dispatch-fence-queue.test.mjs",
         "tests/property-dispatch-fence-paged.test.mjs",
-        "tests/property-prejournal-fence.test.mjs"
+        "tests/property-prejournal-fence.test.mjs",
+        "js/ep133/ui/sampleCopyController.js",
+        "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+        "tests/copy-rollback-occupant-passive.test.mjs",
+        "tests/copy-rollback-dispatch-queue.test.mjs",
+        "tests/copy-rollback-dispatch-init.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "9a038b259009ed0eae611d87d814c8863e5da30b",
+        "baseSha": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
         "tests": [
-          "tests/property-dispatch-fence-init.test.mjs",
-          "tests/property-dispatch-fence-queue.test.mjs",
-          "tests/property-dispatch-fence-paged.test.mjs",
-          "tests/property-replacement-intent-observation.test.mjs",
-          "tests/ep133.test.mjs",
-          "tests/property-prejournal-fence.test.mjs"
+          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/copy-rollback-dispatch-queue.test.mjs",
+          "tests/copy-rollback-dispatch-init.test.mjs",
+          "tests/property-dispatch-fence-init.test.mjs"
         ],
-        "note": "Property-only validator checks known observed occupant at first queued native SET or paged INIT. Passive counter tests preserve other requests, begun page streams and strict readback. No journal relaxation, firmware permission, native atomic compare-and-set, actual HIL or uncertain send classification. Same opt-in check also retires an already obsolete intent before its MUTATE phase opens, without changing recovery classification."
+        "note": "COPY rollback alone confirms a previous destination with timely observation and authoritative path, metadata and PCM; preserves unproven or changed targets. Existing strict FILE request admission/readback and normal DELETE stay unchanged. A COPY rollback veto checks again at actual first native DELETE before any TX; acknowledged DELETE must pass authoritative same-directory absence readback before cleanup is reported. No atomic protection for an unobserved change, actual HIL, or new authorization. Other mutations are unchanged."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -211,7 +224,14 @@
         "js/ep133/sampleFilesystem.js",
         "tests/sample-upload-name-normalization.test.mjs",
         "tests/sample-copy-pcm-readback.test.mjs",
-        "tests/e2e/sample-copy-source-freshness.spec.mjs"
+        "tests/e2e/sample-copy-source-freshness.spec.mjs",
+        "js/ep133/device.js",
+        "js/ep133/fileTransport.js",
+        "js/ep133/ui/createEpWorkspace.js",
+        "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+        "tests/copy-rollback-occupant-passive.test.mjs",
+        "tests/copy-rollback-dispatch-queue.test.mjs",
+        "tests/copy-rollback-dispatch-init.test.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
@@ -219,11 +239,15 @@
       "evidenceUpdate": {
         "baseSha": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
         "tests": [
+          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/copy-rollback-dispatch-queue.test.mjs",
+          "tests/copy-rollback-dispatch-init.test.mjs",
           "tests/sample-copy-pcm-readback.test.mjs",
           "tests/e2e/sample-copy-pcm-readback.spec.mjs",
           "tests/e2e/sample-copy-source-freshness.spec.mjs"
         ],
-        "note": "Current device CRC mismatch with captured jointly verified source stops COPY before PUT. Fake EP actual drop handler and passive Node; empty destination and final PCM safeguards unchanged, with no claims of atomic identity or HIL."
+        "note": "COPY rollback alone confirms a previous destination with timely observation and authoritative path, metadata and PCM; preserves unproven or changed targets. Existing strict FILE request admission/readback and normal DELETE stay unchanged. A COPY rollback veto checks again at actual first native DELETE before any TX; acknowledged DELETE must pass authoritative same-directory absence readback before cleanup is reported. No atomic protection for an unobserved change, actual HIL, or new authorization. A known source change stops before next PUT and keeps prior copies."
       }
     },
     {
@@ -397,23 +421,27 @@
         "tests/property-dispatch-fence-init.test.mjs",
         "tests/property-dispatch-fence-queue.test.mjs",
         "tests/property-dispatch-fence-paged.test.mjs",
-        "tests/property-prejournal-fence.test.mjs"
+        "tests/property-prejournal-fence.test.mjs",
+        "js/ep133/ui/sampleCopyController.js",
+        "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+        "tests/copy-rollback-occupant-passive.test.mjs",
+        "tests/copy-rollback-dispatch-queue.test.mjs",
+        "tests/copy-rollback-dispatch-init.test.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "9a038b259009ed0eae611d87d814c8863e5da30b",
+        "baseSha": "73e0057ac2c07524bbdf16c951b21dbc2d8916c4",
         "tests": [
-          "tests/property-dispatch-fence-init.test.mjs",
-          "tests/property-dispatch-fence-queue.test.mjs",
-          "tests/property-dispatch-fence-paged.test.mjs",
-          "tests/property-replacement-intent-observation.test.mjs",
-          "tests/ep133.test.mjs",
-          "tests/property-prejournal-fence.test.mjs"
+          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/copy-rollback-dispatch-queue.test.mjs",
+          "tests/copy-rollback-dispatch-init.test.mjs",
+          "tests/property-dispatch-fence-init.test.mjs"
         ],
-        "note": "Property-only validator checks known observed occupant at first queued native SET or paged INIT. Passive counter tests preserve other requests, begun page streams and strict readback. No journal relaxation, firmware permission, native atomic compare-and-set, actual HIL or uncertain send classification. Same opt-in check also retires an already obsolete intent before its MUTATE phase opens, without changing recovery classification."
+        "note": "COPY rollback alone confirms a previous destination with timely observation and authoritative path, metadata and PCM; preserves unproven or changed targets. Existing strict FILE request admission/readback and normal DELETE stay unchanged. A COPY rollback veto checks again at actual first native DELETE before any TX; acknowledged DELETE must pass authoritative same-directory absence readback before cleanup is reported. No atomic protection for an unobserved change, actual HIL, or new authorization. Other mutations are unchanged."
       }
     },
     {
