@@ -169,7 +169,7 @@ export function openSharedWaveformEditor(source,{
   const playbackTick=()=>{
     if(!audioSource)return;
     model.setPlayhead(currentPlaybackTime());
-    draw();
+    draw({syncControls:false});
     if(current().playhead>=current().selection.end){stopPlayback();return;}
     raf=requestAnimationFrame(playbackTick);
   };
@@ -196,7 +196,7 @@ export function openSharedWaveformEditor(source,{
       audioSource.buffer=sourceBuffer;gainNode.gain.value=previewGain();
       audioSource.connect(gainNode).connect(ctx.destination);
       playbackOffset=snapshot.playhead;playbackStartedAt=ctx.currentTime;
-      audioSource.onended=()=>{audioSource=null;cancelAnimationFrame(raf);model.setPlayhead(current().selection.end);draw();};
+      audioSource.onended=()=>{audioSource=null;cancelAnimationFrame(raf);model.setPlayhead(current().selection.end);draw({syncControls:false});};
       audioSource.start(0,playbackOffset,Math.max(.001,snapshot.selection.end-playbackOffset));
       pendingPlay=null;
       raf=requestAnimationFrame(playbackTick);
@@ -215,19 +215,21 @@ export function openSharedWaveformEditor(source,{
     chopRemoveButton.disabled=!(snapshot.chop.focusedCutIndex>0&&snapshot.chop.focusedCutIndex<snapshot.chop.cuts.length);
     chopExportButton.disabled=!allowExportChops||snapshot.chop.cuts.length<2||typeof onExportChops!=='function';
   };
-  const syncInputs=()=>{
-    const snapshot=current();
+  const syncInputs=snapshot=>{
     startInput.max=String(snapshot.totalDuration);endInput.max=String(snapshot.totalDuration);
     startInput.value=snapshot.selection.start.toFixed(3);endInput.value=snapshot.selection.end.toFixed(3);
-    playheadEl.textContent=formatTime(snapshot.playhead);durationEl.textContent=formatTime(snapshot.selection.duration);outputEl.textContent=formatTime(snapshot.selection.duration);
+    durationEl.textContent=formatTime(snapshot.selection.duration);outputEl.textContent=formatTime(snapshot.selection.duration);
     zoomInput.value=String(snapshot.zoom);zoomLabel.textContent=snapshot.zoom+'×';
     gainInput.value=String(snapshot.gainDb);gainLabel.textContent=(snapshot.gainDb>0?'+':'')+snapshot.gainDb.toFixed(snapshot.gainDb%1?1:0)+' dB';
     normalizeInput.checked=snapshot.normalize;updateChopUi();
   };
-  function draw(){
+  function draw({syncControls=true}={}){
     if(closed)return;
-    syncInputs();
-    const snapshot=current(),ratio=Math.max(1,window.devicePixelRatio||1),width=Math.max(320,Math.round(canvas.clientWidth||720)),height=Math.max(120,Math.round(canvas.clientHeight||180));
+    const snapshot=current();
+    // Transport-only updates must not replace a numeric draft before change.
+    if(syncControls)syncInputs(snapshot);
+    playheadEl.textContent=formatTime(snapshot.playhead);
+    const ratio=Math.max(1,window.devicePixelRatio||1),width=Math.max(320,Math.round(canvas.clientWidth||720)),height=Math.max(120,Math.round(canvas.clientHeight||180));
     if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);}
     const context=canvas.getContext('2d');context.setTransform(ratio,0,0,ratio,0,0);context.clearRect(0,0,width,height);context.fillStyle='#fff';context.fillRect(0,0,width,height);
     const view=model.viewRange(),peaks=buildWaveformPeaks(sourceBuffer,{start:view.start,end:view.end,bins:width}),xForTime=time=>(time-view.start)/(view.end-view.start)*width;

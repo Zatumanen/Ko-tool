@@ -19,7 +19,7 @@ const file=name=>{
 };
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
 
-function harness({readback,readbackError,changeSessionAt,repitch=false,hold=null,failPreparation=false,unsafeOnRead=false,failFinalization=false,rejectSlot=null}={}){
+function harness({readback,readbackError,changeSessionAt,changeSessionAtId=null,repitch=false,hold=null,failPreparation=false,unsafeOnRead=false,failFinalization=false,rejectSlot=null}={}){
   const store=createSampleStore(),events=[],timers=[],written=new Map(),pending=new Set();
   store.replaceFiles([{nodeId:1000,fileName:'/sounds',fileType:'folder'}]);
   let session='a',epoch=1,unsafe=false,time=0;
@@ -54,7 +54,7 @@ function harness({readback,readbackError,changeSessionAt,repitch=false,hold=null
       onProgress?.(0,written.get(id).data.length);
       if(hold)await hold.promise;
       time+=25;
-      if(changeSessionAt==='get')changeSession();
+      if(changeSessionAt==='get'&&(changeSessionAtId===null||id===changeSessionAtId))changeSession();
       if(unsafeOnRead){unsafe=true;session=null;}
       if(readbackError)throw readbackError;
       const data=readback===undefined?written.get(id).data.slice():typeof readback==='function'?readback(id):readback;
@@ -203,6 +203,30 @@ test('a later PCM failure preserves earlier successes and skips the remainder of
   assert.equal(h.store.getSlot(50).verification.file,'verified');
   assert.equal(h.store.getSlot(51).verification.file,'unverified');
   assert.equal(h.events.some(e=>e[0]==='delete'),false);
+  const receipt=h.events.find(e=>e[0]==='show-error')?.[1];
+  assert.equal(receipt,[
+    'COULD NOT UPLOAD:',
+    '• SLOT 051 · b.wav · DEVICE WRITE NOT VERIFIED',
+    '',
+    'VERIFIED (1):',
+    '• SLOT 050 · a.wav',
+    '',
+    'NOT ATTEMPTED (1):',
+    '• SLOT 052 · c.wav'
+  ].join('\n'));
+});
+
+test('a batch receipt on a replacement connection labels its verified slots as original',async()=>{
+  const h=harness({changeSessionAt:'get',changeSessionAtId:51});
+  const result=await h.run(['a.wav','b.wav','c.wav']);
+  assert.deepEqual(result.successes,[50]);
+  assert.equal(result.failures.length,1);
+  assert.deepEqual(h.events.filter(e=>e[0]==='put'),[['put',50],['put',51]]);
+  assert.equal(h.store.getSlot(50).file.name,'replacement');
+  const receipt=h.events.find(e=>e[0]==='show-error')?.[1];
+  assert.match(receipt,/EP CONNECTION CHANGED · SLOTS BELOW REFER TO THE ORIGINAL BATCH/);
+  assert.match(receipt,/VERIFIED \(1\):\n• SLOT 050 · a\.wav/);
+  assert.match(receipt,/NOT ATTEMPTED \(1\):\n• SLOT 052 · c\.wav/);
 });
 
 test('FILE events and hydration cannot promote an Upload with unverified PCM',async()=>{

@@ -376,3 +376,47 @@ for(const closed of [true,false])test('a refused chop picker starts fallback onl
   await expect(page.locator('#status-bar')).toContainText('Download requested');
  }
 });
+
+test('playing a waveform preserves an uncommitted numeric crop, then applies those samples',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#auto-trim').uncheck();
+ await page.locator('#audio-upload').setInputFiles({
+  name:'playing-crop.wav',mimeType:'audio/wav',buffer:wav16Mono(46875,46875*4)
+ });
+ await expect(page.locator('#preview-window')).toBeVisible({timeout:15000});
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ const start=page.locator('[data-waveform-start]'),end=page.locator('[data-waveform-end]');
+ const fullEnd=await end.inputValue();
+ await end.fill('9.999');
+ await end.press('Enter');
+ await expect(end).toBeFocused();
+ await expect(end).toHaveValue(fullEnd);
+ await end.fill('1.600');
+ await end.press('Tab');
+ await expect(page.locator('[data-waveform-duration]')).toHaveText('00:01.600');
+ await page.locator('[data-waveform-play]').click();
+ const head=page.locator('[data-waveform-playhead]');
+ await expect(head).not.toHaveText('00:00.000');
+ await start.fill('0.250');
+ const playback=await page.evaluate(async()=>{
+  const head=document.querySelector('[data-waveform-playhead]');
+  const before=head.textContent;
+  for(let frame=0;frame<4;frame++)await new Promise(requestAnimationFrame);
+  return {before,after:head.textContent,typed:document.querySelector('[data-waveform-start]').value};
+ });
+ expect(playback.after).not.toBe(playback.before);
+ expect(playback.typed).toBe('0.250');
+ await start.press('Tab');
+ await expect(page.locator('[data-waveform-duration]')).toHaveText('00:01.350');
+ await page.locator('[data-waveform-apply]').click();
+ await expect(page.locator('.result-item')).toHaveAttribute('data-edited','true');
+ const item=await page.evaluate(()=>{
+  const {result}=window.__speedUpperCutFiles.values().next().value;
+  return {crop:result.edit,frames:result.buffer.length,rate:result.buffer.sampleRate};
+ });
+ expect(item.crop.start).toBeCloseTo(.250,3);
+ expect(item.crop.end).toBeCloseTo(1.600,3);
+ expect(item.frames).toBe(Math.ceil(1.60*item.rate)-Math.floor(.25*item.rate));
+});

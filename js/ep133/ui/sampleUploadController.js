@@ -143,6 +143,7 @@ export function createSampleUploadController({
     const successes=[];
     const failures=[];
     const unverifiedSlots=new Set();
+    let attempted=0;
 
     try{
       // One independent guarded FILE transaction per sample. Other uploads
@@ -153,6 +154,7 @@ export function createSampleUploadController({
       let remainingFreeSpace=Number(currentSoundsMetadata?.free_space_in_bytes);
       for(let index=0;index<targets.length;index++){
         assertBatchSession(sessionToken);
+        attempted=index+1;
         const item=targets[index];
         const target=item.slot;
         let uploadTiming=null;
@@ -383,8 +385,19 @@ export function createSampleUploadController({
       }
 
       if(failures.length){
-        const names=failures.map(item=>'• '+item.file.name).join('\n');
-        showError?.('COULD NOT UPLOAD:\n'+names);
+        const verified=new Set(successes);
+        const plannedLabel=({slot,file})=>'• SLOT '+String(slot.id).padStart(3,'0')+' · '+file.name;
+        const failed=targets.slice(0,attempted).filter(({slot})=>!verified.has(slot.id));
+        const receipt=['COULD NOT UPLOAD:'];
+        if(!ownsInventory())receipt.push('EP CONNECTION CHANGED · SLOTS BELOW REFER TO THE ORIGINAL BATCH','');
+        receipt.push(...failed.map(item=>plannedLabel(item)+(
+          unverifiedSlots.has(item.slot.id)?' · DEVICE WRITE NOT VERIFIED':''
+        )));
+        if(verified.size)receipt.push('','VERIFIED ('+verified.size+'):',
+          ...targets.filter(({slot})=>verified.has(slot.id)).map(plannedLabel));
+        const skipped=targets.slice(attempted);
+        if(skipped.length)receipt.push('','NOT ATTEMPTED ('+skipped.length+'):',...skipped.map(plannedLabel));
+        showError?.(receipt.join('\n'));
       }
 
       if(successes.length&&sessionIsCurrent()&&!isDeviceUnsafe()){
