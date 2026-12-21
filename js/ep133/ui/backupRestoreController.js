@@ -7,7 +7,7 @@ import{inspectOfficialPak,readOfficialPakZip}from '../officialPakReader.js?v=202
 import{stageOfficialPakRestoreReadOnly}from '../officialPakRestoreStaging.js?v=20261117-1';
 import{buildOfficialPakPreviewPlan}from '../officialPakPreviewPlan.js?v=20261114-1';
 import{preflightProjectSampleDependencies,validateProjectArchive}from '../projectArchive.js?v=20261001-1';
-import{crc32Hex}from '../projectRecovery.js?v=20261001-1';
+import{crc32Hex,isDeletableProjectRecovery}from '../projectRecovery.js?v=20261001-1';
 
 const PROJECT_TAR_LIMIT=128*1024*1024;
 const bytes=value=>value instanceof Uint8Array?value:new Uint8Array(value||[]);
@@ -854,7 +854,7 @@ export function createBackupRestoreController({
       '</div>'
     ].join('');
     const restorable=['requires-recovery','rollback-failed','verified','rolled-back','candidate-written'].includes(String(record.status||''));
-    const deletable=['verified','rolled-back','aborted'].includes(String(record.status||''));
+    const deletable=isDeletableProjectRecovery(record);
     setBaseDisabled(recoveryRestoreButton,!restorable);
     setBaseDisabled(recoveryDownloadButton,!record.original?.data);
     setBaseDisabled(recoveryDeleteButton,!deletable);
@@ -913,15 +913,26 @@ export function createBackupRestoreController({
     );
   };
   const deleteRecovery=async()=>{
-    if(!selectedRecoveryId)return;
-    const record=await getProjectRecoveryCheckpoint(selectedRecoveryId);
+    const checkpointId=selectedRecoveryId;
+    if(!checkpointId)return;
+    const assertIntent=()=>{
+      if(selectedRecoveryId!==checkpointId)throw new Error('Recovery checkpoint changed during confirmation.');
+    };
+    const assertDeletable=record=>{
+      if(!isDeletableProjectRecovery(record))throw new Error('Unresolved recovery checkpoints cannot be deleted.');
+    };
+    const record=await getProjectRecoveryCheckpoint(checkpointId);
+    assertIntent();
     if(!record)return;
-    if(!['verified','rolled-back','aborted'].includes(String(record.status||'')))
-      throw new Error('Unresolved recovery checkpoints cannot be deleted.');
+    assertDeletable(record);
     if(!await confirmAction('Delete this completed recovery checkpoint?'))return;
-    await deleteProjectRecoveryCheckpoint(selectedRecoveryId);
-    selectedRecoveryId=null;
-    await refreshRecovery();
+    assertIntent();
+    try{
+      const removed=await deleteProjectRecoveryCheckpoint(checkpointId);
+      if(removed&&selectedRecoveryId===checkpointId)selectedRecoveryId=null;
+    }finally{
+      await refreshRecovery();
+    }
   };
 
   openButton?.addEventListener('click',()=>{void open('backup');});

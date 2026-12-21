@@ -121,6 +121,9 @@ const cloneCheckpoint=checkpoint=>checkpoint?{
     :[]
 }:null;
 
+export const isDeletableProjectRecovery=record=>['verified','rolled-back','aborted'].includes(record?.status);
+const unresolvedDeletionError=()=>new Error('Unresolved recovery checkpoints cannot be deleted.');
+
 const makeUnavailableStore=()=>Object.freeze({
   persistent:false,
   async saveCheckpoint(){throw new Error('Persistent project recovery storage is unavailable in this browser.');},
@@ -194,17 +197,31 @@ export function createBrowserProjectRecoveryStore({
     });
   };
 
-  const remove=async id=>{
+  const remove=async(id,{prune=false}={})=>{
     const db=await openDb();
     const tx=db.transaction(STORE_NAME,'readwrite');
-    tx.objectStore(STORE_NAME).delete(String(id||''));
-    await transactionDone(tx);
-    return true;
+    const done=transactionDone(tx);
+    const store=tx.objectStore(STORE_NAME),key=String(id||'');
+    let removed=false,denied=false;
+    const request=store.get(key);
+    request.addEventListener('success',()=>{
+      const record=request.result;
+      if(!record)return;
+      if(prune?record.status!=='verified':!isDeletableProjectRecovery(record)){
+        denied=!prune;
+        return;
+      }
+      store.delete(key);
+      removed=true;
+    },{once:true});
+    await done;
+    if(denied)throw unresolvedDeletionError();
+    return removed;
   };
 
   const pruneVerified=async()=>{
     const records=(await list()).filter(item=>item.status==='verified');
-    for(const record of records.slice(Math.max(0,Number(maxVerified)||0)))await remove(record.id);
+    for(const record of records.slice(Math.max(0,Number(maxVerified)||0)))await remove(record.id,{prune:true});
   };
 
   return Object.freeze({
@@ -259,6 +276,11 @@ export function createMemoryProjectRecoveryStore(){
     async listCheckpoints(){
       return[...records.values()].map(cloneCheckpoint).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
     },
-    async deleteCheckpoint(id){return records.delete(String(id||''));}
+    async deleteCheckpoint(id){
+      const key=String(id||''),record=records.get(key);
+      if(!record)return false;
+      if(!isDeletableProjectRecovery(record))throw unresolvedDeletionError();
+      return records.delete(key);
+    }
   });
 }

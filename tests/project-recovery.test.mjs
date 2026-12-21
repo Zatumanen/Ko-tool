@@ -164,6 +164,9 @@ test('memory recovery store clones TAR bytes and preserves lifecycle state',asyn
   saved.original.data[0]=1;
   assert.equal((await store.getCheckpoint(checkpoint.id)).original.data[0],8);
 
+  await store.updateCheckpoint(checkpoint.id,{status:'requires-recovery'});
+  await assert.rejects(store.deleteCheckpoint(checkpoint.id),/Unresolved recovery checkpoints cannot be deleted/);
+  assert.equal((await store.getCheckpoint(checkpoint.id)).status,'requires-recovery');
   await store.updateCheckpoint(checkpoint.id,{status:'verified'});
   assert.equal((await store.getCheckpoint(checkpoint.id)).status,'verified');
   assert.equal((await store.listCheckpoints()).length,1);

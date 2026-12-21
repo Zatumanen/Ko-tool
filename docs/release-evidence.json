@@ -275,18 +275,20 @@
         "tests/project-recovery.test.mjs",
         "tests/e2e/my-ep.spec.mjs",
         "tests/ep133.test.mjs",
-        "tests/project-write-preview.test.mjs"
+        "tests/project-write-preview.test.mjs",
+        "js/ep133/projectRecovery.js",
+        "tests/e2e/project-recovery-delete.spec.mjs"
       ],
       "verification": "Legacy TAR and ZIP bound local reads. Checkpoint Restore binds project, device and epoch to approval and retains the recovery record on session loss without a stale rollback. Physical Restore and interruption acceptance are pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
+        "baseSha": "18bd6ca8c507d2b895394ce193135aba5e2abc00",
         "tests": [
-          "tests/e2e/my-ep.spec.mjs",
-          "tests/backup-restore-session-approval.test.mjs"
+          "tests/e2e/project-recovery-delete.spec.mjs",
+          "tests/project-recovery.test.mjs"
         ],
-        "note": "Fake EP legacy ZIP round-trip retains the stored dotted name in FILE PUT and metadata. Existing restore rollback and verification remain active."
+        "note": "Chromium real keyboard cannot redirect a local checkpoint deletion to another record; recovery storage validates resolved status inside its write transaction. Other checkpoint and restore semantics are preserved. No hardware or native FILE write."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -386,17 +388,20 @@
         "js/ep133/officialPakRestoreStaging.js",
         "js/ep133/ui/backupRestoreController.js",
         "tests/official-pak-restore-staging-integration.test.mjs",
-        "tests/e2e/backup-dialog-progress.spec.mjs"
+        "tests/e2e/backup-dialog-progress.spec.mjs",
+        "js/ep133/projectRecovery.js",
+        "tests/e2e/project-recovery-delete.spec.mjs",
+        "tests/project-recovery.test.mjs"
       ],
       "verification": "**offline integrity staging only, Restore disabled**.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "9f432e5982a766e92ad57534583c9890bd17eb21",
+        "baseSha": "18bd6ca8c507d2b895394ce193135aba5e2abc00",
         "tests": [
-          "tests/official-pak-restore-staging-integration.test.mjs",
-          "tests/e2e/backup-dialog-progress.spec.mjs"
+          "tests/e2e/project-recovery-delete.spec.mjs",
+          "tests/project-recovery.test.mjs"
         ],
-        "note": "Only the legacy ZIP sample path supplies prepared-name flags. Official PAK/PPAK remains offline staging and Restore remains disabled."
+        "note": "Chromium real keyboard cannot redirect a local checkpoint deletion to another record; recovery storage validates resolved status inside its write transaction. Other checkpoint and restore semantics are preserved. No hardware or native FILE write."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
