@@ -34,8 +34,8 @@ export async function createZip(files,{compression='store'}={}){
     central.push(cd);offset+=local.length;
     if(offset>0xffffffff)throw new Error('ZIP64 file size is unsupported.');
   }
-  const centralBytes=cat(central),localBytes=cat(locals);
+  const centralBytes=cat(central);
   const end=cat([u32(0x06054b50),u16(0),u16(0),u16(central.length),u16(central.length),
-    u32(centralBytes.length),u32(localBytes.length),u16(0)]);
-  return new Blob([localBytes,centralBytes,end],{type:'application/zip'});
+    u32(centralBytes.length),u32(offset),u16(0)]);
+  return new Blob([...locals,centralBytes,end],{type:'application/zip'});
 }
