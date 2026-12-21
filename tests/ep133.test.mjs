@@ -2159,13 +2159,29 @@ test('My EP pastes and drops audio into the shared forward-only uploader',async(
   assert.match(plan,/if\(slot&&!slot\.file\)/);
 });
 
-test('My EP stops the previous preview before starting the newly selected sample',async()=>{
+test('My EP waits for the previous preview STOP before starting the newly selected sample',async()=>{
   const fs=await import('node:fs/promises');
   const source=await fs.readFile(new URL('../js/ep133/ui/sampleReadController.js',import.meta.url),'utf8');
-  assert.match(source,/if\(playingNodeId\)await stopPreview\(\)/);
-  assert.match(source,/await startPlayback\(nodeId,true\)/);
-  assert.match(source,/getMemory\(\)\?\.setPreviewing\?\.\(slot\.id\)/);
   assert.doesNotMatch(source,/playbackThrottleTimer/);
+  const {createSampleReadController}=await import('../js/ep133/ui/sampleReadController.js');
+  const commands=[],highlights=[];
+  let acknowledgeStop;
+  const controller=createSampleReadController({
+    getDeviceSessionToken:()=>1,isConnected:()=>true,
+    getMemory:()=>({setPreviewing:id=>highlights.push(id)}),
+    startPlayback:async(node,preview)=>{commands.push(['start',node,preview]);},
+    stopPlayback:node=>{commands.push(['stop',node]);return new Promise(resolve=>{acknowledgeStop=resolve;});},
+    setTimeoutFn:()=>1,clearTimeoutFn:()=>{}
+  });
+  await controller.audition({id:7,file:{}});
+  const second=controller.audition({id:8,file:{}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(commands,[['start',7,true],['stop',7]]);
+  assert.deepEqual(highlights,[7]);
+  acknowledgeStop();
+  await second;
+  assert.deepEqual(commands,[['start',7,true],['stop',7],['start',8,true]]);
+  assert.deepEqual(highlights,[7,null,8]);
 });
 
 test('My EP renders delete as disabled if hardware has not authorized the selected slot',async()=>{
@@ -2722,7 +2738,7 @@ test('My EP read and rename paths re-resolve canonical SampleStore state before 
   const rename=await fs.readFile(new URL('../js/ep133/ui/sampleRenameController.js',import.meta.url),'utf8');
   assert.match(read,/const canonicalSlot=slot=>/);
   assert.match(read,/sampleStore\?\.getSlot\?\.\(id\)/);
-  assert.match(read,/const audition=async inputSlot=>\{[\s\S]*const slot=canonicalSlot\(inputSlot\)/);
+  assert.match(read,/const audition=(?:async )?inputSlot=>\{\s*const slot=canonicalSlot\(inputSlot\)/);
   assert.match(read,/const performDownload=async\(inputSlot,[\s\S]*const slot=canonicalSlot\(inputSlot\)/);
   assert.match(rename,/const canonical=sampleStore\?\.getSlot\?\.\(slotId\)/);
   assert.match(rename,/withFileTransaction\('sample rename transaction'/);
