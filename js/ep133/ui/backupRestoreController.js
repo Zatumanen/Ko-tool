@@ -99,9 +99,12 @@ export function createBackupRestoreController({
   const pakPreviewSummary=dialog.querySelector('#ep133-pak-preview-summary');
   const officialProjectButton=dialog.querySelector('#ep133-backup-official-project');
   const officialDeviceButton=dialog.querySelector('#ep133-backup-official-device');
+  let preparedBackup=null;
   let backupInProgress=false;
   let cancelRequested=false;
   const cancelBackupButton=dialog.querySelector?.('#ep133-backup-cancel')||null;
+  const savePreparedButton=dialog.querySelector('#ep133-backup-save-prepared');
+  const discardPreparedButton=dialog.querySelector('#ep133-backup-discard-prepared');
   const assertBackupContinuing=()=>{if(cancelRequested)throw new BackupCancelledError();};
   const requestBackupCancellation=()=>{
     if(!backupInProgress||cancelRequested)return;
@@ -158,6 +161,47 @@ export function createBackupRestoreController({
     },cancelled?'cancelled':'done');
     return saved;
   };
+  const clearPreparedBackup=()=>{
+    const hadBackup=!!preparedBackup;
+    preparedBackup=null;
+    if(savePreparedButton)savePreparedButton.hidden=true;
+    if(discardPreparedButton)discardPreparedButton.hidden=true;
+    return hadBackup;
+  };
+  const discardPreparedBackup=()=>{
+    if(!clearPreparedBackup())return;
+    updateBackupProgress('DISCARDED',{
+      current:'NO FILE SAVED',detail:'PREPARED BACKUP DISCARDED · NO FILE SAVED'
+    },'cancelled');
+  };
+  const writePreparedBackup=async({blob,name,successStatus})=>{
+    updateBackupProgress('DOWNLOAD HANDOFF',{current:name,detail:'REQUESTING FILE SAVE',percent:99});
+    if(finishBackup(await saveBlob(blob,name)))setStatus(successStatus);
+  };
+  const handoffBackup=async backup=>{
+    assertBatchSession(backup.sessionToken);
+    backupInProgress=false;
+    if(cancelBackupButton)cancelBackupButton.hidden=true;
+    if(typeof globalThis.showSaveFilePicker==='function'&&globalThis.navigator?.userActivation?.isActive===false){
+      preparedBackup=backup;
+      if(savePreparedButton)savePreparedButton.hidden=false;
+      if(discardPreparedButton)discardPreparedButton.hidden=false;
+      updateBackupProgress('READY TO SAVE',{
+        current:backup.name,detail:'BACKUP PREPARED · NO FILE SAVED · SELECT SAVE PREPARED BACKUP',percent:99
+      },'ready');
+      return;
+    }
+    await writePreparedBackup(backup);
+  };
+  const savePreparedBackup=async()=>{
+    if(busy||!preparedBackup||dialog.hidden)return;
+    const backup=preparedBackup;
+    clearPreparedBackup();
+    assertBatchSession(backup.sessionToken);
+    setBusy(true);
+    try{await writePreparedBackup(backup);}
+    finally{setBusy(false);}
+  };
   const setDialogProgress=(label,percent)=>{
     setGlobalProgress(label,percent);
     updateBackupProgress(String(label),{
@@ -186,7 +230,7 @@ export function createBackupRestoreController({
     busy=!!value;
     for(const button of [
       backupProjectButton,backupProjectSamplesButton,backupDeviceButton,
-      officialProjectButton,officialDeviceButton,
+      officialProjectButton,officialDeviceButton,savePreparedButton,discardPreparedButton,
       restoreButton,recoveryRestoreButton,recoveryDownloadButton,recoveryDeleteButton
     ])if(button)button.disabled=busy||(button.dataset.baseDisabled==='true');
     if(closeButton)closeButton.disabled=busy;
@@ -201,6 +245,7 @@ export function createBackupRestoreController({
   };
   const close=()=>{
     if(busy)return; // Non-cancellable FILE_GET/restore cannot be interrupted by closing.
+    discardPreparedBackup();
     dialog.hidden=true;
   };
 
@@ -335,6 +380,7 @@ export function createBackupRestoreController({
   const runBackup=async(scope,format='speeduppercut')=>{
     // No project number is read before busy is established, including errors.
     if(busy)return;
+    clearPreparedBackup();
     backupInProgress=true;
     cancelRequested=false;
     if(cancelBackupButton){
@@ -348,6 +394,7 @@ export function createBackupRestoreController({
     updateBackupProgress('PREPARING',{detail:'CHECKING CONNECTED DEVICE · READ ONLY'});
     try{
       const project=scope==='device'?null:safeProject(getSelectedProject());
+      const sessionToken=captureBatchSession();
       const snapshot=await readBackupSnapshot(scope,project,format);
       assertBackupContinuing();
       if(scope==='project'){
@@ -357,11 +404,8 @@ export function createBackupRestoreController({
         });
         const blob=new Blob([record.data],{type:'application/x-tar'});
         assertBackupContinuing();
-        backupInProgress=false;
-        if(cancelBackupButton)cancelBackupButton.hidden=true;
-        updateBackupProgress('DOWNLOAD HANDOFF',{detail:'REQUESTING FILE SAVE',percent:99});
-        const outcome=await saveBlob(blob,'P'+project+'.tar');
-        if(finishBackup(outcome))setStatus('BACKUP P'+project+' FILE WRITTEN');
+        await handoffBackup({blob,name:'P'+project+'.tar',sessionToken,
+          successStatus:'BACKUP P'+project+' FILE WRITTEN'});
       }else{
         updateBackupProgress('BUILDING ARCHIVE',{
           current:scope==='device'?'WHOLE DEVICE':'P'+project+' + SAMPLES',
@@ -390,15 +434,10 @@ export function createBackupRestoreController({
           :(scope==='device'
             ?'SpeedUpperCut_device_'+dateStamp()+'.zip'
             :'SpeedUpperCut_P'+project+'_samples_'+dateStamp()+'.zip');
-        backupInProgress=false;
-        if(cancelBackupButton)cancelBackupButton.hidden=true;
-        updateBackupProgress('DOWNLOAD HANDOFF',{current:name,detail:'REQUESTING FILE SAVE',percent:99});
-        const outcome=await saveBlob(bundle.blob,name);
-        if(finishBackup(outcome))setStatus(
-          scope==='device'
-            ?'DEVICE BACKUP FILE WRITTEN · '+snapshot.projects.length+' PROJECTS · '+snapshot.samples.length+' SAMPLES'
-            :'BACKUP P'+project+' FILE WRITTEN · '+snapshot.samples.length+' SAMPLES'
-        );
+        const successStatus=scope==='device'
+          ?'DEVICE BACKUP FILE WRITTEN · '+snapshot.projects.length+' PROJECTS · '+snapshot.samples.length+' SAMPLES'
+          :'BACKUP P'+project+' FILE WRITTEN · '+snapshot.samples.length+' SAMPLES';
+        await handoffBackup({blob:bundle.blob,name,sessionToken,successStatus});
       }
     }catch(error){
       if(error instanceof BackupCancelledError){
@@ -950,6 +989,8 @@ export function createBackupRestoreController({
   recoveryButton?.addEventListener('click',()=>{void open('recovery').catch(error=>reportError('COULD NOT READ RECOVERY CHECKPOINTS.',error));});
   closeButton?.addEventListener('click',close);
   cancelBackupButton?.addEventListener('click',requestBackupCancellation);
+  savePreparedButton?.addEventListener('click',()=>savePreparedBackup().catch(error=>reportDialogError('BACKUP SAVE FAILED.',error)));
+  discardPreparedButton?.addEventListener('click',discardPreparedBackup);
   backupProjectButton?.addEventListener('click',()=>backupProject().catch(error=>reportDialogError('PROJECT BACKUP FAILED.',error)));
   backupProjectSamplesButton?.addEventListener('click',()=>backupBundle('project+samples').catch(error=>reportDialogError('PROJECT + SAMPLES BACKUP FAILED.',error)));
   backupDeviceButton?.addEventListener('click',()=>backupBundle('device').catch(error=>reportDialogError('DEVICE BACKUP FAILED.',error)));
@@ -981,7 +1022,7 @@ export function createBackupRestoreController({
   renderRestorePlan(null);
   renderRecoveryDetail(null);
   return Object.freeze({
-    open,close,refreshRecovery,onRestoreFile,executeRestore,
+    open,close,discardPreparedBackup,refreshRecovery,onRestoreFile,executeRestore,
     getState:()=>Object.freeze({
       busy,
       restoreKind:restorePlan?.kind||null,

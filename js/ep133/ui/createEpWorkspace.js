@@ -486,6 +486,7 @@ export function createEpWorkspace({
     padReadController?.invalidate();
     const unsafe=runtimeUnsafe()||legacyConnectionUnsafe;
     if(unsafe){
+      backupRestoreController.discardPreparedBackup();
       metadataHydrating=false;synchronized=false;updateMutationAvailability();
       stopPreviewInBackground();closeProperties();hideGlobalProgress();
       panel.classList.add('device-disconnected');

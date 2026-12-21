@@ -30,6 +30,15 @@ const openBackup=async(page,{projects=2,samples=null,selectProject02=false,osVer
   await expect(page.locator('#ep133-backup-dialog')).toBeVisible();
 };
 
+// The real app may require a fresh click if the initial backup gesture expired.
+const expectSaveOutcome=async(page,expected,{timeout=7000}={})=>{
+  const phase=page.locator('#ep133-backup-phase');
+  await expect(phase).toHaveText(new RegExp('^(?:'+expected+'|READY TO SAVE)$'),{timeout});
+  if(await phase.textContent()==='READY TO SAVE')
+    await page.getByRole('button',{name:'Save prepared backup',exact:true}).click();
+  await expect(phase).toHaveText(expected,{timeout});
+};
+
 test('9 projects / 331 samples: in-dialog counters reach exact completed file totals without writes',async({page})=>{
   test.setTimeout(150000);
   await openBackup(page,{projects:9,samples:331});
@@ -48,7 +57,7 @@ test('9 projects / 331 samples: in-dialog counters reach exact completed file to
   await page.locator('#ep133-backup-device').click();
   await expect(page.locator('#ep133-backup-operation')).toBeVisible();
   await expect(page.locator('#ep133-backup-close')).toBeDisabled();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:120000});
+  await expectSaveOutcome(page,'RESULT',{timeout:120000});
   await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 9/9 · SAMPLES 331/331');
   await expect(page.locator('#ep133-backup-detail')).toContainText('FILE WRITTEN');
   const outcome=await page.evaluate(start=>({
@@ -83,7 +92,7 @@ test('paused FILE_GET leaves visible activity, identifies current project and fo
   await page.keyboard.press('Escape');
   await expect(page.locator('#ep133-backup-dialog')).toBeVisible();
   await page.evaluate(()=>window.__fakeEp.releaseHeldGet());
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:25000});
+  await expectSaveOutcome(page,'RESULT',{timeout:25000});
   expect(await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).filter(r=>
     r.command===5&&([2,6,12].includes(r.sub)||(r.sub===7&&r.type===1))
   ),before)).toEqual([]);
@@ -106,7 +115,7 @@ test('mid-backup FILE_GET error is visible as FAILED; next backup can retry',asy
   await expect(page.locator('#ep133-backup-close')).toBeEnabled();
   await expect(page.locator('#error-dialog')).toBeHidden();
   await page.locator('#ep133-backup-device').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:20000});
+  await expectSaveOutcome(page,'RESULT',{timeout:20000});
   await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
   expect(await page.evaluate(()=>window.__saveCount)).toBe(1);
 });
@@ -121,7 +130,7 @@ test('picker permission rejection fails visibly without download fallback; close
     };
   });
   await page.locator('#ep133-backup-project').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('FAILED',{timeout:20000});
+  await expectSaveOutcome(page,'FAILED',{timeout:20000});
   await expect(page.locator('#ep133-backup-detail')).toContainText('Saving permission denied');
   await expect(page.locator('#error-dialog')).toBeHidden();
   await page.locator('#ep133-backup-close').click();
@@ -133,7 +142,7 @@ test('picker permission rejection fails visibly without download fallback; close
     });
   });
   await page.locator('#ep133-backup-project').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:20000});
+  await expectSaveOutcome(page,'RESULT',{timeout:20000});
   await expect(page.locator('#ep133-backup-detail')).toContainText('FILE WRITTEN');
   expect(await page.evaluate(()=>window.__saveAttempts)).toBe(1);
 });
@@ -183,7 +192,7 @@ test('CANCEL BACKUP drains the current project FILE_GET, skips subsequent projec
   expect(result.requests.filter(r=>r.command===5&&
     ([2,6,12].includes(r.sub)||(r.sub===7&&r.type===1)))).toEqual([]);
   await page.locator('#ep133-backup-device').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:20000});
+  await expectSaveOutcome(page,'RESULT',{timeout:20000});
   await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
   expect(await page.evaluate(()=>window.__cancelTestSaved)).toBe(1);
 });
@@ -225,7 +234,7 @@ test('picker cancellation is not reported as a completed backup',async({page})=>
     window.showSaveFilePicker=async()=>{throw Object.assign(new Error('User cancelled'),{name:'AbortError'});};
   });
   await page.locator('#ep133-backup-project').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:20000});
+  await expectSaveOutcome(page,'RESULT',{timeout:20000});
   await expect(page.locator('#ep133-backup-operation')).toHaveAttribute('data-state','cancelled');
   await expect(page.locator('#ep133-backup-detail')).toContainText('CANCELLED BY USER');
 });
@@ -336,7 +345,7 @@ test('official project PPAK exports deflated WAV/TAR without changing legacy bac
   });
   const begin=await page.evaluate(()=>window.__fakeEp.requestLog.length);
   await page.locator('#ep133-backup-official-project').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:25000});
+  await expectSaveOutcome(page,'RESULT',{timeout:25000});
   await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 1/1 · SAMPLES 2/2');
   const info=await page.evaluate(start=>({
     save:window.__officialSaves[0],
@@ -377,7 +386,7 @@ test('official whole-device PAK has project TARs and WAV with no samples rewritt
     });
   });
   await page.locator('#ep133-backup-official-device').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:30000});
+  await expectSaveOutcome(page,'RESULT',{timeout:30000});
   const save=await page.evaluate(()=>window.__officialSaves[0]);
   expect(save.name).toMatch(/\.pak$/);
   const files=zipMembers(Buffer.from(save.bytes));
@@ -400,7 +409,7 @@ test('read-only official PAK inspection lists sample slots and pad references wi
     });
   });
   await page.locator('#ep133-backup-official-project').click();
-  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT',{timeout:25000});
+  await expectSaveOutcome(page,'RESULT',{timeout:25000});
   const raw=await page.evaluate(()=>window.__pakPreviewSource);
   expect(raw.length).toBeGreaterThan(500);
   const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
@@ -470,7 +479,7 @@ test('unverified project dependencies cannot create a misleading PROJECT + SAMPL
   const fileReads=await page.evaluate(({before,command,get,init})=>window.__fakeEp.requestLog.slice(before).filter(r=>r.command===command&&r.sub===get&&r.type===init),{before,command:TE_SYSEX_FILE,get:TE_SYSEX_FILE_GET,init:TE_SYSEX_FILE_GET_TYPE_INIT});
   expect(fileReads).toEqual([]);
   await page.locator('#ep133-backup-device').click();
-  await expect(phase).toHaveText('RESULT');
+  await expectSaveOutcome(page,'RESULT');
   await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
   const [whole]=await page.evaluate(()=>window.backupSaves.slice());
   expect(whole?.name).toMatch(/^SpeedUpperCut_device_.*\.zip$/);
@@ -532,3 +541,101 @@ for(const [format,button] of [['ZIP','#ep133-backup-device'],['PAK','#ep133-back
     expect(outcome).toEqual({reads:1,saves:0,mutations:[]});
   });
 }
+const prepareWithExpiredGesture=async page=>{
+  await page.evaluate(()=>{
+    const proof=window.__saveGestureProof={pickerCalls:0};
+    window.__backupTerminalPhase=new Promise(resolve=>{
+      const phase=document.querySelector('#ep133-backup-phase');
+      const publish=()=>{
+        const current=phase.textContent;
+        if(!['FAILED','READY TO SAVE','RESULT'].includes(current))return;
+        observer.disconnect();resolve(current);
+      };
+      const observer=new MutationObserver(publish);
+      observer.observe(phase,{childList:true,characterData:true,subtree:true});
+    });
+    const read=Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer=function(){
+      if(proof.held||!new Error().stack.includes('at createZip '))return read.call(this);
+      proof.held=true;
+      return new Promise(resolve=>{
+        const wait=()=>{
+          if(navigator.userActivation.isActive){setTimeout(wait,25);return;}
+          proof.expired=true;
+          resolve(read.call(this));
+        };
+        wait();
+      });
+    };
+    window.showSaveFilePicker=async({suggestedName})=>{
+      proof.pickerCalls++;
+      if(!navigator.userActivation.isActive)
+        throw new DOMException('File picker requires a user gesture','SecurityError');
+      proof.suggestedName=suggestedName;
+      return{async createWritable(){return{
+        async write(blob){proof.bytes=[...new Uint8Array(await read.call(blob))];},
+        async close(){proof.closed=true;}
+      };}};
+    };
+  });
+  await page.locator('#ep133-backup-device').click();
+  // Wait in the page; repeated Playwright evaluation can refresh Chrome activation.
+  const phase=await page.evaluate(()=>window.__backupTerminalPhase);
+  expect(phase).toBe('READY TO SAVE');
+};
+
+test('an expired backup gesture leaves a prepared archive for an explicit Save click',async({page})=>{
+  test.setTimeout(65000);
+  await openBackup(page);
+  let downloads=0;
+  page.on('download',()=>downloads++);
+  await prepareWithExpiredGesture(page);
+  await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
+  expect(await page.evaluate(()=>window.__saveGestureProof)).toEqual({pickerCalls:0,held:true,expired:true});
+  const requestsAtPrepared=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.getByRole('button',{name:'Save prepared backup',exact:true}).click();
+  await expect(page.locator('#ep133-backup-phase')).toHaveText('RESULT');
+  const result=await page.evaluate(()=>({proof:window.__saveGestureProof,requests:window.__fakeEp.requestLog.length}));
+  expect(result.proof).toMatchObject({pickerCalls:1,closed:true});
+  expect(result.proof.suggestedName).toMatch(/\.zip$/);
+  expect([...zipMembers(Buffer.from(result.proof.bytes)).keys()]).toEqual([
+    'manifest.json','projects/P01.tar','projects/P02.tar',
+    'samples/007.bin','samples/007.json','samples/008.bin','samples/008.json'
+  ]);
+  expect(result.requests).toBe(requestsAtPrepared);
+  expect(downloads).toBe(0);
+});
+
+
+test('prepared backup discard, close, a new backup and disconnect never expose an old Save action',async({page})=>{
+  test.setTimeout(120000);
+  await openBackup(page);
+  const save=page.getByRole('button',{name:'Save prepared backup',exact:true});
+  const phase=page.locator('#ep133-backup-phase');
+  await prepareWithExpiredGesture(page);
+  await page.getByRole('button',{name:'Discard prepared backup',exact:true}).click();
+  await expect(phase).toHaveText('DISCARDED');
+  await expect(save).toBeHidden();
+  expect(await page.evaluate(()=>window.__saveGestureProof.pickerCalls)).toBe(0);
+
+  await prepareWithExpiredGesture(page);
+  await page.locator('#ep133-backup-close').click();
+  await page.locator('#ep133-project-backup').click();
+  await expect(save).toBeHidden();
+
+  await prepareWithExpiredGesture(page);
+  await page.locator('#ep133-backup-project').click();
+  await expectSaveOutcome(page,'RESULT');
+  expect(await page.evaluate(()=>window.__saveGestureProof.suggestedName)).toMatch(/^P\d\d\.tar$/);
+  await expect(save).toBeHidden();
+
+  await prepareWithExpiredGesture(page);
+  await page.evaluate(()=>window.__fakeEp.disconnect());
+  await expect(page.locator('#ep133-backup-dialog')).toBeHidden();
+  await page.evaluate(()=>window.__fakeEp.reconnect());
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED ·');
+  await page.locator('#ep133-view-projects').click();
+  await page.locator('#ep133-project-backup').click();
+  await expect(save).toBeHidden();
+  expect(await page.evaluate(()=>window.__saveGestureProof.pickerCalls)).toBe(0);
+});
