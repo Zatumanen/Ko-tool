@@ -111,6 +111,13 @@ export function createEpWorkspace({
   };
   const reportError=(message,error)=>{
     logTechnical(message,error);
+    // A persisted sample blocker prevents normal bootstrap and project reads.
+    // Keep Recovery reachable instead of covering its button with a retry dialog.
+    if(runtimeSnapshot?.status==='recovery-required'&&runtimeSnapshot.recovery?.transaction?.source==='sample'&&
+      (message==='COULD NOT READ EP SAMPLE LIBRARY.'||message==='COULD NOT READ PROJECTS.')){
+      setLibraryStaleAfterCopy(true);
+      return;
+    }
     const reason=String(error?.message||'').trim();
     // Do not hide the reason a guarded action was refused. Show it as plain
     // text; technical stacks and transport packets remain only in Logs.
@@ -125,7 +132,7 @@ export function createEpWorkspace({
   });
   let libraryStaleAfterCopy=false;
   const copyStaleStatus=()=>runtimeSnapshot?.status==='recovery-required'
-    ?'SAMPLE LIBRARY STALE · RECOVERY REQUIRED'
+    ?'SAMPLE LIBRARY STALE · RECOVERY REQUIRED · PROJECTS → RECOVERY → VERIFY DEVICE STATE'
     :'SAMPLE LIBRARY STALE · RECONNECT TO REFRESH';
   const setStatus=text=>deviceView.setStatus(libraryStaleAfterCopy?copyStaleStatus():text);
   const setLibraryStaleAfterCopy=value=>{

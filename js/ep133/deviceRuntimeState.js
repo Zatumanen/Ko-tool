@@ -130,14 +130,18 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
     {status:state.status,connectionEpoch:state.connection.epoch,...details},
     EP_ERROR_CATEGORY.SAFETY
   );
-  const canStartFileOperation=mode=>
+  const canStartFileOperation=(mode,sampleRecoveryId)=>
     (mode==='read'||mode==='mutation')&&
     state.connection.status===DEVICE_RUNTIME_CONNECTION.CONNECTED&&
     state.connection.device?.identityVerified===true&&
     state.ownership.status===DEVICE_RUNTIME_OWNERSHIP.OWNED&&
     state.operation.phase===DEVICE_RUNTIME_OPERATION.IDLE&&
-    state.safety.status===DEVICE_RUNTIME_SAFETY.SAFE&&
-    state.recovery.hydrated===true;
+    state.recovery.hydrated===true&&
+    (state.safety.status===DEVICE_RUNTIME_SAFETY.SAFE||(
+      mode==='read'&&state.safety.status===DEVICE_RUNTIME_SAFETY.RECOVERY_REQUIRED&&
+      state.recovery.transaction?.source==='sample'&&
+      state.recovery.transaction.id===sampleRecoveryId
+    ));
   const recoveryMatch=(event,{requireVerified=false}={})=>{
     exactEpoch(event.connectionEpoch);
     const transaction=state.recovery.transaction;
@@ -214,7 +218,7 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
       case'FILE_OPERATION_STARTED':{
         exactEpoch(event.connectionEpoch);
         const mode=String(event.mode||'read');
-        if(!canStartFileOperation(mode))throw operationBlocked({mode,operationId:event.operationId??null});
+        if(!canStartFileOperation(mode,event.sampleRecoveryId))throw operationBlocked({mode,operationId:event.operationId??null});
         if(event.operationId==null)throw transitionError(event,'FILE operation id is required');
         const phase=mode==='mutation'?DEVICE_RUNTIME_OPERATION.MUTATING:DEVICE_RUNTIME_OPERATION.READING;
         return commit({
@@ -320,10 +324,10 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
     }
   };
 
-  const assertCanStartFileOperation=({mode='read'}={})=>{
+  const assertCanStartFileOperation=({mode='read',sampleRecoveryId}={})=>{
     const normalized=String(mode||'read');
     if(normalized!=='read'&&normalized!=='mutation')throw transitionError({type:'FILE_OPERATION_ADMISSION'},'unknown FILE operation mode '+normalized);
-    if(!canStartFileOperation(normalized))throw operationBlocked({mode:normalized});
+    if(!canStartFileOperation(normalized,sampleRecoveryId))throw operationBlocked({mode:normalized});
     return state;
   };
 
