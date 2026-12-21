@@ -62,7 +62,7 @@ export function createWaveformModel(buffer,initial={}){
   const frameAtTime=time=>clamp(Math.round(finite(time,0)*buffer.sampleRate),0,buffer.length-1);
   const timeAtFrame=frame=>clamp(Math.round(finite(frame,0)),0,buffer.length-1)/buffer.sampleRate;
   const ranges=()=>getChopRanges(buffer,chopCuts);
-  const selectionPeak=()=>{const first=Math.max(0,Math.floor(selection.start*buffer.sampleRate)),last=Math.min(buffer.length,Math.max(first+1,Math.ceil(selection.end*buffer.sampleRate)));let peak=0;for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);for(let frame=first;frame<last;frame++)peak=Math.max(peak,Math.abs(data[frame]||0));}return peak;};
+  const selectionPeak=({start,end}=selection)=>{const first=Math.max(0,Math.floor(start*buffer.sampleRate)),last=Math.min(buffer.length,Math.max(first+1,Math.ceil(end*buffer.sampleRate)));let peak=0;for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);for(let frame=first;frame<last;frame++)peak=Math.max(peak,Math.abs(data[frame]||0));}return peak;};
 
   return Object.freeze({
     getState:snapshot,setSelection,setPlayhead,setZoom,setGainDb,setNormalize,
