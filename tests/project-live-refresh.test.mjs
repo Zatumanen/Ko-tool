@@ -13,6 +13,7 @@ const element=()=>{
 function makeHarness(){
  let connected=true,enabled=true,session='ep-1',bpm=123.5;
  let fails=false,reads=0,lists=0,loaded=0,errors=0,logs=0,progress=0;
+ let deferredRead=null,deferredList=null,hides=0;
  let intervalCallback=null,intervalMs=0,cleared=null;
  const e={
   samplesPanel:element(),projectsPanel:element(),samplesButton:element(),
@@ -31,10 +32,10 @@ function makeHarness(){
  const controller=createProjectReadOnlyController({
   ...e,
   listProjectArchivesReadOnly:async()=>{
-   lists++;if(fails)throw new Error('transient MIDI read failed');
+   lists++;if(deferredList){const next=deferredList;deferredList=null;return next;}if(fails)throw new Error('transient MIDI read failed');
    return{profile:{id:'ep133'},projects:[{project:'01',nodeId:3001,active:true,size:4096}]};
   },
-  readProjectArchiveReadOnly:async()=>{reads++;if(fails)throw new Error('transient MIDI read failed');return getResult();},
+  readProjectArchiveReadOnly:async()=>{reads++;if(deferredRead){const next=deferredRead;deferredRead=null;return next;}if(fails)throw new Error('transient MIDI read failed');return getResult();},
   getSampleSlot:()=>null,
   onProjectLoaded:()=>{loaded++;},
   onProjectCleared:()=>{},
@@ -42,7 +43,7 @@ function makeHarness(){
   getDeviceSession:()=>session,
   canAutoRefresh:()=>enabled,
   setStatus:()=>{},setGlobalProgress:()=>{progress++;},
-  hideGlobalProgress:()=>{},
+  hideGlobalProgress:()=>{hides++;},
   reportError:()=>{errors++;},
   logAutoError:()=>{logs++;},
   setIntervalFn:(cb,ms)=>{intervalCallback=cb;intervalMs=ms;return 17;},
@@ -51,7 +52,8 @@ function makeHarness(){
  return{controller,e,get interval(){return intervalCallback},get period(){return intervalMs},get cleared(){return cleared},
   setBpm:value=>{bpm=value},setEnabled:value=>{enabled=value},setConnected:value=>{connected=value},
   setFails:value=>{fails=value},setSession:value=>{session=value},
-  count:()=>({reads,lists,loaded,errors,logs,progress})};
+  count:()=>({reads,lists,loaded,errors,logs,progress,hides}),
+  deferRead:value=>{deferredRead=value;},deferList:value=>{deferredList=value;},getResult};
 }
 test('project polling is opt-in, off initially, and manual refresh remains available',async()=>{
  const h=makeHarness();
@@ -144,4 +146,45 @@ test('stale background project read is discarded on disconnect/reset or changed 
  assert.equal(h.controller.getCurrentResult(),null);
  assert.equal(await original.refreshIfChanged(),false);
  h.controller.dispose();
+});
+
+test('late project reads and listings from a reset session cannot release the replacement read',async()=>{
+ const deferred=()=>{
+  let resolve,reject;
+  const promise=new Promise((ok,fail)=>{resolve=ok;reject=fail;});
+  return{promise,resolve,reject};
+ };
+ for(const kind of ['archive','listing','poll']){
+  const h=makeHarness();
+  const c=h.controller;
+  await c.refresh();
+  c.setMode('projects');
+  const previous=deferred(),replacement=deferred();
+  if(kind==='archive')h.deferRead(previous.promise);
+  else h.deferList(previous.promise);
+  if(kind==='poll')h.e.autoRefreshButton.click();
+  const old=kind==='archive'?c.selectProject('01'):kind==='listing'?c.refresh():c.refreshIfChanged();
+
+  h.setConnected(false);
+  c.reset();
+  h.setSession('ep-2');
+  h.setConnected(true);
+  h.deferRead(replacement.promise);
+  const next=c.refresh(); // createEpWorkspace reconnect refreshes the active Projects mode.
+  await Promise.resolve();
+  assert.equal(c.getState().selectedProject,'01');
+  assert.equal(c.getState().loading,true);
+  const before=h.count();
+  const inspector=h.e.projectInspector.innerHTML;
+  previous.reject(new Error('old connection closed'));
+  await old;
+  assert.equal(c.getState().loading,true,kind);
+  assert.equal(c.getState().selectedProject,'01',kind);
+  assert.equal(h.e.projectInspector.innerHTML,inspector,kind);
+  assert.deepEqual(h.count(),before,kind);
+  replacement.resolve(h.getResult());
+  await next;
+  assert.equal(c.getState().hasCurrentResult,true,kind);
+  assert.equal(c.getState().loading,false,kind);
+ }
 });

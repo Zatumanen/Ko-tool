@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "232820b8a356a2234f3bf5314e580edd27c1bde6",
-    "TESTED_SHA": "232820b8a356a2234f3bf5314e580edd27c1bde6",
-    "MERGED_SHA": "232820b8a356a2234f3bf5314e580edd27c1bde6",
+    "SOURCE_SHA": "a4e83175333daa33b8e7f531ac21ecbd73435937",
+    "TESTED_SHA": "a4e83175333daa33b8e7f531ac21ecbd73435937",
+    "MERGED_SHA": "a4e83175333daa33b8e7f531ac21ecbd73435937",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50748117878",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/253",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50751055272",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/254",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -79,18 +79,20 @@
         "tests/sample-download-name.test.mjs",
         "tests/e2e/my-ep-waveform.spec.mjs",
         "tests/ep133-ui-helpers.test.mjs",
-        "tests/device-compatibility-matrix.test.mjs"
+        "tests/device-compatibility-matrix.test.mjs",
+        "js/ep133/ui/feedback.js"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "232820b8a356a2234f3bf5314e580edd27c1bde6",
+        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
         "tests": [
+          "tests/sample-tabs-profile.test.mjs",
           "tests/e2e/my-ep.spec.mjs"
         ],
-        "note": "Chromium Fake EP verifies a failed second read reports one WAV handed off and the stopped slot, without asserting files were saved or altering FILE permission."
+        "note": "SYNC delayed hide verifies live session and its last written progress revision, preserving a newer project/sample indicator. Rename/device capability paths unchanged; deterministic controller and synthetic browser evidence only."
       }
     },
     {
@@ -252,17 +254,19 @@
       "paths": [
         "js/ep133/ui/projectSequencerController.js",
         "tests/project-sequencer-ui.test.mjs",
-        "tests/e2e/my-ep.spec.mjs"
+        "tests/e2e/my-ep.spec.mjs",
+        "js/ep133/ui/projectReadOnlyController.js",
+        "tests/project-live-refresh.test.mjs"
       ],
       "verification": "restricted legacy editor, not standalone Sequencer; real recovery HIL pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "e03145cdba35c04089041b1bad823e466881b9d3",
+        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
         "tests": [
-          "tests/e2e/my-ep.spec.mjs"
+          "tests/project-live-refresh.test.mjs"
         ],
-        "note": "Legacy Project Editor and Sequencer preserve the initiating session through preview, confirmation and existing archive write checks. Fake EP reconnect refused without a mutating FILE command; no firmware authority or HIL change. Shared workspace rename remains unchanged."
+        "note": "Deferred manual archive/list and background READ completions from a reset session cannot overwrite or release the replacement Projects view. Same-session behavior and FILE authority unchanged; controller simulation only."
       }
     },
     {
@@ -288,18 +292,20 @@
         "tests/project-write-preview.test.mjs",
         "js/ep133/projectRecovery.js",
         "tests/e2e/project-recovery-delete.spec.mjs",
-        "tests/official-pak-export.test.mjs"
+        "tests/official-pak-export.test.mjs",
+        "tests/sample-tabs-profile.test.mjs"
       ],
       "verification": "Legacy TAR and ZIP bound local reads. Checkpoint Restore binds project, device and epoch to approval and retains the recovery record on session loss without a stale rollback. Physical Restore and interruption acceptance are pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "3a00ea9c7068eb878b497f3ce07f256a0818558e",
+        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
         "tests": [
-          "tests/e2e/backup-dialog-progress.spec.mjs",
+          "tests/ep133.test.mjs",
+          "tests/sample-tabs-profile.test.mjs",
           "tests/backup-restore-session-approval.test.mjs"
         ],
-        "note": "Native Chromium confirms an expired original picker gesture cannot save. Explicit Save prepares no new reads or writes to EP, retains only the already-built archive, and handles ordinary denial and lifecycle cleanup. Rename and restore authority untouched."
+        "note": "Restore post-read workflow keeps a newer project status visible after the 180ms SYNC timer. Progress wrapper, finalized hydration ordering and unchanged session-bound approval are covered, no restore authority or HIL change."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -327,20 +333,20 @@
         "tests/playback-dispatch-epoch.test.mjs",
         "tests/e2e/backup-dialog-progress.spec.mjs",
         "tests/backup-restore-session-approval.test.mjs",
-        "tests/device-compatibility-matrix.test.mjs"
+        "tests/device-compatibility-matrix.test.mjs",
+        "js/ep133/ui/feedback.js"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "4057a8be368b98691c14638c275318b566992ef9",
+        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
         "tests": [
           "tests/sample-tabs-profile.test.mjs",
-          "tests/e2e/sample-tabs-profile.spec.mjs",
-          "tests/device-compatibility-matrix.test.mjs"
+          "tests/e2e/my-ep.spec.mjs"
         ],
-        "note": "K.O. II without device tabs keeps ten numeric navigation intervals without unsupported firmware names. Valid device metadata, range gaps, Riddim/Medieval behavior and permission bits unchanged; synthetic browser and Node tests only."
+        "note": "SYNC delayed hide verifies live session and its last written progress revision, preserving a newer project/sample indicator. Rename/device capability paths unchanged; deterministic controller and synthetic browser evidence only."
       }
     },
     {
@@ -484,18 +490,23 @@
         "js/player.js",
         "tests/e2e/preview-replacement.spec.mjs",
         "tests/e2e/output-file-names.spec.mjs",
-        "tests/e2e/waveform-editor.spec.mjs"
+        "tests/e2e/waveform-editor.spec.mjs",
+        "js/app.js",
+        "js/audio/converter-src-session.js",
+        "js/audio/converter-src-worker.js",
+        "tests/converter-src-session.test.mjs",
+        "tests/e2e/converter-src-worker.spec.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "232820b8a356a2234f3bf5314e580edd27c1bde6",
+        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
         "tests": [
-          "tests/e2e/output-file-names.spec.mjs",
-          "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/preview-replacement.spec.mjs"
+          "tests/converter-src-session.test.mjs",
+          "tests/e2e/converter-src-worker.spec.mjs",
+          "tests/e2e/audio-startup-lazy.spec.mjs"
         ],
-        "note": "Chromium tests show native save failures are visible, no browser download follows an explicit write denial, retry preserves the export, and dismissing the picker never reports chops exported. My EP handled Escape no longer closes the separate player, and focused player keys remain functional."
+        "note": "Default SpeedUpperCut takes the same continuous SRC off the page thread. Browser asserts byte-identical WAV, lazy single Worker, responsive Cancel while WASM is held, no late result, and fresh retry. My EP and PCM contract unchanged; software only."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -516,18 +527,24 @@
         "tests/e2e/converter-lazy-intent.spec.mjs",
         "tests/e2e/folder-drop-intent.spec.mjs",
         "tests/e2e/output-file-names.spec.mjs",
-        "tests/e2e/waveform-editor.spec.mjs"
+        "tests/e2e/waveform-editor.spec.mjs",
+        "js/audio/converter-src-session.js",
+        "js/audio/converter-src-worker.js",
+        "tests/converter-src-session.test.mjs",
+        "tests/e2e/converter-src-worker.spec.mjs",
+        "tests/e2e/audio-startup-lazy.spec.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "232820b8a356a2234f3bf5314e580edd27c1bde6",
+        "baseSha": "a4e83175333daa33b8e7f531ac21ecbd73435937",
         "tests": [
-          "tests/e2e/output-file-names.spec.mjs",
-          "tests/e2e/waveform-editor.spec.mjs"
+          "tests/converter-src-session.test.mjs",
+          "tests/e2e/converter-src-worker.spec.mjs",
+          "tests/e2e/audio-startup-lazy.spec.mjs"
         ],
-        "note": "Chromium tests show native save failures are visible, no browser download follows an explicit write denial, retry preserves the export, and dismissing the picker never reports chops exported."
+        "note": "Default SpeedUpperCut takes the same continuous SRC off the page thread. Browser asserts byte-identical WAV, lazy single Worker, responsive Cancel while WASM is held, no late result, and fresh retry. My EP and PCM contract unchanged; software only."
       }
     },
     {

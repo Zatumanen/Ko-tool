@@ -190,7 +190,7 @@ export function createEpWorkspace({
     }
   });
 
-  const{setGlobalProgress,hideGlobalProgress,confirmAction,resolveConfirm}=createFeedbackController({
+  const{setGlobalProgress,hideGlobalProgress,getGlobalProgressRevision,confirmAction,resolveConfirm}=createFeedbackController({
     globalProgress,globalProgressLabel,globalProgressFill,globalProgressText,
     confirmDialog,confirmMessage,confirmOk,confirmCancel
   });
@@ -451,7 +451,7 @@ export function createEpWorkspace({
     setSynchronized:value=>{synchronized=!!value;updateMutationAvailability();},
     setMetadataHydrating:value=>{metadataHydrating=!!value;updateMutationAvailability();},
     setSoundsMetadata:value=>sampleStore.setSoundsMetadata(value),updateMutationAvailability,closeProperties,
-    setGlobalProgress,hideGlobalProgress,renderDeviceStats,setStatus,reportError,logTechnical
+    setGlobalProgress,hideGlobalProgress,getGlobalProgressRevision,renderDeviceStats,setStatus,reportError,logTechnical
   });
   const{readDevice}=sampleLibrarySync;
 

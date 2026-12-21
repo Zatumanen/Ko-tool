@@ -1,3 +1,4 @@
+import{createFeedbackController}from '../js/ep133/ui/feedback.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createSampleStore}from '../js/ep133/sampleStore.js';
@@ -96,4 +97,39 @@ test('overlapping device ranges retain order and only uncovered spans get neutra
   assert.deepEqual(memory.resolveSampleTabs(source,[]),[
     ...source,{name:'001–006',range:[1,6]},{name:'901–999',range:[901,999]}
   ]);
+});
+
+test('sample sync delayed hide respects shared progress and session ownership',async()=>{
+  const globalProgress={hidden:true},globalProgressLabel={textContent:''},scheduled=[];
+  const feedback=createFeedbackController({globalProgress,globalProgressLabel});
+  const noop=()=>{};
+  let session=1;
+  const controller=createSampleLibrarySyncController({
+    captureBatchSession:()=>session,assertBatchSession:expected=>{if(expected!==session)throw new Error('session changed');},
+    getActiveDeviceProfile:()=>getEpDeviceProfile('TE032AS001'),
+    getMemory:()=>({getSelected:()=>null,getActiveTab:()=>0,setTabs:noop,selectSlots:noop}),
+    sampleStore:createSampleStore(),
+    listDirectory:async id=>id===0?[{nodeId:1000,fileName:'/sounds',fileType:'folder'}]:[],
+    getFileMetadata:async()=>({}),
+    setSynchronized:noop,setMetadataHydrating:noop,updateMutationAvailability:noop,closeProperties:noop,
+    ...feedback,renderDeviceStats:noop,setStatus:noop,logTechnical:noop,reportError:(message,error)=>{throw error;},
+    scheduleHide:(callback,delay)=>{assert.equal(delay,180);scheduled.push(callback);}
+  });
+  await controller.readDevice();
+  feedback.setGlobalProgress('READING PROJECT LIST',20);
+  scheduled.shift()();
+  assert.equal(globalProgress.hidden,false,'same session Projects progress survives old SYNC timer');
+  assert.equal(globalProgressLabel.textContent,'READING PROJECT LIST');
+
+  await controller.readDevice();
+  await controller.readDevice();
+  scheduled.shift()();
+  assert.equal(globalProgress.hidden,false,'new SYNC progress survives old SYNC timer');
+  scheduled.shift()();
+  assert.equal(globalProgress.hidden,true,'current SYNC still hides after its own delay');
+
+  await controller.readDevice();
+  session++;
+  scheduled.shift()();
+  assert.equal(globalProgress.hidden,false,'stale session timer does not hide progress');
 });

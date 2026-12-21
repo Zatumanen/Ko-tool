@@ -4,6 +4,7 @@ import{selectAudioImportFiles,describeAudioImportFailure}from './audio/importPol
 import{createZip}from './zip.js?v=20260921-7';
 import{outputFileName,folderOutputFileName,uniqueOutputPath}from './output-name.js';
 import{pickerTypesForFile}from './save-file.js';
+import{createConverterSrcSession}from './audio/converter-src-session.js';
 const state={ctx:null,fileResults:[],folderResults:[],folderName:'',cancelled:false,urls:new Set(),startedAt:0,folderZipGeneration:0,folderZipEnabled:false};
 window.__speedUpperCutFiles=window.__speedUpperCutFiles||new Map();let openPreviewPromise=null;const loadPreview=()=>openPreviewPromise||(openPreviewPromise=import('./player.js?v=20261001-1').then(m=>m.openPreview));let waveformEditorPromise=null;const loadWaveformEditor=()=>waveformEditorPromise||(waveformEditorPromise=import('./waveform-editor.js?v=20261001-1').then(m=>m.openWaveformEditor));
 // Clear and newer result-window requests supersede pending lazy imports.
@@ -162,7 +163,9 @@ async function process(files,isFolder,{ignored=0}={}){
   state.startedAt=performance.now();
   $('overlay').style.display='flex';
   const failures=[],batch=[];
+  let srcSession;
   try{
+    srcSession=createConverterSrcSession();
     state.ctx=state.ctx||createAudioContext();
     const fidelity=selected('fidelity'),channels=selected('channels');
     const playmode=selectedPlaymode(),p=getPreset(fidelity);
@@ -172,6 +175,7 @@ async function process(files,isFolder,{ignored=0}={}){
       onStart:(f,i,total)=>progress(0,f.name,i+1,total),
       progress:(v,phase,i,total,f)=>progress(v,f.name+' · '+phase,i+1,total),
       shouldCancel:()=>state.cancelled,
+      referenceModuleProvider:srcSession.moduleProvider,
       onFileError:(error,file,index,total)=>{
         const description=describeAudioImportFailure(error,file);
         failures.push(description);
@@ -194,6 +198,8 @@ async function process(files,isFolder,{ignored=0}={}){
         ' Hz · 16-bit PCM · WAV · '+(r.channels===1?'mono':'stereo')+(channels==='original'?' (original)':'')+' · '+
          (playmode==='original'?'original → '+r.playmode+(r.sourcePlaymodeDetected?'':' (no source mode; default)'):playmode)+'</div>');
     }
+    srcSession.dispose();
+    srcSession=null;
     updateStats();
     // Preserve an exportable ZIP containing only successfully decoded inputs.
     if(isFolder&&batch.length&&!state.cancelled)await createFolderZip();
@@ -223,7 +229,9 @@ async function process(files,isFolder,{ignored=0}={}){
       showError(message);
       status('Error: '+message);
     }
-  }finally{$('overlay').style.display='none';}
+  }finally{
+    try{srcSession?.dispose();}finally{$('overlay').style.display='none';}
+  }
 }
 function updatePlatformNotice(){
   const support=inspectBrowserCapabilities({navigatorRef:navigator,windowRef:window,documentRef:document});

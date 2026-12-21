@@ -235,14 +235,23 @@ export function createProjectReadOnlyController({
     ].join('');
   };
 
+  const captureRead=()=>{
+    const revision=generation,session=getDeviceSession();
+    const ownsView=()=>revision===generation;
+    return{ownsView,canPublish:()=>ownsView()&&isConnected()&&getDeviceSession()===session};
+  };
+
   const refresh=async()=>{
     if(loading||!isConnected())return;
+    const {ownsView,canPublish}=captureRead();
     loading=true;
     let initialProject=null;
     setGlobalProgress('READING PROJECT LIST',20);
     try{
       const preferredProject=selectedProject;
-      listing=await listProjectArchivesReadOnly();
+      const nextListing=await listProjectArchivesReadOnly();
+      if(!canPublish())return;
+      listing=nextListing;
       selectedProject=
         listing.projects.find(project=>project.project===preferredProject)?.project||
         listing.projects.find(project=>project.active)?.project||
@@ -258,15 +267,18 @@ export function createProjectReadOnlyController({
         renderEmpty('NO PROJECTS FOUND.');
       }
     }catch(error){
+      if(!canPublish())return;
       listing=null;selectedProject=null;initialProject=null;renderList();
       renderEmpty('COULD NOT READ PROJECTS. CHECK THE DEVICE STATUS AND PRESS REFRESH TO RETRY.');
       setStatus('PROJECT LIST READ FAILED · CHECK LOGS');
       reportError('COULD NOT READ PROJECTS.',error);
     }finally{
-      loading=false;
-      hideGlobalProgress();
+      if(ownsView()){
+        loading=false;
+        hideGlobalProgress();
+      }
     }
-    if(initialProject&&isConnected())await selectProject(initialProject,{skipListRender:true});
+    if(initialProject&&canPublish())await selectProject(initialProject,{skipListRender:true});
   };
 
   async function selectProject(project,{skipListRender=false}={}){
@@ -279,19 +291,20 @@ export function createProjectReadOnlyController({
       return;
     }
     pendingProject=null;
+    const {ownsView,canPublish}=captureRead();
     loading=true;
     setGlobalProgress('READING PROJECT P'+id,45);
     renderEmpty('READING PROJECT P'+id+'...');
     try{
       const result=await readProjectArchiveReadOnly(id);
-      if(selectedProject===id){
+      if(canPublish()&&selectedProject===id){
         currentResult=result;
         renderInspector(summarizeProjectReadOnly(result,{getSampleSlot}));
         onProjectLoaded(result);
         setStatus('PROJECT P'+id+' · READ ONLY');
       }
     }catch(error){
-      if(selectedProject===id){
+      if(canPublish()&&selectedProject===id){
         currentResult=null;
         onProjectCleared();
         renderEmpty('COULD NOT READ PROJECT P'+id+'. CHECK THE DEVICE STATUS AND PRESS REFRESH TO RETRY.');
@@ -299,11 +312,13 @@ export function createProjectReadOnlyController({
         reportError('COULD NOT READ PROJECT P'+id+'.',error);
       }
     }finally{
-      loading=false;
-      hideGlobalProgress();
-      const queued=pendingProject;
-      pendingProject=null;
-      if(queued&&queued!==id&&isConnected())void selectProject(queued);
+      if(ownsView()){
+        loading=false;
+        hideGlobalProgress();
+        const queued=pendingProject;
+        pendingProject=null;
+        if(queued&&queued!==id&&canPublish())void selectProject(queued);
+      }
     }
   }
 
@@ -313,19 +328,19 @@ export function createProjectReadOnlyController({
    */
   const refreshIfChanged=async()=>{
     if(!autoRefreshEnabled||loading||mode!=='projects'||!selectedProject||!isConnected()||!canAutoRefresh())return false;
-    const currentId=selectedProject,oldGeneration=generation;
+    const currentId=selectedProject;
+    const {ownsView,canPublish}=captureRead();
     const oldSnapshot=visibleSnapshot(listing,currentResult);
-    const session=getDeviceSession();
     loading=true;
     try{
       const latestListing=await listProjectArchivesReadOnly();
-      if(!autoRefreshEnabled||generation!==oldGeneration||mode!=='projects'||selectedProject!==currentId||
-        !isConnected()||!canAutoRefresh()||getDeviceSession()!==session)return false;
+      if(!autoRefreshEnabled||!canPublish()||mode!=='projects'||selectedProject!==currentId||
+        !canAutoRefresh())return false;
       const match=latestListing?.projects?.find(item=>item.project===currentId);
       if(!match||!['ep133','ep40'].includes(latestListing?.profile?.id))return false;
       const latest=await readProjectArchiveReadOnly(currentId);
-      if(!autoRefreshEnabled||generation!==oldGeneration||mode!=='projects'||selectedProject!==currentId||
-        !isConnected()||!canAutoRefresh()||getDeviceSession()!==session)return false;
+      if(!autoRefreshEnabled||!canPublish()||mode!=='projects'||selectedProject!==currentId||
+        !canAutoRefresh())return false;
       const freshSnapshot=visibleSnapshot(latestListing,latest);
       if(freshSnapshot===oldSnapshot)return false;
       listing=latestListing;
@@ -338,13 +353,15 @@ export function createProjectReadOnlyController({
     }catch(error){
       // A busy project runtime, MIDI timeout or a transient archive write may
       // be normal during device use; keep the last verified snapshot.
-      logAutoError('AUTO PROJECT REFRESH',error);
+      if(canPublish())logAutoError('AUTO PROJECT REFRESH',error);
       return false;
     }finally{
-      loading=false;
-      const queued=pendingProject;
-      pendingProject=null;
-      if(queued&&isConnected()&&mode==='projects')void selectProject(queued);
+      if(ownsView()){
+        loading=false;
+        const queued=pendingProject;
+        pendingProject=null;
+        if(queued&&canPublish()&&mode==='projects')void selectProject(queued);
+      }
     }
   };
 

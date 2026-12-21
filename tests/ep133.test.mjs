@@ -2575,7 +2575,8 @@ test('My EP exposes the sample library before prioritized metadata hydration com
   assert.match(source,/sampleStore\.setMetadata\(slot\.id,metadata,\{verification:'cached'\}\)/);
   assert.match(source,/sampleStore\.setMetadata\(slot\.id,metadata\)/);
   assert.match(source,/LOADING '\+pending\.length\+' METADATA · '\+cached\+' CACHED/);
-  assert.match(source,/setMetadataHydrating\(false\);[\s\S]*setGlobalProgress\('SYNC',100\)/);
+  assert.match(source,/const showSyncProgress=\(label,value\)=>\{\s*setGlobalProgress\(label,value\);\s*lastProgressRevision=getGlobalProgressRevision\(\);\s*\};/);
+  assert.match(source,/setMetadataHydrating\(false\);\s*updateMutationAvailability\(\);\s*showSyncProgress\('SYNC',100\);/);
   assert.match(ui,/synchronized&&!metadataHydrating&&!mutating/);
   assert.match(properties,/!isSynchronized\(\)\|\|isMetadataHydrating\(\)\|\|isMutating\(\)/);
 });
