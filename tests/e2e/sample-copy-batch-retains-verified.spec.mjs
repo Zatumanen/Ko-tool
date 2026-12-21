@@ -1,7 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
 
-test('My EP retains the first completed COPY when the second selected sample changed',async({page})=>{
+for(const waveform of ['open','pending'])test('My EP retains the first completed COPY and retires a '+waveform+' waveform when the second source changed',async({page})=>{
+  const waveformErrors=[];
+  page.on('console',message=>{if(message.type()==='error'&&message.text().startsWith('COULD NOT OPEN SAMPLE WAVEFORM.'))waveformErrors.push(message.text());});
   await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
   await page.addInitScript({path:fileURLToPath(new URL('./fake-ep-browser.js',import.meta.url))});
   await page.goto('/');
@@ -30,6 +32,7 @@ test('My EP retains the first completed COPY when the second selected sample cha
     Object.defineProperty(navigator,'requestMIDIAccess',{configurable:true,value:guarded});
     if(navigator.requestMIDIAccess!==guarded)throw new Error('Could not install passive DELETE barrier');
     const fake=window.__fakeEp,slots=fake.snapshot();
+    fake.setSampleTabs([{name:'First bank',range:[1,99]},{name:'Remaining slots',range:[100,999]}]);
     return{originalFirst:fake.sampleBytes(7),secondCrc:slots.find(e=>e.id===8).meta.crc};
   });
   await page.locator('#my-ep-icon').click();
@@ -42,16 +45,30 @@ test('My EP retains the first completed COPY when the second selected sample cha
     await expect(row).toHaveAttribute('aria-selected','true');
   }
   await expect(page.locator('[data-slot="7"]')).toHaveAttribute('aria-selected','true');
-  const start=await page.evaluate(crc=>{
+  if(waveform==='open'){
+    await page.locator('#ep133-sample-waveform').click();
+    await expect(page.locator('#waveform-editor')).toBeVisible();
+    await expect(page.locator('.waveform-editor-file')).toContainText('SLOT 008');
+  }
+  const start=await page.evaluate(({crc,pending})=>{
     const fake=window.__fakeEp;
     fake.replaceSampleBeforeNextGet(8,fake.sampleBytes(8).map(byte=>byte^255),crc+1);
+    if(pending)fake.holdNextGet(8);
     return fake.requestLog.length;
-  },fixture.secondCrc);
+  },{crc:fixture.secondCrc,pending:waveform==='pending'});
   await page.locator('[data-slot="10"]').evaluate(row=>{
     const dataTransfer=new DataTransfer();
     dataTransfer.setData('application/x-speeduppercut-slot','7');
     row.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,altKey:true,dataTransfer}));
   });
+  if(waveform==='pending'){
+    await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet)).toBe(true);
+    // COPY still owns the FILE lease. Queue the existing button's read;
+    // it cannot start until the held COPY read settles.
+    await page.locator('#ep133-sample-waveform').click();
+    await expect(page.locator('#waveform-editor')).toBeHidden();
+    await page.evaluate(()=>window.__fakeEp.releaseHeldGet());
+  }
   const error=page.locator('#error-message');
   await expect(error).toContainText('COPY source sample changed before upload');
   const result=await page.evaluate(start=>{
@@ -66,4 +83,20 @@ test('My EP retains the first completed COPY when the second selected sample cha
   expect(result).toEqual({deletes:[],puts:[10],first:fixture.originalFirst,second:null});
   await expect(error).toContainText('COPY slots 010 were not automatically deleted.');
   await expect(page.locator('#ep133-global-progress')).toBeHidden();
+  const status=page.locator('#ep133-status');
+  await expect(status).toContainText('SAMPLE LIBRARY STALE · RECOVERY REQUIRED');
+  await expect(status).not.toHaveClass('ep133-visually-hidden');
+  await expect(page.locator('#ep133-sample-tabs button')).toHaveText(['First bank','Remaining slots']);
+  await expect(page.locator('[data-slot="7"] [data-name-input]')).toHaveValue('kick808');
+  await expect(page.locator('[data-slot="10"] [data-name-input]')).toHaveValue('kick808');
+  await expect(page.locator('#waveform-editor')).toBeHidden();
+  await page.locator('#error-ok').click();
+  await page.locator('[data-slot="10"] .ep133-sample-number').click();
+  await expect(status).toContainText('SAMPLE LIBRARY STALE · RECOVERY REQUIRED');
+  await expect(page.locator('#ep133-sample-waveform')).toBeDisabled();
+  const requestsBefore=await page.evaluate(()=>window.__fakeEp.requestLog.filter(e=>e.command===5).length);
+  await page.getByRole('button',{name:'Download selected sample(s)'}).click();
+  await expect(error).toContainText('SAMPLE LIBRARY STALE · RECOVERY REQUIRED');
+  expect(await page.evaluate(()=>window.__fakeEp.requestLog.filter(e=>e.command===5).length)).toBe(requestsBefore);
+  expect(waveformErrors).toEqual([]);
 });

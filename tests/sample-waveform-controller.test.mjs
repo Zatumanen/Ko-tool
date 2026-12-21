@@ -143,3 +143,23 @@ test('My EP waveform exports distinguish RAW transport filenames from labels',as
   }
   assert.deepEqual(saved,['Snare.v2-edited.wav','Wire.v2-edited.wav','Texture.raw-edited.wav']);
 });
+
+test('a closed waveform editor cannot report an obsolete failure over a fresh library state',async()=>{
+  const errors=[],editors=[];
+  const controller=createSampleWaveformController({
+    getCurrentSession:()=> 'same-session',
+    withFileTransaction:async(_,operation)=>operation({getFile:async()=>({data:bytes})}),
+    pcmToBuffer:()=>({}),
+    openEditor:(_,options)=>{editors.push(options);return{close(){}};},
+    reportError:(_,error)=>errors.push(error.message)
+  });
+  const slot={id:7,file:{name:'kick'},meta:{channels:1,samplerate:46875}};
+  await controller.open(slot);
+  editors[0].showError('current failure');
+  controller.close();
+  editors[0].showError('obsolete failure after close');
+  await controller.open(slot);
+  editors[0].showError('obsolete failure after reopening');
+  editors[1].showError('fresh failure');
+  assert.deepEqual(errors,['current failure','fresh failure']);
+});

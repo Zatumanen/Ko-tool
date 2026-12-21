@@ -5,7 +5,7 @@ import{createSampleWaveformController}from './ui/sampleWaveformController.js?v=2
 const BOOTSTRAP_KEY='__speeduppercutMyEpSampleWaveform';
 
 const selectedSampleFromDom=documentRef=>{
-  const row=documentRef.querySelector('#ep133-sample-list .ep133-sample-row.selected.occupied');
+  const row=documentRef.querySelector('#ep133-sample-list:not([data-stale-inventory]) .ep133-sample-row.selected.occupied');
   if(!row)return null;
   const id=Number(row.dataset.slot);
   if(!Number.isInteger(id)||id<1||id>999)return null;
@@ -41,7 +41,9 @@ export function startMyEpSampleWaveform({documentRef=globalThis.document,windowR
 
   const controller=createSampleWaveformController({
     withFileTransaction,getCurrentSession:getDeviceSessionToken,
-    reportError:(label,error)=>reportWaveformError(label,error,documentRef)
+    reportError:(label,error)=>{
+      if(!list.hasAttribute('data-stale-inventory'))reportWaveformError(label,error,documentRef);
+    }
   });
   const button=documentRef.createElement('button');
   button.id='ep133-sample-waveform';
@@ -52,6 +54,8 @@ export function startMyEpSampleWaveform({documentRef=globalThis.document,windowR
   nav.appendChild(button);
 
   const update=()=>{button.disabled=!selectedSampleFromDom(documentRef);};
+  const handleStaleInventory=()=>{controller.close();update();};
+  list.addEventListener('ko:sample-inventory-stale',handleStaleInventory);
   button.addEventListener('click',()=>{
     const slot=selectedSampleFromDom(documentRef);
     if(slot)void controller.open(slot);
@@ -59,12 +63,12 @@ export function startMyEpSampleWaveform({documentRef=globalThis.document,windowR
   list.addEventListener('click',()=>queueMicrotask(update));
   list.addEventListener('keydown',()=>queueMicrotask(update));
   const observer=typeof MutationObserver==='function'?new MutationObserver(update):null;
-  observer?.observe(list,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-selected']});
+  observer?.observe(list,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-selected','data-stale-inventory']});
   update();
 
   const api=Object.freeze({
     controller,button,refresh:update,
-    dispose(){observer?.disconnect?.();controller.close();button.remove();if(windowRef?.[BOOTSTRAP_KEY]===api)delete windowRef[BOOTSTRAP_KEY];}
+    dispose(){observer?.disconnect?.();list.removeEventListener('ko:sample-inventory-stale',handleStaleInventory);controller.close();button.remove();if(windowRef?.[BOOTSTRAP_KEY]===api)delete windowRef[BOOTSTRAP_KEY];}
   });
   if(windowRef)windowRef[BOOTSTRAP_KEY]=api;
   return api;
