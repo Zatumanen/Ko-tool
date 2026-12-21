@@ -50,3 +50,25 @@ test('batch cancellation never silently skips a file through error-isolation hoo
  },{name:'AbortError'});
  assert.equal(attempts,0);
 });
+
+test('a read failure settling after Cancel follows the cancellation path and never starts the next file',async()=>{
+ let cancelled=false,startRead,failRead;
+ const started=new Promise(resolve=>startRead=resolve);
+ const read=new Promise((_,reject)=>failRead=reject);
+ const starts=[],errors=[];
+ const files=[
+  {...f('disconnected.wav'),arrayBuffer:()=>{startRead();return read;}},
+  f('not-started.wav')
+ ];
+ const conversion=processAudioInputs(files,{},{
+  shouldCancel:()=>cancelled,
+  onStart:file=>starts.push(file.name),
+  onFileError:error=>errors.push(error)
+ }).next();
+ await started;
+ cancelled=true;
+ failRead(new Error('The source file could no longer be read.'));
+ await assert.rejects(conversion,{name:'AbortError'});
+ assert.deepEqual(starts,['disconnected.wav']);
+ assert.deepEqual(errors,[]);
+});

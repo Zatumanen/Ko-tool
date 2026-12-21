@@ -209,7 +209,8 @@ export async function* processAudioInputs(files,options={},hooks={}){
     }catch(error){
       // An opted-in batch caller may isolate a corrupt or unsupported file.
       // Never swallow user cancellation or change the strict default contract.
-      if(error?.name==='AbortError'||hooks.shouldCancel?.())throw error;
+      if(error?.name==='AbortError')throw error;
+      checkCancel(hooks);
       if(typeof hooks.onFileError!=='function')throw error;
       await hooks.onFileError(error,file,index,total);
       checkCancel(hooks);
