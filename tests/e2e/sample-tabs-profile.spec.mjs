@@ -62,3 +62,14 @@ for(const [sku,os,label,secondStart] of [
   expect(fileRequests.filter(({sub,type})=>[TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_MOVED].includes(sub)||
     (sub===TE_SYSEX_FILE_METADATA&&[TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_SET_PAGED].includes(type)))).toEqual([]);
 });
+
+test('a partial Riddim device bank keeps its caption and all unlisted slots remain navigable',async({page})=>{
+  await open(page,'TE032AS006',[{name:'Named by device',range:[100,199]}],'2.6.1');
+  const buttons=page.locator('#ep133-sample-tabs button');
+  await expect(buttons).toHaveText(['Named by device','001–099','200–999']);
+  await page.getByRole('button',{name:'001–099',exact:true}).click();
+  await page.locator('[data-slot="7"] .ep133-sample-number').click();
+  await expect(page.locator('[data-slot="7"]')).toHaveClass(/selected/);
+  await page.getByRole('button',{name:'200–999',exact:true}).click();
+  await expect(page.locator('[data-slot="999"]')).toHaveCount(1);
+});

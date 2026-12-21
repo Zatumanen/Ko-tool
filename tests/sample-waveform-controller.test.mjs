@@ -49,8 +49,8 @@ test('My EP waveform candidate callbacks save WAV and ZIP locally without device
   let callbacks=null;
   const controller=createSampleWaveformController({
     withFileTransaction:async(label,operation)=>operation({
-      getFile:async()=>({name:'snare',data:bytes}),
-      getFileMetadata:async()=>({name:'snare',channels:1,samplerate:46875,format:'s16','sound.playmode':'oneshot'})
+      getFile:async()=>({name:'snare.v2',data:bytes}),
+      getFileMetadata:async()=>({name:'snare.v2',channels:1,samplerate:46875,format:'s16','sound.playmode':'oneshot'})
     }),
     pcmToBuffer:(data,meta)=>({data,meta,getChannelData(){return new Float32Array(4);},length:4,sampleRate:meta.sampleRate,numberOfChannels:meta.channels,duration:4/meta.sampleRate}),
     openEditor:(source,options)=>{callbacks=options;return{close(){}};},
@@ -58,10 +58,10 @@ test('My EP waveform candidate callbacks save WAV and ZIP locally without device
     saveBlob:(blob,name)=>saved.push(name),
     reportError:()=>{}
   });
-  await controller.open({id:8,nodeId:8,file:{name:'snare'}});
+  await controller.open({id:8,nodeId:8,file:{name:'snare.v2'}});
   await callbacks.onApply({blob:new Blob(['wav'])});
   await callbacks.onExportChops([{blob:new Blob(['one'])},{blob:new Blob(['two'])}]);
-  assert.deepEqual(saved,['snare-edited.wav','snare-chops.zip']);
+  assert.deepEqual(saved,['snare.v2-edited.wav','snare.v2-chops.zip']);
 });
 
 test('My EP waveform does not reopen after closing or replace a newer waveform request',async()=>{

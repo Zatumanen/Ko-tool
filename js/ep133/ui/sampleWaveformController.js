@@ -2,10 +2,7 @@ import{s16PcmToAudioBuffer}from '../../audio/audioEngine.js?v=20261001-1';
 import{openSharedWaveformEditor}from '../../shared-waveform-editor.js?v=20261003-2';
 import{createZip}from '../../zip.js?v=20261001-1';
 
-const safeBaseName=value=>String(value||'sample')
-  .replace(/\.[^.]+$/,'')
-  .replace(/[\\/:*?"<>|]/g,'_')
-  .trim()||'sample';
+import{sampleExportBaseName}from './sampleExportName.js';
 
 const browserAudioContext=()=>{
   const C=globalThis.AudioContext||globalThis.webkitAudioContext;
@@ -82,7 +79,7 @@ export function createSampleWaveformController({
       close();
       const source=await readSample(slot,current);
       if(!source||!current())return null;
-      const base=safeBaseName(source.name);
+      const base=sampleExportBaseName(source.name);
       activeEditor=openEditor({
         buffer:source.buffer,
         name:'SLOT '+String(source.slotId).padStart(3,'0')+' · '+source.name,

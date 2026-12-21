@@ -1,11 +1,9 @@
 import{createEp133Wav}from '../audio.js?v=20261001-1';
 
+import{sampleExportBaseName}from './sampleExportName.js';
+
 export function sampleDownloadName(slot,result){
-  const raw=String(slot?.meta?.name||slot?.file?.name||result?.name||'sample')
-    .replace(/\.[^.]+$/,'')
-    .replace(/[\\/:*?"<>|]/g,'_')
-    .trim()||'sample';
-  return raw+'.wav';
+  return sampleExportBaseName(slot?.meta?.name||slot?.file?.name||result?.name)+'.wav';
 }
 
 export function createSampleReadController({

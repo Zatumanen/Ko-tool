@@ -1,13 +1,16 @@
 import{test,expect}from '@playwright/test';
 import path from 'node:path';
+import{readFile}from 'node:fs/promises';
+import{parseWavAudioMeta}from '../../js/ep133/audio.js';
 import{fileURLToPath}from 'node:url';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const fakeEpScript=path.join(here,'fake-ep-browser.js');
 
-const openMyEp=async page=>{
+const openMyEp=async(page,sampleName)=>{
   await page.addInitScript({path:fakeEpScript});
   await page.goto('/');
+  if(sampleName)await page.evaluate(name=>window.__fakeEp.setFixtureSampleName(7,name),sampleName);
   await page.locator('#my-ep-icon').click();
   await expect(page.locator('#ep133-browser')).toHaveAttribute('aria-hidden','false');
   await expect.poll(()=>page.evaluate(()=>{
@@ -23,7 +26,7 @@ const mutationRequests=entries=>entries.filter(entry=>
 );
 
 test('My EP opens the same waveform/chop editor read-only and downloads a local candidate',async({page})=>{
-  await openMyEp(page);
+  await openMyEp(page,'kick808.v2');
   await page.locator('[data-slot="7"] .ep133-sample-number').click();
   await expect(page.locator('[data-slot="7"]')).toHaveClass(/selected/);
   const button=page.locator('#ep133-sample-waveform');
@@ -44,7 +47,7 @@ test('My EP opens the same waveform/chop editor read-only and downloads a local 
   const downloadPromise=page.waitForEvent('download');
   await page.locator('[data-waveform-apply]').click();
   const download=await downloadPromise;
-  expect(download.suggestedFilename()).toBe('kick808-edited.wav');
+  expect(download.suggestedFilename()).toBe('kick808.v2-edited.wav');
   await expect(page.locator('#waveform-editor')).toHaveCount(0);
 
   const mutations=await page.evaluate(startIndex=>{
@@ -52,4 +55,22 @@ test('My EP opens the same waveform/chop editor read-only and downloads a local 
     return entries.filter(entry=>entry.sub===2||entry.sub===6||entry.sub===12||(entry.sub===7&&entry.type===1));
   },start);
   expect(mutationRequests(mutations)).toEqual([]);
+});
+
+test('My EP downloads a dotted sample label with its original PCM bytes',async({page})=>{
+  await openMyEp(page,'biggie .nz intro');
+  await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+  await page.locator('[data-slot="7"] .ep133-sample-number').click();
+  const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  const [download]=await Promise.all([
+    page.waitForEvent('download'),page.locator('[data-download-row="7"]').click()
+  ]);
+  expect(download.suggestedFilename()).toBe('biggie .nz intro.wav');
+  const bytes=await readFile(await download.path());
+  const meta=parseWavAudioMeta(bytes);
+  expect(meta).toMatchObject({channels:1,rate:46875,dataSize:128});
+  const source=await page.evaluate(()=>window.__fakeEp.sampleBytes(7));
+  expect([...bytes.subarray(meta.dataOffset,meta.dataOffset+meta.dataSize)]).toEqual(source);
+  const requests=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
+  expect(mutationRequests(requests)).toEqual([]);
 });
