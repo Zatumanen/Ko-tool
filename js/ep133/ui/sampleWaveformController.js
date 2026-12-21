@@ -32,6 +32,7 @@ export function validateEditableEpSample(metadata={},bytes){
 
 export function createSampleWaveformController({
   withFileTransaction,
+  getCurrentSession,
   openEditor=openSharedWaveformEditor,
   pcmToBuffer=s16PcmToAudioBuffer,
   createZipFn=createZip,
@@ -42,6 +43,13 @@ export function createSampleWaveformController({
   if(typeof withFileTransaction!=='function')throw new TypeError('Sample waveform controller requires FILE read transactions.');
   const editorState={ctx:null};
   let activeEditor=null;
+  let openingRevision=0;
+  const close=()=>{
+    ++openingRevision;
+    const editor=activeEditor;
+    activeEditor=null;
+    editor?.close?.();
+  };
 
   const readSample=async inputSlot=>{
     const slotId=Number(inputSlot?.nodeId||inputSlot?.id);
@@ -62,9 +70,14 @@ export function createSampleWaveformController({
   };
 
   const open=async slot=>{
+    const session=getCurrentSession?.();
+    if(getCurrentSession&&!session)return null;
+    const revision=openingRevision+1;
+    const current=()=>revision===openingRevision&&(!getCurrentSession||getCurrentSession()===session);
     try{
-      activeEditor?.close?.();
+      close();
       const source=await readSample(slot);
+      if(!current())return null;
       const base=safeBaseName(source.name);
       activeEditor=openEditor({
         buffer:source.buffer,
@@ -88,16 +101,15 @@ export function createSampleWaveformController({
           const zip=await createZipFn(files);
           saveBlob(zip,base+'-chops.zip');
         },
-        onClose:()=>{activeEditor=null;},
+        onClose:()=>{if(revision===openingRevision)activeEditor=null;},
         showError:message=>reportError('COULD NOT EDIT SAMPLE WAVEFORM.',message instanceof Error?message:new Error(String(message||'Waveform operation failed.')))
       });
       return activeEditor;
     }catch(error){
-      reportError('COULD NOT OPEN SAMPLE WAVEFORM.',error);
+      if(current())reportError('COULD NOT OPEN SAMPLE WAVEFORM.',error);
       return null;
     }
   };
 
-  const close=()=>{activeEditor?.close?.();activeEditor=null;};
   return Object.freeze({open,close,readSample,getActiveEditor:()=>activeEditor});
 }

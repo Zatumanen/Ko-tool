@@ -63,3 +63,51 @@ test('My EP waveform candidate callbacks save WAV and ZIP locally without device
   await callbacks.onExportChops([{blob:new Blob(['one'])},{blob:new Blob(['two'])}]);
   assert.deepEqual(saved,['snare-edited.wav','snare-chops.zip']);
 });
+
+test('My EP waveform does not reopen after closing or replace a newer waveform request',async()=>{
+  const releases=new Map(),opened=[],errors=[];
+  const controller=createSampleWaveformController({
+    withFileTransaction:async(label,operation)=>operation({
+      getFile:id=>new Promise(resolve=>releases.set(id,resolve))
+    }),
+    pcmToBuffer:()=>({}),
+    openEditor:source=>{opened.push(source.name);return{close(){}};},
+    reportError:(label,error)=>errors.push(error)
+  });
+  const openSlot=id=>controller.open({id,file:{name:'sample-'+id},meta:{channels:1,samplerate:46875,format:'s16'}});
+  const closed=openSlot(1);
+  controller.close();
+  releases.get(1)({data:bytes});
+  assert.equal(await closed,null);
+  assert.deepEqual(opened,[]);
+  const superseded=openSlot(2);
+  const latest=openSlot(3);
+  releases.get(3)({data:bytes});
+  const editor=await latest;
+  releases.get(2)({data:bytes});
+  assert.equal(await superseded,null);
+  assert.equal(controller.getActiveEditor(),editor);
+  assert.deepEqual(opened,['SLOT 003 · sample-3']);
+  assert.deepEqual(errors,[]);
+});
+
+test('My EP waveform discards a pending read after the connection changes',async()=>{
+  let currentSession='connection-a', finishRead, opened=0;
+  const controller=createSampleWaveformController({
+    getCurrentSession:()=>currentSession,
+    withFileTransaction:async(label,operation)=>operation({
+      getFile:()=>new Promise(resolve=>{finishRead=resolve;})
+    }),
+    pcmToBuffer:()=>({}),
+    openEditor:()=>{opened++;return{close(){}};}
+  });
+  const slot={id:7,file:{name:'kick'},meta:{channels:1,samplerate:46875}};
+  const oldOpen=controller.open(slot);
+  currentSession='connection-b';
+  finishRead({data:bytes});
+  assert.equal(await oldOpen,null);
+  const currentOpen=controller.open(slot);
+  finishRead({data:bytes});
+  assert.ok(await currentOpen);
+  assert.equal(opened,1);
+});
