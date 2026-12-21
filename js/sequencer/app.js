@@ -99,8 +99,11 @@ export function initSequencerApp({documentRef=globalThis.document,windowRef=glob
     const link=event.target.closest('[data-saved-scene-group]');
     if(link){group=link.dataset.savedSceneGroup;page=0;selectedNote=null;renderSaved();q('[data-saved-scene-group="'+group+'"]')?.focus();return;}
     const button=event.target.closest('[data-saved-note]');if(!button)return;
+    const roll=button.closest('.piano-roll-viewport');
+    const scroll=roll?{left:roll.scrollLeft,top:roll.scrollTop}:null;
     selectedNote=Number(button.dataset.savedNote);renderSaved();
-    q('[data-saved-note="'+selectedNote+'"]')?.focus();
+    if(scroll)q('.piano-roll-viewport')?.scrollTo(scroll);
+    q('[data-saved-note="'+selectedNote+'"]')?.focus({preventScroll:!!scroll});
   });
   makeDraggableWindow(root,{windowRef});
   render(getSnapshot());
