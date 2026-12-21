@@ -378,3 +378,35 @@ test('Visuals Auto Theme follows the same verified My EP MIDI session without ex
  await page.locator('[data-theme]').selectOption('mono');
  await expect(page.locator('#visuals-root')).toHaveClass(/vis-theme-mono/);
 });
+
+test('closing Visuals during a resize does not carry the old drag into the reopened dock',async({page})=>{
+  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+      enumerateDevices:async()=>[],
+      getUserMedia:async()=>{throw Error('Unexpected capture request');}
+    }});
+  });
+  await page.goto('/');
+  await page.locator('#visuals-icon').click();
+  const handle=page.locator('[data-height-resize]');
+  const box=await handle.boundingBox();
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  // Keyboard activation while the pointer is still held on the resize handle.
+  const close=page.locator('.vis-toolbar [data-action="close"]');
+  await close.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.vis-dock')).toHaveCount(0);
+  await page.locator('#visuals-icon').focus();
+  await page.keyboard.press('Enter');
+  const dock=page.locator('.vis-dock');
+  await expect(dock).toBeVisible();
+  const height=await dock.evaluate(el=>el.style.height);
+  await dock.evaluate((el,clientY)=>el.dispatchEvent(new PointerEvent('pointermove',{
+    bubbles:true,isPrimary:true,pointerId:1,buttons:1,clientY
+  })),y-48);
+  await page.mouse.up();
+  expect(await dock.evaluate(el=>el.style.height)).toBe(height);
+});
