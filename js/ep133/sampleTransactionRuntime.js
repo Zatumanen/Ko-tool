@@ -90,6 +90,13 @@ export function createSampleTransactionRuntime({
     if(!isSampleRecoveryVerificationAcknowledgable(verified))
       throw new Error('Sample recovery state is not specific enough to acknowledge safely.');
     const current=await recoveryStore.getTransaction(id);
+    const reviewed=transaction.recoveryDetail?.verification;
+    if(!reviewed||!isSampleRecoveryVerificationAcknowledgable(reviewed)||
+      reviewed.classification!==verified.classification||
+      JSON.stringify(reviewed.affectedSlots)!==JSON.stringify(verified.affectedSlots)||
+      current?.recoveryDetail?.verification?.verifiedAt!==reviewed.verifiedAt||
+      (current?.status||current?.transactionStatus)!=='requires-recovery')
+      throw new Error('Sample state changed or was not reviewed. Verify again before acknowledging.');
     const acknowledgedAt=new Date().toISOString();
     const updated=await recoveryStore.updateTransaction(id,{
       status:'acknowledged',transactionStatus:'acknowledged',

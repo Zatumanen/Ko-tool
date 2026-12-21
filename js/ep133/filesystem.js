@@ -1,5 +1,5 @@
 import{onConnectionChange,withStrictFirmwareDebugGuard,getConnectedDeviceInfo,markDeviceUnsafe,isDeviceUnsafe}from './device.js?v=20261001-1';
-import{withFileTransportTransaction,getFileOperationCoordinatorState,resetFileTransportState,fileTransportInternals,initFileSystem,getFileMetadata,listDeviceFiles,listDirectory,getFileInfo,putFile,deleteFile,moveFile,setFileMetadata,startPlayback,stopPlayback,getFile}from './fileTransport.js?v=20261001-1';
+import{withSampleRecoveryRead,withFileTransportTransaction,getFileOperationCoordinatorState,resetFileTransportState,fileTransportInternals,initFileSystem,getFileMetadata,listDeviceFiles,listDirectory,getFileInfo,putFile,deleteFile,moveFile,setFileMetadata,startPlayback,stopPlayback,getFile}from './fileTransport.js?v=20261001-1';
 import{normalizeFileName,prepareSampleCreateMetadata,prepareSampleWritableMetadata,prepareSampleLocalMetadata,prepareSampleTransferMetadata,createTransferFileName,uploadSampleToSlotWithTransport}from './sampleFilesystem.js?v=20261001-1';
 import{createProjectFilesystem,assertProjectWriteActiveGuard}from './projectFilesystem.js?v=20261001-1';
 import{createSampleDependencyGuard}from './sampleDependencyGuard.js?v=20261001-1';
@@ -76,11 +76,11 @@ export function uploadSampleToSlot(args){
   },{strict:true});
 }
 
-const runSampleRecoveryRead=(label,operation)=>withFileTransportTransaction(label,async fileOps=>{
-  try{return await operation(sampleFileOps(fileOps));}catch(error){throw structuredFileError(error,label);}
-},{strict:false});
-export const verifySampleRecoveryTransaction=id=>runSampleRecoveryRead('sample recovery verification',fileOps=>sampleTransactionRuntime.verifyTransaction(id,fileOps));
-export const acknowledgeSampleRecoveryTransaction=id=>runSampleRecoveryRead('sample recovery acknowledge',fileOps=>sampleTransactionRuntime.acknowledgeTransaction(id,fileOps));
+const runSampleRecoveryRead=(id,label,operation)=>withSampleRecoveryRead(id,async fileOps=>{
+  try{return await operation(fileOps);}catch(error){throw structuredFileError(error,label);}
+});
+export const verifySampleRecoveryTransaction=id=>runSampleRecoveryRead(id,'sample recovery verification',fileOps=>sampleTransactionRuntime.verifyTransaction(id,fileOps));
+export const acknowledgeSampleRecoveryTransaction=id=>runSampleRecoveryRead(id,'sample recovery acknowledge',fileOps=>sampleTransactionRuntime.acknowledgeTransaction(id,fileOps));
 
 export function resetFileSystemState(){projectFilesystem.resetProjectRuntime();resetFileTransportState();}
 export function getProjectRuntimeSettleState(){return projectFilesystem.getProjectRuntimeSettleState();}
