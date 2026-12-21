@@ -499,18 +499,19 @@
         "js/app.js",
         "tests/e2e/folder-import-recovery.spec.mjs",
         "js/zip.js",
-        "tests/resampler-zip.test.mjs"
+        "tests/resampler-zip.test.mjs",
+        "tests/e2e/converter-lazy-intent.spec.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
+        "baseSha": "8db26e796617f672d6ef5d3708540b3528cff9cd",
         "tests": [
-          "tests/e2e/folder-import-recovery.spec.mjs",
-          "tests/resampler-zip.test.mjs"
+          "tests/e2e/converter-lazy-intent.spec.mjs",
+          "tests/e2e/folder-import-recovery.spec.mjs"
         ],
-        "note": "Chromium folder drop and Cancel while ZIP reads a held member reports cancellation, preserves completed WAVs and does not publish a cancelled archive. Node verifies the next entry is not read after cancellation."
+        "note": "Controlled Chromium worklets and dynamic imports verify Clear invalidates results, late editor cannot supersede newest preview, Cancel retains WAV without spurious error, and current module errors remain visible. Folder ZIP regressions stay tested."
       }
     },
     {
