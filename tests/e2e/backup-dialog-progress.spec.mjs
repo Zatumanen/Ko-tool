@@ -490,3 +490,45 @@ test('unsupported official PAK stops before reading the whole device',async({pag
   const fileReads=await page.evaluate(({before,command,get,init})=>window.__fakeEp.requestLog.slice(before).filter(r=>r.command===command&&r.sub===get&&r.type===init),{before,command:TE_SYSEX_FILE,get:TE_SYSEX_FILE_GET,init:TE_SYSEX_FILE_GET_TYPE_INIT});
   expect(fileReads).toEqual([]);
 });
+
+for(const [format,button] of [['ZIP','#ep133-backup-device'],['PAK','#ep133-backup-official-device']]){
+  test(format+' backup cancellation skips later archive members after the current Blob read',async({page})=>{
+    await openBackup(page);
+    await page.evaluate(()=>{
+      window.__packReads=0;
+      window.__packSaveCalls=0;
+      window.showSaveFilePicker=async()=>{
+        window.__packSaveCalls++;
+        return{async createWritable(){return{async write(){},async close(){}};}};
+      };
+      const read=Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer=function(){
+        if(!new Error().stack.includes('at createZip '))return read.call(this);
+        if(++window.__packReads!==1)return read.call(this);
+        return new Promise(resolve=>{
+          window.__releasePackRead=()=>resolve(read.call(this));
+        });
+      };
+    });
+    const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+    await page.locator(button).click();
+    await page.waitForFunction(()=>typeof window.__releasePackRead==='function');
+    await expect(page.locator('#ep133-backup-phase')).toHaveText('BUILDING ARCHIVE');
+    await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
+    await page.locator('#ep133-backup-cancel').click();
+    await expect(page.locator('#ep133-backup-phase')).toHaveText('CANCELLING');
+    await page.evaluate(()=>window.__releasePackRead());
+    await expect(page.locator('#ep133-backup-phase')).toHaveText('CANCELLED');
+    await expect(page.locator('#ep133-backup-operation')).toHaveAttribute('data-state','cancelled');
+    await expect(page.locator('#ep133-backup-detail')).toContainText('NO PARTIAL ARCHIVE');
+    await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
+    await expect(page.locator('#ep133-backup-close')).toBeEnabled();
+    const outcome=await page.evaluate(index=>({
+      reads:window.__packReads,
+      saves:window.__packSaveCalls,
+      mutations:window.__fakeEp.requestLog.slice(index).filter(r=>r.command===5&&
+        ([2,6,12].includes(r.sub)||(r.sub===7&&r.type===1)))
+    }),start);
+    expect(outcome).toEqual({reads:1,saves:0,mutations:[]});
+  });
+}

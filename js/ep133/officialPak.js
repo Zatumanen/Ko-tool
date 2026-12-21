@@ -114,7 +114,7 @@ export function assertOfficialEpPakExportDevice(device){
  * restore/import code remain untouched. The official PAK is ZIP/Deflate.
  */
 export async function createOfficialEpPak({
-  scope,device,projects=[],samples=[],createdAt=new Date()
+  scope,device,projects=[],samples=[],createdAt=new Date(),shouldCancel
 }={}){
   if(!['device','project+samples'].includes(scope))
     throw new Error('Only whole-device .pak and project+samples .ppak are supported.');
@@ -166,7 +166,7 @@ export async function createOfficialEpPak({
   // Never copy device serial, identity hashes or private device metadata.
   files.push({path:'/meta.json',blob:new Blob([JSON.stringify(info,null,2)],
     {type:'application/json'})});
-  const blob=await createZip(files,{compression:'deflate'});
+  const blob=await createZip(files,{compression:'deflate',shouldCancel});
   return{blob,meta:info,projectCount:projects.length,sampleCount:samples.length,
     extension:scope==='device'?'.pak':'.ppak'};
 }

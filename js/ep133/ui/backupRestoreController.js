@@ -110,8 +110,9 @@ export function createBackupRestoreController({
       cancelBackupButton.disabled=true;
       cancelBackupButton.textContent='CANCELLING…';
     }
+    const currentStep=backupProgress.phase==='BUILDING ARCHIVE'?'ARCHIVE STEP':'DEVICE REQUEST';
     updateBackupProgress('CANCELLING',{
-      detail:'FINISHING CURRENT DEVICE REQUEST · NO PARTIAL ARCHIVE WILL BE SAVED'
+      detail:'FINISHING CURRENT '+currentStep+' · NO PARTIAL ARCHIVE WILL BE SAVED'
     },'cancelling');
   };
   const progressPanel=dialog.querySelector?.('#ep133-backup-operation')||null;
@@ -366,14 +367,21 @@ export function createBackupRestoreController({
           current:scope==='device'?'WHOLE DEVICE':'P'+project+' + SAMPLES',
           detail:'ASSEMBLING ZIP · ALL FILES READ',percent:97
         });
-        const bundle=format==='official'
-          ?await createOfficialEpPak({
-            scope,device:snapshot.info,projects:snapshot.projects,samples:snapshot.samples
-          })
-          :await createEpBackupBundle({
-            scope,device:snapshot.info,activeProject:snapshot.activeProject,
-            projects:snapshot.projects,samples:snapshot.samples
-          });
+        const shouldCancel=()=>cancelRequested;
+        let bundle;
+        try{
+          bundle=format==='official'
+            ?await createOfficialEpPak({
+              scope,device:snapshot.info,projects:snapshot.projects,samples:snapshot.samples,shouldCancel
+            })
+            :await createEpBackupBundle({
+              scope,device:snapshot.info,activeProject:snapshot.activeProject,
+              projects:snapshot.projects,samples:snapshot.samples,shouldCancel
+            });
+        }catch(error){
+          if(error?.name==='AbortError')assertBackupContinuing();
+          throw error;
+        }
         assertBackupContinuing();
         const name=format==='official'
           ?(scope==='device'
