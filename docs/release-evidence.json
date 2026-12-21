@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "374b6614329251fe3de33c29a1bbf2a50547298a",
-    "TESTED_SHA": "374b6614329251fe3de33c29a1bbf2a50547298a",
-    "MERGED_SHA": "374b6614329251fe3de33c29a1bbf2a50547298a",
+    "SOURCE_SHA": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
+    "TESTED_SHA": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
+    "MERGED_SHA": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50720155440",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/239",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50722740123",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/241",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -347,12 +347,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "d096b78519ee6346af488bbe53852ac37d22f7fd",
+        "baseSha": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
         "tests": [
           "tests/resampler-zip.test.mjs",
           "tests/official-pak-export.test.mjs"
         ],
-        "note": "ZIP assembly omits one archive-size temporary copy without changing STORE or DEFLATE bytes. Synthetic Linux Node benchmark, folder ZIP Chromium coverage and official PAK codec tests do not establish real-device or target-host acceptance."
+        "note": "The ZIP cancellation check is opt-in for the converter. Existing PAK checksum, archive member and export tests remain in effect; no physical PAK operation."
       }
     },
     {
@@ -489,12 +489,12 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "d096b78519ee6346af488bbe53852ac37d22f7fd",
+        "baseSha": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
         "tests": [
-          "tests/resampler-zip.test.mjs",
-          "tests/e2e/folder-import-recovery.spec.mjs"
+          "tests/e2e/folder-import-recovery.spec.mjs",
+          "tests/resampler-zip.test.mjs"
         ],
-        "note": "ZIP assembly omits one archive-size temporary copy without changing STORE or DEFLATE bytes. Synthetic Linux Node benchmark, folder ZIP Chromium coverage and official PAK codec tests do not establish real-device or target-host acceptance."
+        "note": "Chromium folder drop and Cancel while ZIP reads a held member reports cancellation, preserves completed WAVs and does not publish a cancelled archive. Node verifies the next entry is not read after cancellation."
       }
     },
     {
