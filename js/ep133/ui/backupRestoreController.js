@@ -890,10 +890,22 @@ export function createBackupRestoreController({
       }
       assertBatchSession(sessionToken);
       setDialogProgress('VERIFYING RESTORE',96);
-      await readDevice();
-      await refreshProjects();
-      setStatus('RESTORE P'+project+' VERIFIED');
-      updateBackupProgress('RESULT',{detail:'RESTORE P'+project+' VERIFIED',percent:100},'done');
+      const libraryRefreshed=await readDevice();
+      assertBatchSession(sessionToken);
+      // Projects presents sample availability from the synchronized library.
+      // Don't repaint it using the now-unverified inventory after a failed sync.
+      const projectsRefreshed=libraryRefreshed===false?false:await refreshProjects();
+      assertBatchSession(sessionToken);
+      const missingViews=[];
+      if(libraryRefreshed===false)missingViews.push('SAMPLE LIBRARY');
+      if(projectsRefreshed===false)missingViews.push('PROJECTS');
+      const incomplete=missingViews.length>0;
+      const status='RESTORE P'+project+(incomplete?' WRITTEN · REFRESH INCOMPLETE':' VERIFIED');
+      setStatus(status);
+      updateBackupProgress(incomplete?'VIEW REFRESH INCOMPLETE':'RESULT',{
+        detail:status+(incomplete?' · '+missingViews.join(' AND ')+' NOT REFRESHED · REFRESH THE VIEW; NO NEED TO RESTORE AGAIN':''),
+        percent:100
+      },'done');
       await refreshRecovery();
     }finally{hideGlobalProgress();setBusy(false);}
   };

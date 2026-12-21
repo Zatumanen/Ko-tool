@@ -141,8 +141,9 @@ export function createSampleLibrarySyncController({
       updateMutationAvailability();
       showSyncProgress('SYNC',100);
       setStatus('SYNCED · '+occupied.length+' SAMPLES');
+      return true;
     }catch(error){
-      if(!isCurrent())return;
+      if(!isCurrent())return false;
       if(lastListPage&&!lastListPage.done)
         logTechnical('SAMPLE LIBRARY LAST FILE_LIST PAGE',new Error(
           'Received '+lastListPage.total+' entries through page '+(lastListPage.page+1)+
@@ -159,6 +160,7 @@ export function createSampleLibrarySyncController({
       updateMutationAvailability();
       setStatus('SAMPLE LIBRARY READ FAILED');
       reportError('COULD NOT READ EP SAMPLE LIBRARY.',error);
+      return false;
     }finally{
       if(isCurrent())scheduleHide(()=>{
         if(isCurrent()&&getGlobalProgressRevision()===lastProgressRevision)hideGlobalProgress();
