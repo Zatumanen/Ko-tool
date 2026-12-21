@@ -77,7 +77,8 @@
         "js/ep133/ui/sampleReadController.js",
         "js/ep133/ui/sampleExportName.js",
         "tests/sample-download-name.test.mjs",
-        "tests/e2e/my-ep-waveform.spec.mjs"
+        "tests/e2e/my-ep-waveform.spec.mjs",
+        "tests/ep133-ui-helpers.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
@@ -90,9 +91,10 @@
           "tests/e2e/sample-tabs-profile.spec.mjs",
           "tests/sample-download-name.test.mjs",
           "tests/sample-waveform-controller.test.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs"
+          "tests/e2e/my-ep-waveform.spec.mjs",
+          "tests/ep133-ui-helpers.test.mjs"
         ],
-        "note": "Chromium reaches slots 007 and 999 outside a supplied partial bank, keeps its caption, and exports exact PCM as a WAV bearing the dotted device label. Waveform exports preserve dotted labels; no device authoring or hardware evidence."
+        "note": "Chromium reaches slots 007 and 999 outside a supplied partial bank, keeps its caption, and exports exact PCM as a WAV bearing the dotted device label. Waveform exports preserve dotted labels; no device authoring or hardware evidence. Raw FILE fallback removes the known .raw transport suffix without stripping an authoritative label ending in .raw."
       }
     },
     {

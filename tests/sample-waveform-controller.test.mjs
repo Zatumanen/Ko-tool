@@ -124,3 +124,22 @@ test('bounded waveform exposes oversize status and skips stale metadata',async()
  await controller.open(slot);assert.deepEqual(labels,['SAMPLE TOO LARGE FOR WAVEFORM.']);
  oversize=false;await controller.open(slot);assert.equal(metadata,0);
 });
+
+test('My EP waveform exports distinguish RAW transport filenames from labels',async()=>{
+  const saved=[];
+  let callbacks=null;
+  const controller=createSampleWaveformController({
+    withFileTransaction:async(label,operation)=>operation({
+      getFile:async()=>({name:'Wire.v2.raw',data:bytes})
+    }),
+    pcmToBuffer:()=>({}),
+    openEditor:(source,options)=>{callbacks=options;return{close(){}};},
+    saveBlob:(blob,name)=>saved.push(name)
+  });
+  const meta={channels:1,samplerate:46875,format:'s16'};
+  for(const [fileName,name] of [['Snare.v2.raw',null],['',null],['Wire.raw','Texture.raw']]){
+    await controller.open({id:8,file:{name:fileName},meta:{...meta,name}});
+    await callbacks.onApply({blob:new Blob(['wav'])});
+  }
+  assert.deepEqual(saved,['Snare.v2-edited.wav','Wire.v2-edited.wav','Texture.raw-edited.wav']);
+});

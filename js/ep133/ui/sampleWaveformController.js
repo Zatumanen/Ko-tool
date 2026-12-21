@@ -79,7 +79,7 @@ export function createSampleWaveformController({
       close();
       const source=await readSample(slot,current);
       if(!source||!current())return null;
-      const base=sampleExportBaseName(source.name);
+      const base=sampleExportBaseName(source.name,{transportFilename:!source.metadata.name});
       activeEditor=openEditor({
         buffer:source.buffer,
         name:'SLOT '+String(source.slotId).padStart(3,'0')+' · '+source.name,
