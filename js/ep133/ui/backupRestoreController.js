@@ -2,7 +2,7 @@ import{
   createEpBackupBundle,readEpBackupBundleFile,buildBundleProjectRestorePlan
 }from '../backupBundle.js?v=20261001-1';
 import{getEpProjectProfile}from '../projectProfile.js?v=20261001-1';
-import{createOfficialEpPak}from '../officialPak.js?v=20261022-1';
+import{assertOfficialEpPakExportDevice,createOfficialEpPak}from '../officialPak.js?v=20261022-1';
 import{inspectOfficialPak,readOfficialPakZip}from '../officialPakReader.js?v=20261022-1';
 import{stageOfficialPakRestoreReadOnly}from '../officialPakRestoreStaging.js?v=20261117-1';
 import{buildOfficialPakPreviewPlan}from '../officialPakPreviewPlan.js?v=20261114-1';
@@ -203,12 +203,15 @@ export function createBackupRestoreController({
     dialog.hidden=true;
   };
 
-  const readBackupSnapshot=async(scope,projectNumber=null)=>{
+  const readBackupSnapshot=async(scope,projectNumber=null,format='speeduppercut')=>{
     assertBackupContinuing();
     const info=getConnectedDeviceInfo();
     if(!info)throw new Error('Connect an EP-series device first.');
     const firmware=String(info.metadata?.os_version||info.metadata?.sw_version||'');
     const profile=getEpProjectProfile(info.sku,firmware);
+    if(format==='official')assertOfficialEpPakExportDevice(info);
+    if(scope==='project+samples'&&!profile.projectAuthoring)
+      throw new Error('Project sample dependencies are not verified for this model and firmware. Use PROJECT .TAR for the project alone or WHOLE DEVICE .ZIP for all visible projects and samples.');
     return withFileTransaction('backup snapshot',async fileOps=>{
       updateBackupProgress('PREPARING',{detail:'LISTING PROJECTS AND SOUNDS · READ ONLY',percent:0,current:'—'});
       const root=await fileOps.listDirectory(0,'/');
@@ -344,7 +347,7 @@ export function createBackupRestoreController({
     updateBackupProgress('PREPARING',{detail:'CHECKING CONNECTED DEVICE · READ ONLY'});
     try{
       const project=scope==='device'?null:safeProject(getSelectedProject());
-      const snapshot=await readBackupSnapshot(scope,project);
+      const snapshot=await readBackupSnapshot(scope,project,format);
       assertBackupContinuing();
       if(scope==='project'){
         const record=snapshot.projects[0];

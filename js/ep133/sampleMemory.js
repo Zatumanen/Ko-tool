@@ -755,15 +755,25 @@ export function createSampleMemory({
 
   return{
     projection,
-    setTabs(nextTabs,preferredIndex=activeTab){
-      const index=Math.min(preferredIndex,Math.max(0,nextTabs.length-1));
+    setTabs(nextTabs,preferredIndex=activeTab,{keepSelectedVisible=false}={}){
+      let index=Math.min(preferredIndex,Math.max(0,nextTabs.length-1));
       if(index===activeTab&&nextTabs.length===sampleTabs.length&&nextTabs.every((tab,i)=>{
         const prior=sampleTabs[i];
         return tab.name===prior.name&&tab.range[0]===prior.range[0]&&tab.range[1]===prior.range[1];
       }))return;
+      // A live table update can reorder banks without changing the selected slot.
+      const followSelection=keepSelectedVisible&&selectedId&&!dragSourceId;
+      if(followSelection){
+        const containsSelection=tab=>tab&&selectedId>=tab.range[0]&&selectedId<=tab.range[1];
+        if(!containsSelection(nextTabs[index])){
+          const selectedTab=nextTabs.findIndex(containsSelection);
+          if(selectedTab>=0)index=selectedTab;
+        }
+      }
       sampleTabs=nextTabs;
       activeTab=index;
       renderTabs();render();
+      if(followSelection)scrollSelectedIntoView();
     },
     setMutationsEnabled(enabled){mutationsEnabled=!!enabled;render();},
     setPreviewing(id){previewingId=Number(id)||null;render();},
