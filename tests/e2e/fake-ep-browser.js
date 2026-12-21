@@ -210,6 +210,7 @@
     [8,{id:8,name:'snare',data:Uint8Array.from({length:96},(_,i)=>(i*23)&255),meta:{name:'snare',channels:1,samplerate:46875,format:'s16',crc:8008,'sound.rootnote':60,'sound.playmode':'oneshot','envelope.release':255}}]
   ]);
   let currentPut=null,currentGet=null,debugNextMutation=false,requestCount=0;
+  let holdPlayback=false,heldPlayback=null;
   const rejectedUploadSlots=new Set();
   let rejectedListPage=null,heldListPage=null;
   const delayedListResponses=[];
@@ -472,7 +473,14 @@
       samples.set(sample.id,sample);currentPut=null;
       emitLater(response(request));emitAdded(sample);return;
     }
-    if(sub===F.PLAYBACK){emitLater(response(request));return;}
+    if(sub===F.PLAYBACK){
+      if(holdPlayback){
+        holdPlayback=false;
+        heldPlayback=()=>emitLater(response(request));
+        return;
+      }
+      emitLater(response(request));return;
+    }
     emitLater(response(request));
   };
 
@@ -499,6 +507,8 @@
     input.state='connected';output.state='connected';access.onstatechange?.({port:input});
   };
   window.__fakeEp={
+    holdNextPlayback:()=>{holdPlayback=true;},
+    releasePlayback:()=>{const reply=heldPlayback;heldPlayback=null;reply?.();},
     setSampleTabs:value=>{sampleTabs=value;},
     setGreetBaseSku:value=>{greetBaseSku=value;},
     addForeignMidiInput(){foreignInput=new Input();foreignInput.id='foreign-private-port';access.inputs.set(foreignInput.id,foreignInput);},

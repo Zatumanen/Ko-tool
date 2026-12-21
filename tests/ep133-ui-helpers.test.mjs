@@ -558,8 +558,8 @@ test('sample read controller stops the active preview before starting the next s
 
   assert.deepEqual(actions,[
     ['start',7,true],
-    ['clear',1],
     ['stop',7],
+    ['clear',1],
     ['start',8,true]
   ]);
   assert.deepEqual(preview,[7,null,8]);

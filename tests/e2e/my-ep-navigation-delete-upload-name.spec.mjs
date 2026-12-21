@@ -406,3 +406,25 @@ test('My EP rejects a stale sample deletion confirmation after reconnect',async(
  }),start);
  expect(outcome).toEqual({stillPresent:true,deletes:[]});
 });
+
+test('rapid My EP sample selection stops the acknowledged preview and skips the superseded slot',async({page})=>{
+ await open(page);
+ await page.evaluate(()=>window.__fakeEp.seedSample(10));
+ await expect(page.locator('[data-slot="10"] [data-name-input]')).toHaveValue('sample10');
+ const before=await page.evaluate(()=>{
+   window.__fakeEp.holdNextPlayback();
+   return window.__fakeEp.requestLog.length;
+ });
+ const playback=()=>page.evaluate(start=>window.__fakeEp.requestLog.slice(start)
+   .filter(record=>record.command===5&&record.sub===5)
+   .map(record=>[record.type,(record.raw[2]<<8)|record.raw[3]]),before);
+ await page.locator('[data-slot="7"] .ep133-sample-number').click();
+ await expect.poll(playback).toEqual([[1,7]]);
+ await page.evaluate(()=>{
+   document.querySelector('[data-slot="8"] .ep133-sample-number').click();
+   document.querySelector('[data-slot="10"] .ep133-sample-number').click();
+   window.__fakeEp.releasePlayback();
+ });
+ await expect.poll(playback).toEqual([[1,7],[2,7],[1,10]]);
+ await expect(page.locator('[data-slot="10"]')).toHaveClass(/selected/);
+});

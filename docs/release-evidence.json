@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "7409e99e9394707707615a9eae6a21599d595f6c",
-    "TESTED_SHA": "7409e99e9394707707615a9eae6a21599d595f6c",
-    "MERGED_SHA": "7409e99e9394707707615a9eae6a21599d595f6c",
+    "SOURCE_SHA": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
+    "TESTED_SHA": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
+    "MERGED_SHA": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50712434952",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/236",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50714899609",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/238",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -69,19 +69,25 @@
         "js/ep133/sampleStore.js",
         "js/ep133/ui/sampleWaveformController.js",
         "tests/filesystem-bounded-get.behavior.test.mjs",
-        "tests/sample-waveform-controller.test.mjs"
+        "tests/sample-waveform-controller.test.mjs",
+        "tests/sample-preview-session.test.mjs",
+        "tests/playback-dispatch-boundary.test.mjs",
+        "tests/playback-dispatch-epoch.test.mjs",
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7a521ef58580c6a103eac129dd79ca38fe92609d",
+        "baseSha": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
         "tests": [
-          "tests/filesystem-bounded-get.behavior.test.mjs",
-          "tests/sample-waveform-controller.test.mjs"
+          "tests/sample-preview-session.test.mjs",
+          "tests/playback-dispatch-boundary.test.mjs",
+          "tests/playback-dispatch-epoch.test.mjs",
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
         ],
-        "note": "Explicit waveform reads have a 128 MiB host raw-retention sanity bound. Fake FILE cases verify validated oversize drain, subsequent reads and stale request suppression. Native playback, other reads and physical evidence are unchanged."
+        "note": "Native preview serialization suppresses superseded choices and fences PLAYBACK at the originating epoch. Definitely pre-dispatch failures and uncertain attempts stay distinct; there is no new permission, command, retry or physical evidence. Existing shared workspace rename is unchanged."
       }
     },
     {
@@ -302,18 +308,24 @@
         "tests/sample-tabs-profile.test.mjs",
         "tests/e2e/sample-tabs-profile.spec.mjs",
         "tests/sample-delete-origin-session.test.mjs",
-        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+        "tests/sample-preview-session.test.mjs",
+        "tests/playback-dispatch-boundary.test.mjs",
+        "tests/playback-dispatch-epoch.test.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "e03145cdba35c04089041b1bad823e466881b9d3",
+        "baseSha": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
         "tests": [
-          "tests/e2e/my-ep.spec.mjs"
+          "tests/sample-preview-session.test.mjs",
+          "tests/playback-dispatch-boundary.test.mjs",
+          "tests/playback-dispatch-epoch.test.mjs",
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
         ],
-        "note": "Legacy Project Editor and Sequencer preserve the initiating session through preview, confirmation and existing archive write checks. Fake EP reconnect refused without a mutating FILE command; no firmware authority or HIL change. Shared workspace rename remains unchanged."
+        "note": "Native preview serialization suppresses superseded choices and fences PLAYBACK at the originating epoch. Definitely pre-dispatch failures and uncertain attempts stay distinct; there is no new permission, command, retry or physical evidence. Existing shared workspace rename is unchanged."
       }
     },
     {
