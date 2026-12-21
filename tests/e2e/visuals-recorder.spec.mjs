@@ -48,3 +48,30 @@ test('16-bit mono capture loss preserves only an explicitly interrupted recordin
 test('permission denial never enables recording or silently chooses a different source',async({page})=>{
  await open(page,2,{denied:true});await expect(page.locator('[data-audio-status]')).toContainText('запрещён');await expect(command(page,'start')).toBeDisabled();expect(await page.evaluate(()=>window.__recordTest.requests)).toBe(1);
 });
+
+test('pagehide releases selected capture immediately and preserves an interrupted WAV prefix',async({page})=>{
+ await open(page,1);
+ await expect(page.locator('[data-audio-status]')).toContainText('LIVE');
+ await command(page,'start').click();
+ const panel=page.locator('[data-recorder]');
+ await expect(panel).toHaveAttribute('data-rec-state','recording');
+ await expect.poll(async()=>Number(await panel.getAttribute('data-rec-frames'))).toBeGreaterThan(4096);
+ const outcome=await page.evaluate(()=>{
+  const post=MessagePort.prototype.postMessage;
+  MessagePort.prototype.postMessage=function(packet,...rest){
+   if(packet?.command==='stop')return; // Final ACK cannot arrive while the document freezes.
+   return post.call(this,packet,...rest);
+  };
+  try{
+   window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+   return {track:window.__recordTest.stream.getAudioTracks()[0].readyState,
+    recorder:document.querySelector('[data-recorder]').dataset.recState};
+  }finally{MessagePort.prototype.postMessage=post;}
+ });
+ expect(outcome).toEqual({track:'ended',recorder:'interrupted'});
+ const frames=Number(await panel.getAttribute('data-rec-frames'));
+ const pending=page.waitForEvent('download');await command(page,'save').click();
+ const bytes=await fs.readFile(await (await pending).path());
+ expect(bytes.readUInt32LE(40)).toBe(frames*2);
+ await page.evaluate(()=>window.__recordTest.ctx.close());
+});

@@ -619,7 +619,13 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
   const media=win.navigator?.mediaDevices||navigator.mediaDevices;
   media?.addEventListener?.('devicechange',()=>{if(opened)void refreshInputs()});
   win.addEventListener('beforeunload',e=>{const st=recorder.snapshot();if(st.busy||st.frames){e.preventDefault();e.returnValue='';}});
-  win.addEventListener('pagehide',()=>{if(opened)stop('Захват остановлен: страница закрыта')});
+  win.addEventListener('pagehide',()=>{
+    if(!opened)return;
+    // The page may freeze immediately. Preserve confirmed PCM without waiting for a worklet ACK.
+    disarmCapture();
+    audio.stop('Захват остановлен: страница закрыта');
+    stopAnimation();
+  });
   icon.addEventListener('click',open);
   icon.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}});
   return{open,close,get opened(){return opened}};
