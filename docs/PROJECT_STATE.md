@@ -5,15 +5,15 @@
 
 | Checkpoint | SHA |
 | --- | --- |
-| SOURCE_SHA | `7a521ef58580c6a103eac129dd79ca38fe92609d` |
-| TESTED_SHA | `7a521ef58580c6a103eac129dd79ca38fe92609d` |
-| MERGED_SHA | `7a521ef58580c6a103eac129dd79ca38fe92609d` |
+| SOURCE_SHA | `7409e99e9394707707615a9eae6a21599d595f6c` |
+| TESTED_SHA | `7409e99e9394707707615a9eae6a21599d595f6c` |
+| MERGED_SHA | `7409e99e9394707707615a9eae6a21599d595f6c` |
 | PUBLISHED_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 | LIVE_SHA | `d8c193a41069b4b053b242b9b6d35c1a688641c8` |
 
 Pages evidence · MATCH.
 
-[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/50706464183) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/235) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-12-21](https://zatumanen.github.io/Ko-tool/build-version.json)
+[Checked CI](https://github.com/Zatumanen/Ko-tool/actions/runs/50712434952) · [Merged source](https://github.com/Zatumanen/Ko-tool/pull/236) · [Manual Pages run](https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855) · [Public version observed 2026-12-21](https://zatumanen.github.io/Ko-tool/build-version.json)
 <!-- RELEASE_EVIDENCE_END -->
 
 **20 December software checkpoint.** Post-merge CI for PR #229 passed 1188 Node, 199 Chromium source and 2 Pages-dist tests. Synthetic EP-133 and EP-40 on OS 2.6.1, plus EP-40 on OS 2.5.1, exercised the full read of /sounds metadata, distinct bank labels and boundaries, and no FILE mutation. Physical 2.6.1 bank metadata has not been verified. The live build remains separate; this is not an RC or a publication decision.

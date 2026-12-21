@@ -28,13 +28,14 @@ export function createProjectSequencerController({
   defaultVelocity,defaultDuration,
   sceneIndexInput,sceneA,sceneB,sceneC,sceneD,sceneNumerator,sceneDenominator,sceneApplyButton,
   currentSceneInput,songInput,songApplyButton,
-  uploadProjectArchive,
+  uploadProjectArchive,captureBatchSession,assertBatchSession,
   confirmAction=async()=>true,
   setStatus=()=>{},setGlobalProgress=()=>{},hideGlobalProgress=()=>{},
   refreshProjects=async()=>{},
   reportError=()=>{}
 }={}){
-  if(!dialog||!grid||typeof uploadProjectArchive!=='function')
+  if(!dialog||!grid||typeof uploadProjectArchive!=='function'||
+    typeof captureBatchSession!=='function'||typeof assertBatchSession!=='function')
     throw new TypeError('Sequencer UI dependencies are incomplete.');
 
   let result=null;
@@ -275,6 +276,7 @@ export function createProjectSequencerController({
     result=next||null;
     session=null;selectedPattern=null;page=0;
     updateAvailability();
+    if(!next)dialog.hidden=true; // A disconnected workspace must not leave an editable stale draft.
     if(!dialog.hidden&&!getProjectSequencerAvailability(result).enabled)close();
   };
 
@@ -375,27 +377,33 @@ export function createProjectSequencerController({
     if(!built.changed)return;
     setBusy(true);setGlobalProgress('SEQUENCER PREVIEW',10);
     try{
+      const originSession=captureBatchSession();
+      const assertSession=()=>assertBatchSession(originSession);
+      const project=result.project;
       if(typeof uploadProjectArchive.preview!=='function')
         throw new Error('Project write diff preview is unavailable.');
-      const file=projectFile(result.project,built.archive);
-      const preview=await uploadProjectArchive.preview(file,{requireInactive:true});
+      const file=projectFile(project,built.archive);
+      assertSession();
+      const preview=await uploadProjectArchive.preview(file,{requireInactive:true,assertSession});
+      assertSession();
       setGlobalProgress('SEQUENCER DIFF',24);
       const ok=await confirmAction(
         formatProjectWriteDiffPreview(preview,{label:'SEQUENCER'})+
         ' · CONTINUE? A RECOVERY CHECKPOINT WILL BE CREATED BEFORE FILE PUT AND THE ARCHIVE WILL BE READ BACK.'
       );
-      if(!ok){setStatus('PROJECT P'+result.project+' · SEQUENCER CANCELLED');return;}
+      assertSession();
+      if(!ok){setStatus('PROJECT P'+project+' · SEQUENCER CANCELLED');return;}
       setGlobalProgress('SEQUENCER WRITE',42);
       await uploadProjectArchive(file,{
         requireInactive:true,
-        performReload:false,
+        performReload:false,assertSession,
         expectedOriginalCrc32:preview.original.crc32,
         expectedCandidateCrc32:preview.candidate.crc32
       });
       dialog.hidden=true;session=null;selectedPattern=null;page=0;
       setGlobalProgress('SEQUENCER VERIFY',94);
       await refreshProjects();
-      setStatus('PROJECT P'+result.project+' · SEQUENCER VERIFIED');
+      setStatus('PROJECT P'+project+' · SEQUENCER VERIFIED');
     }catch(error){
       reportError('SEQUENCER WRITE FAILED.',error);
     }finally{

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "7a521ef58580c6a103eac129dd79ca38fe92609d",
-    "TESTED_SHA": "7a521ef58580c6a103eac129dd79ca38fe92609d",
-    "MERGED_SHA": "7a521ef58580c6a103eac129dd79ca38fe92609d",
+    "SOURCE_SHA": "7409e99e9394707707615a9eae6a21599d595f6c",
+    "TESTED_SHA": "7409e99e9394707707615a9eae6a21599d595f6c",
+    "MERGED_SHA": "7409e99e9394707707615a9eae6a21599d595f6c",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50706464183",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/235",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50712434952",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/236",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -235,11 +235,19 @@
       "sourceSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "paths": [
         "js/ep133/ui/projectSequencerController.js",
-        "tests/project-sequencer-ui.test.mjs"
+        "tests/project-sequencer-ui.test.mjs",
+        "tests/e2e/my-ep.spec.mjs"
       ],
       "verification": "restricted legacy editor, not standalone Sequencer; real recovery HIL pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "e03145cdba35c04089041b1bad823e466881b9d3",
+        "tests": [
+          "tests/e2e/my-ep.spec.mjs"
+        ],
+        "note": "Legacy Project Editor and Sequencer preserve the initiating session through preview, confirmation and existing archive write checks. Fake EP reconnect refused without a mutating FILE command; no firmware authority or HIL change. Shared workspace rename remains unchanged."
+      }
     },
     {
       "id": "MEP-LEGACY-RESTORE",
@@ -301,12 +309,11 @@
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7409e99e9394707707615a9eae6a21599d595f6c",
+        "baseSha": "e03145cdba35c04089041b1bad823e466881b9d3",
         "tests": [
-          "tests/sample-delete-origin-session.test.mjs",
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+          "tests/e2e/my-ep.spec.mjs"
         ],
-        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission."
+        "note": "Legacy Project Editor and Sequencer preserve the initiating session through preview, confirmation and existing archive write checks. Fake EP reconnect refused without a mutating FILE command; no firmware authority or HIL change. Shared workspace rename remains unchanged."
       }
     },
     {

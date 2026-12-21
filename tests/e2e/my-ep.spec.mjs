@@ -641,3 +641,53 @@ test('Project Sequencer edits native patterns/scenes on inactive P02 and saves t
   await expect(page.locator('#ep133-recovery-detail')).toContainText('READBACK');
   await page.locator('#ep133-backup-close').click();
 });
+
+test('Verified Project Editor stale P02 confirmation cannot write after Fake EP reconnect',async({page})=>{
+  await installFake(page);
+  await openMyEp(page);
+  await page.locator('#ep133-view-projects').click();
+  await page.locator('[data-project="02"]').click();
+  await expect(page.locator('#ep133-project-inspector')).toContainText('P02');
+  await page.locator('#ep133-project-edit').click();
+  await expect(page.locator('#ep133-project-editor-dialog')).toBeVisible();
+  await page.locator('[data-editor-bpm]').fill('132');
+  await page.locator('#ep133-project-editor-save').click();
+  await expect(page.locator('#ep133-confirm-dialog')).toBeVisible();
+  const reconnectFrom=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.evaluate(()=>window.__fakeEp.disconnect());
+  await expect(page.locator('#ep133-status')).toHaveText('DEVICE DISCONNECTED');
+  await page.evaluate(()=>window.__fakeEp.reconnect());
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED ·',{timeout:15000});
+  await page.locator('#ep133-confirm-ok').click();
+  await expect(page.locator('#error-message')).toContainText(/connection changed/i);
+  await expect(page.locator('#ep133-project-editor-dialog')).toBeHidden();
+  const writes=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).filter(item=>
+    item.command===5&&(item.sub===2||item.sub===6||item.sub===12||(item.sub===7&&item.type===1))
+  ),reconnectFrom);
+  expect(writes).toEqual([]);
+});
+
+test('Project Sequencer stale P02 confirmation cannot write after Fake EP reconnect',async({page})=>{
+  await installFake(page);
+  await openMyEp(page);
+  await page.locator('#ep133-view-projects').click();
+  await page.locator('[data-project="02"]').click();
+  await expect(page.locator('#ep133-project-inspector')).toContainText('P02');
+  await page.locator('#ep133-project-sequencer').click();
+  await expect(page.locator('#ep133-sequencer-dialog')).toBeVisible();
+  await page.locator('[data-step="1"][data-pad="2"]').click();
+  await page.locator('#ep133-seq-save').click();
+  await expect(page.locator('#ep133-confirm-dialog')).toBeVisible();
+  const reconnectFrom=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.evaluate(()=>window.__fakeEp.disconnect());
+  await expect(page.locator('#ep133-status')).toHaveText('DEVICE DISCONNECTED');
+  await page.evaluate(()=>window.__fakeEp.reconnect());
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED ·',{timeout:15000});
+  await page.locator('#ep133-confirm-ok').click();
+  await expect(page.locator('#error-message')).toContainText(/connection changed/i);
+  await expect(page.locator('#ep133-sequencer-dialog')).toBeHidden();
+  const writes=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).filter(item=>
+    item.command===5&&(item.sub===2||item.sub===6||item.sub===12||(item.sub===7&&item.type===1))
+  ),reconnectFrom);
+  expect(writes).toEqual([]);
+});

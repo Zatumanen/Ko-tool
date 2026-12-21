@@ -247,7 +247,7 @@ export function createEpWorkspace({
     dialog:projectEditorDialog,openButton:projectEdit,closeButton:projectEditorClose,
     form:projectEditorForm,summaryEl:projectEditorSummary,
     saveButton:projectEditorSave,cancelButton:projectEditorCancel,
-    uploadProjectArchive,confirmAction,setStatus,setGlobalProgress,hideGlobalProgress,
+    uploadProjectArchive,captureBatchSession,assertBatchSession,confirmAction,setStatus,setGlobalProgress,hideGlobalProgress,
     refreshProjects:()=>projectReadOnlyController.refresh(),reportError
   });
 
@@ -263,7 +263,7 @@ export function createEpWorkspace({
     sceneC:sequencerSceneC,sceneD:sequencerSceneD,
     sceneNumerator:sequencerSceneNum,sceneDenominator:sequencerSceneDen,sceneApplyButton:sequencerApplyScene,
     currentSceneInput:sequencerCurrentScene,songInput:sequencerSong,songApplyButton:sequencerApplySong,
-    uploadProjectArchive,confirmAction,setStatus,setGlobalProgress,hideGlobalProgress,
+    uploadProjectArchive,captureBatchSession,assertBatchSession,confirmAction,setStatus,setGlobalProgress,hideGlobalProgress,
     refreshProjects:()=>projectReadOnlyController.refresh(),reportError
   });
 

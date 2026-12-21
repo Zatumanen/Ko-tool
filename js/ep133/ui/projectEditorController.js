@@ -38,13 +38,14 @@ export function getVerifiedProjectEditorAvailability(result){
 
 export function createVerifiedProjectEditorController({
   dialog,openButton,closeButton,form,summaryEl,saveButton,cancelButton,
-  uploadProjectArchive,
+  uploadProjectArchive,captureBatchSession,assertBatchSession,
   confirmAction=async()=>true,
   setStatus=()=>{},setGlobalProgress=()=>{},hideGlobalProgress=()=>{},
   refreshProjects=async()=>{},
   reportError=()=>{}
 }={}){
-  if(!dialog||!form||typeof uploadProjectArchive!=='function')
+  if(!dialog||!form||typeof uploadProjectArchive!=='function'||
+    typeof captureBatchSession!=='function'||typeof assertBatchSession!=='function')
     throw new TypeError('Verified Project Editor dependencies are incomplete.');
 
   let result=null,draft=null,candidate=null,busy=false,selectedPadIndex=0;
@@ -188,6 +189,7 @@ export function createVerifiedProjectEditorController({
     result=next||null;
     draft=null;candidate=null;selectedPadIndex=0;
     updateOpenButton();
+    if(!next)dialog.hidden=true; // A disconnected workspace must not leave an editable stale draft.
     if(!dialog.hidden&&!getVerifiedProjectEditorAvailability(result).enabled)close();
   };
 
@@ -234,12 +236,17 @@ export function createVerifiedProjectEditorController({
     if(!candidate?.changed)return;
     setBusy(true);setGlobalProgress('PROJECT EDIT PREVIEW',10);
     try{
+      const originSession=captureBatchSession();
+      const assertSession=()=>assertBatchSession(originSession);
+      const project=draft.project;
       const latest=buildVerifiedProjectEditorCandidate(result,draft);
       if(!latest.changed)throw new Error('Project editor has no changes to write.');
       if(typeof uploadProjectArchive.preview!=='function')
         throw new Error('Project write diff preview is unavailable.');
-      const file=makeProjectFile(draft.project,latest.archive);
-      const preview=await uploadProjectArchive.preview(file,{requireInactive:true});
+      const file=makeProjectFile(project,latest.archive);
+      assertSession();
+      const preview=await uploadProjectArchive.preview(file,{requireInactive:true,assertSession});
+      assertSession();
       const summary=summarizeVerifiedProjectChanges(latest.changes);
       setGlobalProgress('PROJECT EDIT DIFF',24);
       const ok=await confirmAction(
@@ -247,20 +254,20 @@ export function createVerifiedProjectEditorController({
         ' · VERIFIED FIELDS '+summary.total+' (SETTINGS '+summary.settings+' / FX '+summary.fx+' / PAD '+summary.pads+')'+
         ' · CONTINUE? A RECOVERY CHECKPOINT WILL BE CREATED BEFORE FILE PUT.'
       );
-      if(!ok){setStatus('PROJECT P'+draft.project+' · EDIT CANCELLED');return;}
+      assertSession();
+      if(!ok){setStatus('PROJECT P'+project+' · EDIT CANCELLED');return;}
       setGlobalProgress('PROJECT EDIT WRITE',40);
       const saved=await uploadProjectArchive(file,{
         requireInactive:true,
-        performReload:false,
+        performReload:false,assertSession,
         expectedOriginalCrc32:preview.original.crc32,
         expectedCandidateCrc32:preview.candidate.crc32
       });
       setGlobalProgress('PROJECT EDIT VERIFY',94);
-      const savedProject=draft.project;
       dialog.hidden=true;
       draft=null;candidate=null;
       await refreshProjects();
-      setStatus('PROJECT P'+savedProject+' · VERIFIED EDIT SAVED');
+      setStatus('PROJECT P'+project+' · VERIFIED EDIT SAVED');
       return saved;
     }catch(error){
       reportError('PROJECT EDIT FAILED.',error);
