@@ -120,3 +120,14 @@ test('sample recovery runtime publishes verified and acknowledged evidence only 
   assert.equal(events[1].operation,'delete');
   assert.equal(events[1].verification.deviceMutated,false);
 });
+
+test('acknowledgment cannot silently accept a different COPY target than the one reviewed',async()=>{
+  const store=createMemorySampleRecoveryStore();
+  const tx=createSampleRecoveryTransaction({device,operation:'copy',slots:[701]});
+  await store.saveTransaction(tx);
+  await store.updateTransaction(tx.id,{status:'requires-recovery',transactionStatus:'requires-recovery'});
+  const runtime=createSampleTransactionRuntime({getConnectedDeviceInfo:()=>device,recoveryStore:store});
+  await runtime.verifyTransaction(tx.id,fileOpsFor({}));
+  await assert.rejects(()=>runtime.acknowledgeTransaction(tx.id,fileOpsFor({701:{size:16,meta:{name:'new',crc:12}}})),/verify again/i);
+  assert.equal((await store.getTransaction(tx.id)).status,'requires-recovery');
+});

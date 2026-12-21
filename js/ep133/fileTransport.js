@@ -77,6 +77,18 @@ function createFileTransactionLease(){
   };
 }
 
+// Recovery never exposes the ordinary transaction lease or mutating operations.
+export function withSampleRecoveryRead(id,operation){
+  if(typeof id!=='string'||!id.trim())throw new Error('Sample recovery requires a transaction ID.');
+  return runFileOperation(async()=>{
+    const context=createFileTransactionLease();
+    try{
+      const {listDirectory,getFileMetadata}=context.lease;
+      return await operation(Object.freeze({listDirectory,getFileMetadata}));
+    }finally{await context.close();}
+  },'sample recovery read',{mode:'read',sampleRecoveryId:id});
+}
+
 export function withFileTransportTransaction(label,operation,{strict=false}={}){
   if(typeof operation!=='function')throw new TypeError('FILE transaction requires an operation.');
   const transactionLabel=String(label||'FILE transaction');

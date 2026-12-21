@@ -121,19 +121,32 @@
         "tests/whole-device-backup-completeness.test.mjs",
         "tests/e2e/backup-dialog-progress.spec.mjs",
         "tests/waveform-editor.test.mjs",
-        "tests/e2e/my-ep-visible-controls.spec.mjs"
+        "tests/e2e/my-ep-visible-controls.spec.mjs",
+        "tests/sample-recovery-read.test.mjs",
+        "tests/device-runtime-state.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs",
+        "js/ep133/filesystem.js",
+        "js/ep133/sampleTransactionRuntime.js",
+        "tests/sample-copy-pcm-readback.test.mjs",
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
+        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
         "tests": [
-          "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/my-ep-visible-controls.spec.mjs"
+          "tests/sample-recovery-read.test.mjs",
+          "tests/device-runtime-state.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/sample-copy-pcm-readback.test.mjs",
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
         ],
-        "note": "Check the sample toolbar, selected slot actions and dragged window bounds at compact widths. Real COPY safety lock on the baseline remains unresolved. No write permissions changed."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
       }
     },
     {
@@ -190,20 +203,33 @@
         "tests/backup-restore-session-approval.test.mjs",
         "tests/e2e/restore-result-session.spec.mjs",
         "tests/sample-upload-pcm-readback.test.mjs",
-        "tests/e2e/waveform-editor.spec.mjs"
+        "tests/e2e/waveform-editor.spec.mjs",
+        "tests/sample-recovery-read.test.mjs",
+        "tests/device-runtime-state.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs",
+        "tests/sample-copy-pcm-readback.test.mjs",
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+        "tests/e2e/my-ep-repitch.spec.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "c38cf29c815547a8dbc0e118e32ca9a6f7e3949b",
+        "baseSha": "80e4349ce5ab38d5b03723ca3bd388a9179c4798",
         "tests": [
-          "tests/e2e/sample-upload-pcm-readback.spec.mjs",
-          "tests/sample-upload-pcm-readback.test.mjs",
-          "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/my-ep-waveform.spec.mjs"
+          "tests/sample-recovery-read.test.mjs",
+          "tests/device-runtime-state.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/sample-copy-pcm-readback.test.mjs",
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/ep133-target-sample-rate.test.mjs",
+          "tests/e2e/ep-target-sample-rate.spec.mjs",
+          "tests/e2e/my-ep-repitch.spec.mjs"
         ],
-        "note": "Partial My EP upload receipts distinguish verified, unverified and never attempted destinations and indicate historical origin if the EP connection changed. PCM readback, recovery, transfer authority, and no-retry behavior remain unchanged. The shared waveform editor no longer overwrites uncommitted numeric edits on preview playback ticks or natural end; canonical explicit commits and crop/export remain intact. Real browser with Fake EP or synthetic audio, not hardware/host acceptance."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -230,18 +256,24 @@
         "tests/sample-rename-authority.test.mjs",
         "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
         "tests/backup-restore-session-approval.test.mjs",
-        "tests/e2e/restore-result-session.spec.mjs"
+        "tests/e2e/restore-result-session.spec.mjs",
+        "tests/sample-recovery-read.test.mjs",
+        "tests/device-runtime-state.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs"
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+        "baseSha": "d65673e0e7c0cbbd0174904e0a17f095bdb2666e",
         "tests": [
-          "tests/backup-restore-session-approval.test.mjs",
-          "tests/e2e/restore-result-session.spec.mjs"
+          "tests/sample-recovery-read.test.mjs",
+          "tests/device-runtime-state.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs"
         ],
-        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending."
       }
     },
     {
@@ -279,18 +311,27 @@
         "tests/sample-rename-authority.test.mjs",
         "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
         "tests/backup-restore-session-approval.test.mjs",
-        "tests/e2e/restore-result-session.spec.mjs"
+        "tests/e2e/restore-result-session.spec.mjs",
+        "tests/sample-recovery-read.test.mjs",
+        "tests/device-runtime-state.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
         "tests": [
-          "tests/backup-restore-session-approval.test.mjs",
-          "tests/e2e/restore-result-session.spec.mjs"
+          "tests/sample-recovery-read.test.mjs",
+          "tests/device-runtime-state.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/sample-copy-pcm-readback.test.mjs",
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
         ],
-        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
       }
     },
     {
@@ -487,19 +528,30 @@
         "tests/sample-rename-occupant.test.mjs",
         "tests/sample-rename-native-fence.test.mjs",
         "tests/e2e/rename-occupant-editor-observation.spec.mjs",
-        "tests/e2e/restore-result-session.spec.mjs"
+        "tests/e2e/restore-result-session.spec.mjs",
+        "tests/sample-recovery-read.test.mjs",
+        "tests/device-runtime-state.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs",
+        "tests/sample-copy-pcm-readback.test.mjs",
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "4b712cfc1d0d3b778c003fc3a05483328c952790",
+        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
         "tests": [
-          "tests/backup-restore-session-approval.test.mjs",
-          "tests/e2e/restore-result-session.spec.mjs"
+          "tests/sample-recovery-read.test.mjs",
+          "tests/device-runtime-state.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/copy-rollback-occupant-passive.test.mjs",
+          "tests/sample-copy-pcm-readback.test.mjs",
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
         ],
-        "note": "Disconnect or unsafe state retires the legacy TAR/ZIP restore preflight and its owned consent, not unrelated confirmations or active-write readback. Synthetic session and browser tests confirm no stale write/prompt, clean fresh file selection and preserved prior recovery receipts. No FILE authorization, normal upload/move/copy/rename, PAK read-only staging, or actual hardware behavior changed."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
       }
     },
     {
@@ -626,13 +678,16 @@
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "d9e870a784e42e1ae773eb839d1331ae33666abf",
+        "baseSha": "80e4349ce5ab38d5b03723ca3bd388a9179c4798",
         "tests": [
           "tests/processor.test.mjs",
           "tests/audio-pipeline-golden.test.mjs",
-          "tests/my-ep-repitch-flow.test.mjs"
+          "tests/my-ep-repitch-flow.test.mjs",
+          "tests/ep133-target-sample-rate.test.mjs",
+          "tests/e2e/ep-target-sample-rate.spec.mjs",
+          "tests/e2e/my-ep-repitch.spec.mjs"
         ],
-        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred."
+        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

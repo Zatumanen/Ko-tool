@@ -55,10 +55,10 @@ export function createDeviceOperationCoordinator({
     });
   };
   const notify=()=>onStateChange(snapshot());
-  const assertAvailable=({mode='read'}={})=>{
+  const assertAvailable=({mode='read',sampleRecoveryId}={})=>{
     if(isUnsafe())throw blockedError('FILE safety lock is active: device safety lock is active');
     if(externalInterference)throw blockedError(externalInterference.reason);
-    runtime?.assertCanStartFileOperation?.({mode});
+    runtime?.assertCanStartFileOperation?.({mode,sampleRecoveryId});
     if(active)throw blockedError('operation '+active.label+' is already active');
   };
 
@@ -86,9 +86,9 @@ export function createDeviceOperationCoordinator({
     });
   };
 
-  const begin=(label,{mode='read'}={})=>{
+  const begin=(label,{mode='read',sampleRecoveryId}={})=>{
     const normalizedMode=mode==='mutation'?'mutation':'read';
-    assertAvailable({mode:normalizedMode});
+    assertAvailable({mode:normalizedMode,sampleRecoveryId});
     const operationId=typeof nextOperationId==='function'?nextOperationId():nextId++;
     const connectionEpoch=runtime?.captureEpoch?.();
     const token={
@@ -105,7 +105,7 @@ export function createDeviceOperationCoordinator({
         connectionEpoch:token.connectionEpoch,
         operationId:token.id,
         label:token.label,
-        mode:token.mode
+        mode:token.mode,sampleRecoveryId
       });
     }
     active=token;
@@ -153,12 +153,12 @@ export function createDeviceOperationCoordinator({
     });
   };
 
-  const run=async(label,operation,{mode='read',connectionEpoch}={})=>{
+  const run=async(label,operation,{mode='read',connectionEpoch,sampleRecoveryId}={})=>{
     if(typeof operation!=='function')throw new TypeError('Device operation coordinator requires an operation.');
     if(connectionEpoch!=null)runtime.assertEpoch(connectionEpoch);
     await waitForRecoveryHydration();
     if(connectionEpoch!=null)runtime.assertEpoch(connectionEpoch);
-    const lease=begin(label,{mode});
+    const lease=begin(label,{mode,sampleRecoveryId});
     try{return await operation(lease);}
     finally{lease.close();}
   };

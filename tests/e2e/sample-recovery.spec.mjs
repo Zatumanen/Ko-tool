@@ -47,3 +47,62 @@ test('sample recovery verifies authoritative device state and only clears warnin
   ),before);
   expect(mutations).toEqual([]);
 });
+
+test('persisted COPY with a manually removed target allows verification, not ordinary FILE access',async({page})=>{
+  await page.addInitScript({path:fakeEpScript});
+  await page.goto('/');
+  await openMyEp(page);
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED');
+  const id=await page.evaluate(async()=>{
+    const recovery=await import('./js/ep133/sampleRecovery.js?v=20261001-1');
+    const device=await import('./js/ep133/device.js?v=20261001-1');
+    const store=recovery.createBrowserSampleRecoveryStore();
+    const tx=recovery.createSampleRecoveryTransaction({
+      device:device.getConnectedDeviceInfo(),operation:'copy',label:'sample copy transaction',slots:[701]
+    });
+    await store.saveTransaction(tx);
+    await store.updateTransaction(tx.id,{status:'requires-recovery',transactionStatus:'requires-recovery',
+      recoveryDetail:{requiresRecovery:true,affectedSlots:[701],reason:'Unverified COPY target'}});
+    return tx.id;
+  });
+  // The journal survives reload. The fake EP retains the source but no copy at 701.
+  await page.reload();
+  await page.evaluate(()=>{
+    window.__fakeEp.seedSample(700);
+    window.__fakeEp.seedSample(701);
+    window.__fakeEp.removeSample(701);
+  });
+  await openMyEp(page);
+  await expect.poll(()=>page.evaluate(async()=>{
+    const {getDeviceRuntimeSnapshot}=await import('./js/ep133/deviceRuntime.js');
+    return getDeviceRuntimeSnapshot().recovery.transaction?.id;
+  })).toBe(id);
+  await expect(page.locator('[data-workspace-recovery]')).toContainText('RECOVERY REQUIRED',{timeout:7000});
+  await page.locator('#ep133-view-projects').click();
+  await page.locator('#ep133-project-recovery').click();
+  const ack=page.locator('#ep133-sample-recovery-ack');
+  await expect(ack).toBeDisabled();
+  const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.locator('#ep133-sample-recovery-verify').click();
+  const detail=page.locator('#ep133-sample-recovery-detail');
+  await expect(detail).toContainText('ROLLBACK-STATE-VISIBLE');
+  await expect(detail).toContainText('701');
+  await expect(detail).toContainText('MISSING');
+  await expect(ack).toBeEnabled();
+  expect(await page.evaluate(async()=>{
+    const {deviceRuntime}=await import('./js/ep133/deviceRuntime.js');
+    return ['read','mutation'].map(mode=>{
+      try{deviceRuntime.assertCanStartFileOperation({mode});return true;}catch{return false;}
+    });
+  })).toEqual([false,false]);
+  page.once('dialog',dialog=>dialog.accept());
+  await ack.click();
+  await expect(detail).toContainText('ACKNOWLEDGED');
+  await expect(page.locator('[data-workspace-recovery]')).toHaveText('RECOVERY · NONE',{timeout:7000});
+  const requests=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).filter(item=>item.command===5),start);
+  expect(requests.filter(item=>item.sub===4).length).toBeGreaterThanOrEqual(4);
+  expect(requests.filter(item=>![1,4].includes(item.sub)&&!(item.sub===7&&item.type===0))).toEqual([]);
+  await page.reload();
+  await openMyEp(page);
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED',{timeout:12000});
+});

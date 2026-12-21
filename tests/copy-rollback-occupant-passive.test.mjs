@@ -10,7 +10,7 @@ const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;})
 const original=Uint8Array.of(0,1,2,3);
 const other=Uint8Array.of(4,5,6,7);
 
-for(const [alteredSource,observeReplacement,expectCleanup] of [[false,true,false],[true,false,false],[false,false,true],[false,'at-dispatch',false],[false,'changed-pcm',false],[false,'failed-delete',false],[false,'pre-proof-update',false],[false,'wrong-wire',false],[false,'own-add',true],[false,'duplicate-add',false],[false,'during-list',false]]){
+for(const [alteredSource,observeReplacement,expectCleanup] of [[false,true,false],[true,false,false],[false,false,true],[false,'at-dispatch',false],[false,'changed-pcm',false],[false,'failed-delete',false],[false,'pre-proof-update',false],[false,'wrong-wire',false],[false,'own-add',true],[false,'duplicate-add',false],[false,'mismatched-add',false],[false,'late-add',false],[false,'during-list',false]]){
 test(`COPY failure (${alteredSource?'source change':'read error'}, target event ${observeReplacement}) has safe cleanup`,async()=>{
   const store=createSampleStore(),readSecond=deferred(),resumeSecond=deferred(),leaseEnded=deferred();
   store.replaceFiles([item(7,'first'),item(8,'second')]);
@@ -39,6 +39,8 @@ test(`COPY failure (${alteredSource?'source change':'read error'}, target event 
       onCreated(destinationId);
       if(destinationId===10&&observeReplacement==='pre-proof-update')
         controller.observeFileEvent?.({type:TE_SYSEX_FILE_EVENT_FILE_UPDATED,data:{nodeId:10,parentId:1000,fileSize:4,name:'passive-copy'}});
+      if(destinationId===10&&observeReplacement==='mismatched-add')
+        controller.observeFileEvent({type:TE_SYSEX_FILE_EVENT_FILE_ADDED,data:{nodeId:10,parentId:1001,fileSize:5,name:'different-wire-label'}});
       if(destinationId===10&&['own-add','duplicate-add'].includes(observeReplacement)){
         const event={type:TE_SYSEX_FILE_EVENT_FILE_ADDED,data:{nodeId:10,parentId:1000,fileSize:4,name:'passive-copy'}};
         controller.observeFileEvent?.(event);
@@ -87,11 +89,14 @@ test(`COPY failure (${alteredSource?'source change':'read error'}, target event 
   const originals=[store.getSlot(7),store.getSlot(8)];
   const result=controller.copyTransfer([{sourceId:7,targetId:10},{sourceId:8,targetId:11}],
     new Map(originals.map(source=>[source.id,source])),originals).catch(error=>error);
-  const preProof=['pre-proof-update','duplicate-add'].includes(observeReplacement);
+  const preProof=['pre-proof-update','duplicate-add','mismatched-add'].includes(observeReplacement);
   const reached=await Promise.race([readSecond.promise.then(()=>true),result.then(()=>false)]);
   if(preProof&&!reached){
     const outcome=await result;
     assert.match(outcome?.message||'',/COPY destination changed.*010 were not automatically deleted/);
+    assert.match(outcome.message,observeReplacement==='duplicate-add'?/FILE_ADDED: repeated matching add/:
+      observeReplacement==='mismatched-add'?/FILE_ADDED: mismatch parentId, size, name/:/FILE_UPDATED/);
+    assert.doesNotMatch(outcome.message,/different-wire-label/);
     assert.deepEqual(intents,[['put',10]]);
     return;
   }
@@ -107,6 +112,8 @@ test(`COPY failure (${alteredSource?'source change':'read error'}, target event 
     assert.equal(store.getMetadata(10),null,'trusted FILE_UPDATED synchronously invalidates copied metadata');
     assert.equal(releaseEventLookup,false,'authoritative event lookup waits behind the host FILE lease');
   }
+  if(observeReplacement==='late-add')
+    controller.observeFileEvent({type:TE_SYSEX_FILE_EVENT_FILE_ADDED,data:{nodeId:10,parentId:1000,fileSize:4,name:'passive-copy'}});
   rollbackReads=true;
   resumeSecond.resolve();
   const outcome=await result;
