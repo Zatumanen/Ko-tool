@@ -37,6 +37,7 @@ export function createSampleCopyController({
 
   // Observe accepted device events immediately, before reconciliation takes the FILE lease.
   const occupancyRevisions=new Map(),replacementRevisions=new Map(),activeAddExpectations=new Map();
+  const lastChange=new Map(); // Bounded by sample slots 1–999; keep no names, PCM or raw frames.
   const occupancyRevision=id=>occupancyRevisions.get(id)||0;
   const observeFileEvent=event=>{
     const type=event?.type;
@@ -47,11 +48,19 @@ export function createSampleCopyController({
       const id=Number(value);
       if(!Number.isInteger(id)||id<1||id>999)continue;
       const own=activeAddExpectations.get(id);
-      if(type===TE_SYSEX_FILE_EVENT_FILE_ADDED&&own&&!own.seen&&
-        Number(event.data.parentId)===own.parentId&&Number(event.data.fileSize)===own.size&&event.data.name===own.name){
-        own.seen=true;
-        continue;
-      }
+      let reason;
+      if(type===TE_SYSEX_FILE_EVENT_FILE_ADDED){
+        const mismatch=[];
+        if(own){
+          if(Number(event.data.parentId)!==own.parentId)mismatch.push('parentId');
+          if(Number(event.data.fileSize)!==own.size)mismatch.push('size');
+          if(event.data.name!==own.name)mismatch.push('name');
+          if(!own.seen&&!mismatch.length){own.seen=true;continue;}
+        }
+        reason='FILE_ADDED: '+(!own?'outside expected window':mismatch.length?'mismatch '+mismatch.join(', '):'repeated matching add');
+      }else reason=type===TE_SYSEX_FILE_EVENT_FILE_UPDATED?'FILE_UPDATED':
+        type===TE_SYSEX_FILE_EVENT_FILE_DELETED?'FILE_DELETED':'FILE_MOVED';
+      lastChange.set(id,reason);
       occupancyRevisions.set(id,occupancyRevision(id)+1);
       if(type!==TE_SYSEX_FILE_EVENT_FILE_DELETED)replacementRevisions.set(id,occupancyRevision(id));
     }
@@ -127,7 +136,7 @@ export function createSampleCopyController({
         const assertTargetCurrent=()=>{
           assertBatchSession(sessionToken);
           if(occupancyRevision(target.id)!==revision)
-            throw new Error('COPY destination changed before the copy could be verified.');
+            throw new Error('COPY destination changed before the copy could be verified. Last observed event: '+lastChange.get(target.id)+'.');
         };
         const metadataUpdate=waitForMetadataUpdate(soundsParentId);
         assertTargetCurrent();
