@@ -118,12 +118,12 @@ test('unreferenced native MOVE skips project scans and still verifies destinatio
   expect(result.projects).toEqual(before.projects);
 });
 
-test('native cross-tab drag opens LOOP on hover and moves only on empty slot drop',async({page})=>{
+test('native cross-tab drag opens 600–699 on hover and moves only on empty slot drop',async({page})=>{
   await open(page,'native');
   const source=page.locator('[data-slot="7"]');
   await expect(source).toHaveAttribute('draggable','true');
   const from=await source.boundingBox();
-  const tab=page.locator('.ep133-sample-tab', {hasText:'LOOP'});
+  const tab=page.getByRole('button',{name:'600–699',exact:true});
   const destinationTab=await tab.boundingBox();
   expect(from).toBeTruthy();expect(destinationTab).toBeTruthy();
   const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
@@ -133,7 +133,7 @@ test('native cross-tab drag opens LOOP on hover and moves only on empty slot dro
   await page.mouse.move(destinationTab.x+destinationTab.width/2,
     destinationTab.y+destinationTab.height/2,{steps:18});
 
-  await expect(page.locator('.ep133-sample-tab.selected')).toHaveText('LOOP');
+  await expect(page.locator('.ep133-sample-tab.selected')).toHaveText('600–699');
   await expect(page.locator('[data-slot="600"]')).toHaveClass(/empty/);
   expect(await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).some(
     r=>r.command===5&&r.sub===12
@@ -160,12 +160,12 @@ test('native cross-tab drag opens LOOP on hover and moves only on empty slot dro
 test('dragging onto a tab alone never dispatches native FILE_MOVE',async({page})=>{
   await open(page,'native');
   const from=await page.locator('[data-slot="7"]').boundingBox();
-  const tab=await page.locator('.ep133-sample-tab',{hasText:'LOOP'}).boundingBox();
+  const tab=await page.getByRole('button',{name:'600–699',exact:true}).boundingBox();
   const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
   await page.mouse.move(from.x+60,from.y+from.height/2);
   await page.mouse.down();
   await page.mouse.move(tab.x+tab.width/2,tab.y+tab.height/2,{steps:16});
-  await expect(page.locator('.ep133-sample-tab.selected')).toHaveText('LOOP');
+  await expect(page.locator('.ep133-sample-tab.selected')).toHaveText('600–699');
   await page.mouse.up();
   const moves=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start).filter(
     x=>x.command===5&&x.sub===12

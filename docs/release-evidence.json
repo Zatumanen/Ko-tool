@@ -145,7 +145,14 @@
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
-      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
+      "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
+      "evidenceUpdate": {
+        "baseSha": "4057a8be368b98691c14638c275318b566992ef9",
+        "tests": [
+          "tests/e2e/sample-move-dependencies.spec.mjs"
+        ],
+        "note": "Native cross-tab drag test targets the exact numeric fallback 600–699 that covers the same sample slot 600; existing no-write-on-hover, native MOVE and pad-preservation assertions remain. Fake EP only."
+      }
     },
     {
       "id": "MEP-COPY",
