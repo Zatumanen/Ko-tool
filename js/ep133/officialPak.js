@@ -94,15 +94,8 @@ const projectNumber=record=>{
   return value;
 };
 
-/**
- * A separate read-only exporter. Existing SpeedUpperCut v1 ZIPs and their
- * restore/import code remain untouched. The official PAK is ZIP/Deflate.
- */
-export async function createOfficialEpPak({
-  scope,device,projects=[],samples=[],createdAt=new Date()
-}={}){
-  if(!['device','project+samples'].includes(scope))
-    throw new Error('Only whole-device .pak and project+samples .ppak are supported.');
+// Validate the exact existing export gate before any optional device reads.
+export function assertOfficialEpPakExportDevice(device){
   const sku=String(device?.sku||'').toUpperCase();
   const identitySku=String(device?.identitySku||'').toUpperCase();
   const baseSku=String(device?.baseSku||device?.metadata?.base_sku||'').toUpperCase();
@@ -113,6 +106,19 @@ export async function createOfficialEpPak({
   // AS001. Do not fabricate either from the effective compatibility SKU.
   if(!/^TE[0-9]{3}AS[0-9]{3}$/.test(identitySku)||baseSku!==sku)
     throw new Error('Official PAK export needs the exact verified MIDI identity and GREET base SKU.');
+  return{identitySku,baseSku,firmware};
+}
+
+/**
+ * A separate read-only exporter. Existing SpeedUpperCut v1 ZIPs and their
+ * restore/import code remain untouched. The official PAK is ZIP/Deflate.
+ */
+export async function createOfficialEpPak({
+  scope,device,projects=[],samples=[],createdAt=new Date()
+}={}){
+  if(!['device','project+samples'].includes(scope))
+    throw new Error('Only whole-device .pak and project+samples .ppak are supported.');
+  const {identitySku,baseSku,firmware}=assertOfficialEpPakExportDevice(device);
   if(!Array.isArray(projects)||!projects.length||
      (scope==='project+samples'&&projects.length!==1))
     throw new Error('Official PAK requires the complete requested project selection.');

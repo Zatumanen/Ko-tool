@@ -73,3 +73,19 @@ test('a partial Riddim device bank keeps its caption and all unlisted slots rema
   await page.getByRole('button',{name:'200–999',exact:true}).click();
   await expect(page.locator('[data-slot="999"]')).toHaveCount(1);
 });
+
+test('a live bank reorder keeps the selected sample visible on Riddim',async({page})=>{
+  await open(page,'TE032AS006',[{name:'Early',range:[1,99]},{name:'Late',range:[100,999]}],'2.6.1');
+  await page.locator('[data-slot="7"] .ep133-sample-number').click({modifiers:['Control']});
+  await expect(page.locator('[data-slot="7"]')).toHaveClass(/selected/);
+  const start=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.evaluate(()=>window.__fakeEp.setSampleTabs(
+    [{name:'Late',range:[100,999]},{name:'Renamed early',range:[1,99]}],{announce:true}
+  ));
+  const tabs=page.locator('#ep133-sample-tabs button');
+  await expect(tabs).toHaveText(['Late','Renamed early']);
+  await expect(tabs.nth(1)).toHaveClass(/selected/);
+  await expect(page.locator('[data-slot="7"]')).toHaveClass(/selected/);
+  const requestLog=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
+  expect(requestLog.filter(({command})=>command===TE_SYSEX_FILE)).toEqual([]);
+});

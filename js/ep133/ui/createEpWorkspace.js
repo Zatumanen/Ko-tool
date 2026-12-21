@@ -147,7 +147,7 @@ export function createEpWorkspace({
   const applySoundsMetadata=(metadata,{complete=false}={})=>{
     const soundsMetadata=sampleStore.mergeSoundsMetadata(metadata||{},{complete});
     if(complete||Object.prototype.hasOwnProperty.call(metadata||{},'tabs')){
-      memory?.setTabs(resolveSampleTabs(metadata?.tabs,activeDeviceProfile.fallbackTabs));
+      memory?.setTabs(resolveSampleTabs(metadata?.tabs,activeDeviceProfile.fallbackTabs),undefined,{keepSelectedVisible:true});
     }
     renderDeviceStats(soundsMetadata,sampleStore.countOccupied());
     return soundsMetadata;

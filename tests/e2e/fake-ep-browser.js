@@ -509,7 +509,7 @@
   window.__fakeEp={
     holdNextPlayback:()=>{holdPlayback=true;},
     releasePlayback:()=>{const reply=heldPlayback;heldPlayback=null;reply?.();},
-    setSampleTabs:value=>{sampleTabs=value;},
+    setSampleTabs:(value,{announce=false}={})=>{sampleTabs=value;if(announce)emitMetadata(1000);},
     setGreetBaseSku:value=>{greetBaseSku=value;},
     addForeignMidiInput(){foreignInput=new Input();foreignInput.id='foreign-private-port';access.inputs.set(foreignInput.id,foreignInput);},
     emitMidi:(data,timeStamp=performance.now())=>input.emit(Uint8Array.from(data),timeStamp),

@@ -2,12 +2,17 @@ import{test,expect}from '@playwright/test';
 import path from 'node:path';
 import{fileURLToPath}from 'node:url';
 import{inflateRawSync}from 'node:zlib';
+import{readFile}from 'node:fs/promises';
 import{createEpBackupBundle}from '../../js/ep133/backupBundle.js';
-import{TE_SYSEX_FILE}from '../../js/ep133/constants.js';
+import{TE_SYSEX_FILE,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_GET_TYPE_INIT}from '../../js/ep133/constants.js';
 
 const fakeEpScript=path.join(path.dirname(fileURLToPath(import.meta.url)),'fake-ep-browser.js');
-const openBackup=async(page,{projects=2,samples=null,selectProject02=false}={})=>{
-  await page.addInitScript({path:fakeEpScript});
+const openBackup=async(page,{projects=2,samples=null,selectProject02=false,osVersion=null}={})=>{
+  if(osVersion){
+    const fixture=await readFile(fakeEpScript,'utf8'),identity="sku='TE032AS001',osVersion='2.5.1'";
+    expect(fixture).toContain(identity);
+    await page.addInitScript({content:fixture.replace(identity,"sku='TE032AS001',osVersion='"+osVersion+"'")});
+  }else await page.addInitScript({path:fakeEpScript});
   await page.goto('/');
   await page.evaluate(({projects,samples})=>{
     window.__fakeEp.seedProjects(projects);
@@ -441,4 +446,47 @@ test('invalid official PAK preview refuses content without enabling Restore or s
     .filter(r=>r.command===5&&([2,6,12].includes(r.sub)||
       (r.sub===7&&r.type===1))),start);
   expect(writes).toEqual([]);
+});
+
+
+test('unverified project dependencies cannot create a misleading PROJECT + SAMPLES ZIP',async({page})=>{
+  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+  await openBackup(page,{osVersion:'2.6.1'});
+  await page.evaluate(()=>{
+    window.backupSaves=[];
+    window.showSaveFilePicker=async({suggestedName})=>{
+      const file={name:suggestedName,bytes:[]};window.backupSaves.push(file);
+      return{async createWritable(){return{async write(blob){file.bytes=[...new Uint8Array(await blob.arrayBuffer())];},async close(){}};}};
+    };
+  });
+  const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.locator('#ep133-backup-project-samples').click();
+  const phase=page.locator('#ep133-backup-phase');
+  await expect(phase).toHaveText(/^(FAILED|RESULT)$/);
+  const saved=await page.evaluate(()=>window.backupSaves.map(file=>file.name));
+  expect(saved).toEqual([]);
+  await expect(phase).toHaveText('FAILED');
+  await expect(page.locator('#ep133-backup-detail')).toContainText(/dependencies are not verified.*PROJECT.*WHOLE DEVICE/i);
+  const fileReads=await page.evaluate(({before,command,get,init})=>window.__fakeEp.requestLog.slice(before).filter(r=>r.command===command&&r.sub===get&&r.type===init),{before,command:TE_SYSEX_FILE,get:TE_SYSEX_FILE_GET,init:TE_SYSEX_FILE_GET_TYPE_INIT});
+  expect(fileReads).toEqual([]);
+  await page.locator('#ep133-backup-device').click();
+  await expect(phase).toHaveText('RESULT');
+  await expect(page.locator('#ep133-backup-counts')).toHaveText('PROJECTS 2/2 · SAMPLES 2/2');
+  const [whole]=await page.evaluate(()=>window.backupSaves.slice());
+  expect(whole?.name).toMatch(/^SpeedUpperCut_device_.*\.zip$/);
+  const files=zipMembers(Buffer.from(whole.bytes));
+  expect(files.has('samples/007.bin')).toBe(true);
+  expect(files.has('samples/008.bin')).toBe(true);
+});
+
+
+test('unsupported official PAK stops before reading the whole device',async({page})=>{
+  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+  await openBackup(page,{osVersion:'2.6.1'});
+  const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+  await page.locator('#ep133-backup-official-device').click();
+  await expect(page.locator('#ep133-backup-phase')).toHaveText('FAILED');
+  await expect(page.locator('#ep133-backup-detail')).toContainText('Official PAK export is verified only');
+  const fileReads=await page.evaluate(({before,command,get,init})=>window.__fakeEp.requestLog.slice(before).filter(r=>r.command===command&&r.sub===get&&r.type===init),{before,command:TE_SYSEX_FILE,get:TE_SYSEX_FILE_GET,init:TE_SYSEX_FILE_GET_TYPE_INIT});
+  expect(fileReads).toEqual([]);
 });
