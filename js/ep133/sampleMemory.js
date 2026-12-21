@@ -17,7 +17,21 @@ export function resolveSampleTabs(deviceTabs,fallbackTabs){
     if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end>EP_SAMPLE_SLOT_COUNT)continue;
     tabs.push({name:tab.name,range:[start,end]});
   }
-  return tabs.length?tabs:fallbackTabs;
+  if(!tabs.length)return fallbackTabs;
+
+  // Preserve the device's order and labels. Only uncovered spans get a neutral tab.
+  const coverage=tabs.map(tab=>tab.range).sort((left,right)=>left[0]-right[0]);
+  const addGap=(start,end)=>{
+    const label=id=>String(id).padStart(3,'0');
+    tabs.push({name:label(start)+'–'+label(end),range:[start,end]});
+  };
+  let next=1;
+  for(const [start,end] of coverage){
+    if(start>next)addGap(next,start-1);
+    next=Math.max(next,end+1);
+  }
+  if(next<=EP_SAMPLE_SLOT_COUNT)addGap(next,EP_SAMPLE_SLOT_COUNT);
+  return tabs;
 }
 
 export function createSampleSlots(entries=[]){

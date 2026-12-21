@@ -17,7 +17,7 @@ for(const sku of ['TE032AS001','TE032AS005','TE032AS006','unknown']){
 test('valid device ranges override profile, keep order and labels, ignore bad entries and color',()=>{
   const source=[{name:'SYNTH',range:[808,999],color:9},{name:'broken',range:[0,1000]},{name:'Vox',range:[1,41]}];
   const result=memory.resolveSampleTabs(source,getEpDeviceProfile('TE032AS006').fallbackTabs);
-  assert.deepEqual(result,[{name:'SYNTH',range:[808,999]},{name:'Vox',range:[1,41]}]);
+  assert.deepEqual(result,[{name:'SYNTH',range:[808,999]},{name:'Vox',range:[1,41]},{name:'042–807',range:[42,807]}]);
   assert.notEqual(result[0].range,source[0].range);
 });
 
@@ -72,7 +72,14 @@ test('Riddim fallback is neutral slot navigation, not a factory category map',()
     const profile=getEpDeviceProfile('TE032AS006',os);
     assert.deepEqual(profile.fallbackTabs,expected);
     assert.deepEqual(memory.resolveSampleTabs([{name:'Device bank',range:[850,999]}],profile.fallbackTabs),
-      [{name:'Device bank',range:[850,999]}]);
+      [{name:'Device bank',range:[850,999]},{name:'001–849',range:[1,849]}]);
   }
   assert.deepEqual(getEpDeviceProfile('unknown','2.6.1').fallbackTabs,[{name:'SAMPLES',range:[1,999]}]);
+});
+
+test('overlapping device ranges retain order and only uncovered spans get neutral tabs',()=>{
+  const source=[{name:'Late',range:[700,900]},{name:'Early',range:[7,40]},{name:'Middle',range:[35,699]}];
+  assert.deepEqual(memory.resolveSampleTabs(source,[]),[
+    ...source,{name:'001–006',range:[1,6]},{name:'901–999',range:[901,999]}
+  ]);
 });

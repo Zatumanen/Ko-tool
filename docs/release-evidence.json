@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
-    "TESTED_SHA": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
-    "MERGED_SHA": "5e95e43f39a08a248a63d4b8fb7fdbb11a568d19",
+    "SOURCE_SHA": "18bd6ca8c507d2b895394ce193135aba5e2abc00",
+    "TESTED_SHA": "18bd6ca8c507d2b895394ce193135aba5e2abc00",
+    "MERGED_SHA": "18bd6ca8c507d2b895394ce193135aba5e2abc00",
     "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50722740123",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/241",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50727458243",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/242",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -73,21 +73,28 @@
         "tests/sample-preview-session.test.mjs",
         "tests/playback-dispatch-boundary.test.mjs",
         "tests/playback-dispatch-epoch.test.mjs",
-        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+        "js/ep133/ui/sampleReadController.js",
+        "js/ep133/ui/sampleExportName.js",
+        "tests/sample-download-name.test.mjs",
+        "tests/e2e/my-ep-waveform.spec.mjs",
+        "tests/ep133-ui-helpers.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "92dd15c8e286a0b4ec8bbe740e4ab4280cc04081",
+        "baseSha": "8ca39ba467ebca947c99d9f55d2d6bf92e55cb27",
         "tests": [
-          "tests/sample-preview-session.test.mjs",
-          "tests/playback-dispatch-boundary.test.mjs",
-          "tests/playback-dispatch-epoch.test.mjs",
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+          "tests/sample-tabs-profile.test.mjs",
+          "tests/e2e/sample-tabs-profile.spec.mjs",
+          "tests/sample-download-name.test.mjs",
+          "tests/sample-waveform-controller.test.mjs",
+          "tests/e2e/my-ep-waveform.spec.mjs",
+          "tests/ep133-ui-helpers.test.mjs"
         ],
-        "note": "Native preview serialization suppresses superseded choices and fences PLAYBACK at the originating epoch. Definitely pre-dispatch failures and uncertain attempts stay distinct; there is no new permission, command, retry or physical evidence. Existing shared workspace rename is unchanged."
+        "note": "Chromium reaches slots 007 and 999 outside a supplied partial bank, keeps its caption, and exports exact PCM as a WAV bearing the dotted device label. Waveform exports preserve dotted labels; no device authoring or hardware evidence. Raw FILE fallback removes the known .raw transport suffix without stripping an authoritative label ending in .raw."
       }
     },
     {

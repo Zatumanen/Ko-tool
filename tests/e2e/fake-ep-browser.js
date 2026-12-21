@@ -526,6 +526,10 @@
     snapshot:()=>[...samples.values()].sort((a,b)=>a.id-b.id).map(s=>({id:s.id,name:s.name,size:s.data.length,meta:{...s.meta}})),
     sampleBytes:id=>samples.has(Number(id))?[...samples.get(Number(id)).data]:null,
     removeSample:id=>samples.delete(Number(id)),
+    setFixtureSampleName(id,name){
+      const sample=samples.get(id);
+      sample.name=name;sample.meta.name=name;
+    },
     seedSamples,
     seedProjects,
     rejectNextGet:id=>rejectedGetIds.add(Number(id)),
