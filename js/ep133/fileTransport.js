@@ -3,7 +3,7 @@ import{
   TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_PLAYBACK_START,TE_SYSEX_FILE_PLAYBACK_STOP
 }from './constants.js';
 import{
-  requestRead,requestFile,requestObservedPropertyMetadata,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
+  requestRead,requestFile,requestObservedPropertyMetadata,requestObservedCopyRollbackDelete,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
 }from './device.js?v=20261001-1';
 import{parseNullTerminatedString}from './packing.js';
 import{assertWireFid,assertFileMetadata}from './coreContracts.js?v=20261008-1';
@@ -226,10 +226,12 @@ export async function putFile(args){return runGuardedFileMutation('FILE_PUT muta
 async function listDeviceFilesUnlocked(onProgress){const result=[];async function walk(nodeId=0,path='/'){for(let page=0;;page++){if(page>0xffff)throw new Error('EP-series FILE_LIST page limit exceeded.');const response=await requestRead(TE_SYSEX_FILE,buildFileListPayload(page,nodeId));const raw=response.rawData;if(raw.length<=2)break;const pageNo=u16(raw,0);if(pageNo!==page)throw new Error(`Unexpected page ${pageNo}, expected ${page}`);for(const entry of parseFileListEntries(raw.slice(2))){const full=path==='/'?'/'+entry.fileName:path+'/'+entry.fileName;const item={...entry,fileName:full};result.push(item);onProgress?.(item,result.length);if(entry.fileType==='folder')await walk(entry.nodeId,full);}}}await walk();return result;}
 
 
-async function deleteFileUnlocked(fileId,{timeout=2000}={}){
+async function deleteFileUnlocked(fileId,{timeout=2000,canDispatchObservedCopyRollback}={}){
   if(!Number.isInteger(fileId)||fileId<1||fileId>0xffff)throw new Error('EP-series file id must be a 16-bit positive integer.');
   await ensureFileSystemInitializedUnlocked();
-  await requestFile(TE_SYSEX_FILE,buildFileDeletePayload(fileId),timeout);
+  const payload=buildFileDeletePayload(fileId);
+  if(canDispatchObservedCopyRollback===undefined)await requestFile(TE_SYSEX_FILE,payload,timeout);
+  else await requestObservedCopyRollbackDelete(payload,timeout,canDispatchObservedCopyRollback);
   await initFileSystemUnlocked();
 }
 export async function deleteFile(fileId,options={}){return runGuardedFileMutation('FILE_DELETE mutation',()=>deleteFileUnlocked(fileId,options));}

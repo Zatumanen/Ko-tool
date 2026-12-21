@@ -248,7 +248,7 @@ export function formatDeviceRejection(response){
     : `EP-series device returned status ${status}`;
 }
 
-async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDispatchObservedProperty){
+async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDispatch,dispatchVetoMessage){
   if(deviceUnsafe)throw unsafeError();
   // Do not queue FILE intents raised before GREET verified this session.
   if(command===TE_SYSEX_FILE&&!initialized)throw new Error('EP-series device is not connected.');
@@ -304,10 +304,9 @@ async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDisp
         }
       });
       try{
-        if(canDispatchObservedProperty){
+        if(canDispatch){
           // No async work or observer callback between this local veto and native send.
-          if(canDispatchObservedProperty()!==true)
-            throw new Error('Sample in this slot changed before the property write was sent.');
+          if(canDispatch()!==true)throw new Error(dispatchVetoMessage);
           output.send(frame.bytes);
           notifyMidiActivity('tx',{command,requestId:frame.id});
         }else{
@@ -425,7 +424,7 @@ export function requestRead(command,payload=new Uint8Array(),timeout=2000){
   return sendRequest(command,payload,timeout);
 }
 
-function requestFileWithGuard(command,payload,timeout,canDispatchObservedProperty){
+function requestFileWithGuard(command,payload,timeout,canDispatch,dispatchVetoMessage){
   if(command!==TE_SYSEX_FILE)return Promise.reject(new Error(`EP-series FILE command rejected: ${command}`));
   const subcommand=payload[0];
   if(!WRITE_SUBCOMMANDS.has(subcommand))return Promise.reject(new Error(`EP-series unsupported FILE subcommand: ${subcommand}`));
@@ -434,7 +433,7 @@ function requestFileWithGuard(command,payload,timeout,canDispatchObservedPropert
   // but must never send FILE_PUT, METADATA_SET, DELETE, MOVE or PLAYBACK.
   if(deviceInfo&&!isSupportedEpSku(deviceInfo.sku)&&subcommand!==TE_SYSEX_FILE_INIT)
     return Promise.reject(new Error('EP identity '+deviceInfo.identitySku+' has no verified base_sku; FILE writes are disabled.'));
-  return sendRequest(command,payload,timeout,canDispatchObservedProperty);
+  return sendRequest(command,payload,timeout,canDispatch,dispatchVetoMessage);
 }
 export function requestFile(command,payload=new Uint8Array(),timeout=2000){
   return requestFileWithGuard(command,payload,timeout);
@@ -445,7 +444,14 @@ export function requestObservedPropertyMetadata(payload,timeout,canDispatchObser
       (payload[1]===TE_SYSEX_FILE_METADATA_SET_PAGED&&payload[2]===TE_SYSEX_FILE_METADATA_SET_PAGED_TYPE_INIT));
   if(!firstSet||typeof canDispatchObservedProperty!=='function')
     return Promise.reject(new Error('Observed sample guard requires a first metadata SET request.'));
-  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedProperty);
+  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedProperty,
+    'Sample in this slot changed before the property write was sent.');
+}
+export function requestObservedCopyRollbackDelete(payload,timeout,canDispatchObservedCopyRollback){
+  if(payload?.[0]!==TE_SYSEX_FILE_DELETE||payload.length!==3||typeof canDispatchObservedCopyRollback!=='function')
+    return Promise.reject(new Error('Observed COPY rollback guard requires an exact FILE_DELETE request.'));
+  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedCopyRollback,
+    'Copy rollback target changed before DELETE was sent.');
 }
 
 export function getMidiPorts(){return{input,output};}

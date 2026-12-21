@@ -4,9 +4,11 @@ import {createSampleCopyController} from '../js/ep133/ui/sampleCopyController.js
 
 const PCM=Uint8Array.from([0,1,2,3,254,255]);
 
-function harness({readback=PCM,readbackError=null,changeSession=false,sourceReadable=true}={}){
+function harness({readback=PCM,readbackError=null,changeSession=false,sourceReadable=true,replaceDuringWait=false,sourceMetadataVerification='verified'}={}){
   const events=[];
-  const files=new Map([[7,{id:7,nodeId:7,node:{isReadable:sourceReadable},file:{name:'source',fileSize:PCM.length}}]]);
+  const originalCrc=4501,replacementCrc=4511;
+  let replaced=false;
+  const files=new Map([[7,{id:7,nodeId:7,node:{isReadable:sourceReadable},file:{name:'source',fileSize:PCM.length},meta:{crc:originalCrc},verification:{file:'verified',metadata:sourceMetadataVerification}}]]);
   const metadata=new Map();
   const operations=new Map();
   let session='a';
@@ -23,7 +25,7 @@ function harness({readback=PCM,readbackError=null,changeSession=false,sourceRead
   const fileOps={
     getFile:async id=>{
       events.push(['get',id]);
-      if(id===7)return{data:PCM.slice()};
+      if(id===7)return{data:replaced?Uint8Array.from([12,13,14,15,16,17]):PCM.slice()};
       if(id===8){
         if(changeSession)session='b';
         if(readbackError)throw readbackError;
@@ -31,7 +33,7 @@ function harness({readback=PCM,readbackError=null,changeSession=false,sourceRead
       }
       throw new Error('unexpected get '+id);
     },
-    getFileMetadata:async id=>{events.push(['metadata',id]);return{name:'source',pitch:-12};},
+    getFileMetadata:async id=>{events.push(['metadata',id]);return{name:'source',pitch:-12,crc:replaced?replacementCrc:originalCrc};},
     uploadSampleToSlot:async options=>{
       events.push(['put',options.destinationId]);
       options.onCreated?.(options.destinationId);
@@ -48,6 +50,7 @@ function harness({readback=PCM,readbackError=null,changeSession=false,sourceRead
     withFileTransaction:async(_name,operation,{strict})=>{
       assert.equal(strict,true);
       events.push(['transaction']);
+      if(replaceDuringWait)replaced=true; // Same FID, size and caption, different authoritative CRC.
       return operation(fileOps);
     },
     captureBatchSession:()=>session,
@@ -125,4 +128,20 @@ test('COPY refuses unreadable source before any FILE transaction',async()=>{
   const h=harness({sourceReadable:false});
   await assert.rejects(h.run,/cannot be read/);
   assert.equal(h.events.some(e=>e[0]==='transaction'||e[0]==='put'),false);
+});
+
+test('COPY refuses a different occupant of the dragged source slot before PUT',async()=>{
+  const replacement=Uint8Array.from([12,13,14,15,16,17]);
+  const h=harness({replaceDuringWait:true,readback:replacement});
+  const result=await h.run().catch(error=>error);
+  assert.deepEqual(h.events.filter(e=>['put','delete','unsafe'].includes(e[0])),[]);
+  assert.match(result?.message||'',/COPY source sample changed/);
+  assert.equal(h.files.has(8),false);
+});
+
+test('COPY does not treat unverified cached source CRC as occupant identity',async()=>{
+  const replacement=Uint8Array.from([12,13,14,15,16,17]);
+  const h=harness({replaceDuringWait:true,readback:replacement,sourceMetadataVerification:'cached'});
+  assert.deepEqual(await h.run(),{targetIds:[8]});
+  assert.deepEqual(h.events.filter(e=>e[0]==='put'),[['put',8]]);
 });

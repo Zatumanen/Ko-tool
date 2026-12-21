@@ -677,7 +677,7 @@ test('EP request timeouts match TE while interrupted streams keep the safety loc
   const fs=await import('node:fs/promises');
   const deviceSource=await fs.readFile(new URL('../js/ep133/device.js',import.meta.url),'utf8');
   const transportSource=await fs.readFile(new URL('../js/ep133/fileTransport.js',import.meta.url),'utf8');
-  assert.match(deviceSource,/async function sendRequest\(command,payload=new Uint8Array\(\),timeout=2000,canDispatchObservedProperty\)/);
+  assert.match(deviceSource,/async function sendRequest\(command,payload=new Uint8Array\(\),timeout=2000,canDispatch,dispatchVetoMessage\)/);
   assert.match(deviceSource,/export function requestRead\(command,payload=new Uint8Array\(\),timeout=2000\)/);
   assert.match(deviceSource,/export function requestFile\(command,payload=new Uint8Array\(\),timeout=2000\)/);
   const sendStart=deviceSource.indexOf('async function sendRequest');

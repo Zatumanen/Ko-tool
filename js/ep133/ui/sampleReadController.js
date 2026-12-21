@@ -46,21 +46,25 @@ export function createSampleReadController({
   };
 
   const saveBlobAs=async(blob,name)=>{
-    if(windowRef?.showSaveFilePicker){
+    if(typeof windowRef?.showSaveFilePicker==='function'&&windowRef.navigator?.userActivation?.isActive!==false){
+      let handle;
       try{
-        const handle=await windowRef.showSaveFilePicker({
+        handle=await windowRef.showSaveFilePicker({
           suggestedName:name,
           types:[{description:'WAV audio',accept:{'audio/wav':['.wav']}}]
         });
-        const writable=await handle.createWritable();
-        await writable.write(blob);
-        await writable.close();
-        return true;
       }catch(error){
         if(error?.name==='AbortError')return false;
-        if(error?.name!=='NotAllowedError'&&error?.name!=='SecurityError')throw error;
+        // A refused native destination never authorizes a second download.
+        throw error;
       }
+      const writable=await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return true;
     }
+    // A missing picker or known expired activation still uses the explicit
+    // Download action's ordinary browser handoff, before any native denial.
     fallbackDownload(blob,name);
     return true;
   };

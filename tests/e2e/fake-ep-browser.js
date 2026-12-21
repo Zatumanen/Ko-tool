@@ -217,6 +217,7 @@
   const rejectedGetIds=new Set();
   const corruptGetIds=new Set(),truncatedGetIds=new Set();
   let heldGet=null,holdNextGetId=null;
+  const replacementsBeforeGet=new Map();
   const requestLog=[];
   const listPageSize=24;
   // Represent full sample-library capacity without allocating 65 MB of audio.
@@ -413,7 +414,16 @@
       emitLater(response(request,Uint8Array.from([...be16(oldId),...be16(parent),...be16(newId)])));emitMoved(oldId,newId);return;
     }
     if(sub===F.GET&&raw[1]===0){
-      const id=u16(raw,2),file=samples.get(id)||projects.get(id);
+      const id=u16(raw,2);
+      if(replacementsBeforeGet.has(id)){
+        const replacement=replacementsBeforeGet.get(id);
+        replacementsBeforeGet.delete(id);
+        const sample=samples.get(id);
+        if(!sample||sample.data.length!==replacement.data.length)throw new Error('Expected an equally sized sample fixture.');
+        sample.data=replacement.data;
+        sample.meta={...sample.meta,crc:replacement.crc};
+      }
+      const file=samples.get(id)||projects.get(id);
       if(rejectedGetIds.has(id)){
         rejectedGetIds.delete(id);
         emitLater(response(request,enc.encode('fake file read refused\0'),3));return;
@@ -529,6 +539,7 @@
     get requestCount(){return requestCount;},
     get requestLog(){return requestLog.map(item=>({...item,raw:[...item.raw]}));},
     snapshot:()=>[...samples.values()].sort((a,b)=>a.id-b.id).map(s=>({id:s.id,name:s.name,size:s.data.length,meta:{...s.meta}})),
+    replaceSampleBeforeNextGet:(id,data,crc)=>replacementsBeforeGet.set(id,{data:Uint8Array.from(data),crc}),
     sampleBytes:id=>samples.has(Number(id))?[...samples.get(Number(id)).data]:null,
     removeSample:id=>samples.delete(Number(id)),
     setFixtureSampleName(id,name){
