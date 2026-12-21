@@ -607,6 +607,79 @@ test('an expired backup gesture leaves a prepared archive for an explicit Save c
 });
 
 
+test('cancelled and failed writes keep the same prepared archive available without rereading the EP',async({page})=>{
+  test.setTimeout(65000);
+  await openBackup(page);
+  let downloads=0;
+  page.on('download',()=>downloads++);
+  await prepareWithExpiredGesture(page);
+  const before=await page.evaluate(()=>{
+    const accepted=window.showSaveFilePicker;
+    const attempt=window.__backupRetryEvidence={calls:0,names:[],failedBytes:[]};
+    window.showSaveFilePicker=async options=>{
+      attempt.calls++;
+      attempt.names.push(options.suggestedName);
+      if(attempt.calls===1)
+        throw new DOMException('Cancelled the file chooser','AbortError');
+      if(attempt.calls===2)return{async createWritable(){return{
+        async write(blob){attempt.failedBytes=[...new Uint8Array(await blob.arrayBuffer())];},
+        async close(){throw new DOMException('Disk is unavailable','NotAllowedError');}
+      };}};
+      return accepted(options);
+    };
+    return window.__fakeEp.requestLog.length;
+  });
+  const save=page.getByRole('button',{name:'Save prepared backup',exact:true});
+  const discard=page.getByRole('button',{name:'Discard prepared backup',exact:true});
+  const detail=page.locator('#ep133-backup-detail');
+  await save.click();
+  await expect(detail).toContainText('CANCELLED BY USER · NO FILE SAVED');
+  await expect(save).toBeVisible();
+  await expect(save).toBeEnabled();
+  await expect(discard).toBeVisible();
+  await save.click();
+  await expect(detail).toContainText('Disk is unavailable');
+  await expect(save).toBeVisible();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(detail).toContainText('FILE WRITTEN · FILE HANDLE CLOSED');
+  await expect(save).toBeHidden();
+  await expect(discard).toBeHidden();
+  const result=await page.evaluate(()=>({
+    retry:window.__backupRetryEvidence,proof:window.__saveGestureProof,
+    requests:window.__fakeEp.requestLog.length
+  }));
+  expect(result.retry.calls).toBe(3);
+  expect(result.retry.names).toEqual(Array(3).fill(result.proof.suggestedName));
+  expect(result.retry.failedBytes).toEqual(result.proof.bytes);
+  expect(zipMembers(Buffer.from(result.proof.bytes)).has('manifest.json')).toBe(true);
+  expect(result.requests).toBe(before);
+  expect(downloads).toBe(0);
+});
+
+test('a prepared archive retry cannot survive E.P. disconnect during the save picker',async({page})=>{
+  test.setTimeout(65000);
+  await openBackup(page);
+  await prepareWithExpiredGesture(page);
+  await page.evaluate(()=>{
+    window.showSaveFilePicker=()=>new Promise((_,reject)=>{
+      window.__rejectBackupPicker=()=>reject(new DOMException('Cancelled the file chooser','AbortError'));
+    });
+  });
+  const save=page.getByRole('button',{name:'Save prepared backup',exact:true});
+  const discard=page.getByRole('button',{name:'Discard prepared backup',exact:true});
+  await save.click();
+  await expect.poll(()=>page.evaluate(()=>typeof window.__rejectBackupPicker)).toBe('function');
+  await expect(save).toBeDisabled();
+  await expect(discard).toBeDisabled();
+  await page.evaluate(()=>window.__fakeEp.disconnect());
+  await expect(page.locator('#ep133-status')).toHaveText('DEVICE DISCONNECTED');
+  await page.evaluate(()=>window.__rejectBackupPicker());
+  await expect(page.locator('#ep133-backup-detail')).toContainText('CANCELLED BY USER · NO FILE SAVED');
+  await expect(save).toBeHidden();
+  await expect(discard).toBeHidden();
+});
+
 test('prepared backup discard, close, a new backup and disconnect never expose an old Save action',async({page})=>{
   test.setTimeout(120000);
   await openBackup(page);
@@ -639,3 +712,38 @@ test('prepared backup discard, close, a new backup and disconnect never expose a
   await expect(save).toBeHidden();
   expect(await page.evaluate(()=>window.__saveGestureProof.pickerCalls)).toBe(0);
 });
+
+for(const failure of ['AbortError','NotAllowedError']){
+  test('initial active project TAR picker '+failure+' can retry without rereading',async({page})=>{
+    await page.route('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/**',route=>route.abort());
+    await openBackup(page,{selectProject02:true});
+    const getReads=()=>page.evaluate(({cmd,sub,init})=>window.__fakeEp.requestLog.filter(
+      r=>r.command===cmd&&r.sub===sub&&r.type===init
+    ).length,{cmd:TE_SYSEX_FILE,sub:TE_SYSEX_FILE_GET,init:TE_SYSEX_FILE_GET_TYPE_INIT});
+    await page.evaluate(failure=>{
+      window.__initialPickerCalls=[];
+      window.showSaveFilePicker=async({suggestedName})=>{
+        const calls=window.__initialPickerCalls;
+        const active=navigator.userActivation.isActive;
+        calls.push({suggestedName,active});
+        if(!active)throw new DOMException('A fresh gesture is required','SecurityError');
+        if(calls.length===1)throw new DOMException('First picker refused',failure);
+        return{async createWritable(){return{async write(){},async close(){}};}};
+      };
+    },failure);
+    const project=page.locator('#ep133-backup-project');
+    const retry=page.getByRole('button',{name:'Save prepared backup',exact:true});
+    const detail=page.locator('#ep133-backup-detail');
+    const before=await getReads();
+    await project.click();
+    await expect(detail).toContainText(failure==='AbortError'?'CANCELLED BY USER':'First picker refused');
+    expect(await page.evaluate(()=>window.__initialPickerCalls)).toEqual([{suggestedName:'P02.tar',active:true}]);
+    const initialReads=await getReads();
+    expect(initialReads).toBeGreaterThan(before);
+    await expect(retry).toBeVisible();
+    await retry.click();
+    await expect(detail).toContainText('FILE WRITTEN');
+    expect(await page.evaluate(()=>window.__initialPickerCalls)).toEqual(Array(2).fill({suggestedName:'P02.tar',active:true}));
+    expect(await getReads(),'retrying the same local archive must not issue additional FILE_GET').toBe(initialReads);
+  });
+}

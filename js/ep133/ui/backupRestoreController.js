@@ -161,6 +161,11 @@ export function createBackupRestoreController({
     },cancelled?'cancelled':'done');
     return saved;
   };
+  const revealPreparedBackup=backup=>{
+    preparedBackup=backup;
+    if(savePreparedButton)savePreparedButton.hidden=false;
+    if(discardPreparedButton)discardPreparedButton.hidden=false;
+  };
   const clearPreparedBackup=()=>{
     const hadBackup=!!preparedBackup;
     preparedBackup=null;
@@ -176,31 +181,57 @@ export function createBackupRestoreController({
   };
   const writePreparedBackup=async({blob,name,successStatus})=>{
     updateBackupProgress('DOWNLOAD HANDOFF',{current:name,detail:'REQUESTING FILE SAVE',percent:99});
-    if(finishBackup(await saveBlob(blob,name)))setStatus(successStatus);
+    const outcome=await saveBlob(blob,name);
+    if(finishBackup(outcome))setStatus(successStatus);
+    return outcome;
   };
   const handoffBackup=async backup=>{
     assertBatchSession(backup.sessionToken);
     backupInProgress=false;
     if(cancelBackupButton)cancelBackupButton.hidden=true;
-    if(typeof globalThis.showSaveFilePicker==='function'&&globalThis.navigator?.userActivation?.isActive===false){
-      preparedBackup=backup;
-      if(savePreparedButton)savePreparedButton.hidden=false;
-      if(discardPreparedButton)discardPreparedButton.hidden=false;
+    if(typeof globalThis.showSaveFilePicker!=='function'){
+      await writePreparedBackup(backup);
+      return;
+    }
+    if(globalThis.navigator?.userActivation?.isActive===false){
+      revealPreparedBackup(backup);
       updateBackupProgress('READY TO SAVE',{
         current:backup.name,detail:'BACKUP PREPARED · NO FILE SAVED · SELECT SAVE PREPARED BACKUP',percent:99
       },'ready');
       return;
     }
-    await writePreparedBackup(backup);
+    const retainAfterRefusal=()=>{
+      if(dialog.hidden)return;
+      try{assertBatchSession(backup.sessionToken);}
+      catch{return;}
+      revealPreparedBackup(backup);
+    };
+    let needsRetry=true;
+    try{needsRetry=(await writePreparedBackup(backup))===false;}
+    finally{
+      // Preserve the original failure or cancellation; offer a new explicit
+      // click for these bytes, not another read or an implicit download.
+      if(needsRetry)retainAfterRefusal();
+    }
   };
   const savePreparedBackup=async()=>{
     if(busy||!preparedBackup||dialog.hidden)return;
     const backup=preparedBackup;
-    clearPreparedBackup();
-    assertBatchSession(backup.sessionToken);
+    try{assertBatchSession(backup.sessionToken);}
+    catch(error){clearPreparedBackup();throw error;}
     setBusy(true);
-    try{await writePreparedBackup(backup);}
-    finally{setBusy(false);}
+    try{
+      const outcome=await writePreparedBackup(backup);
+      if(outcome!==false&&preparedBackup===backup)clearPreparedBackup();
+    }finally{
+      // A cancelled picker or failed write keeps the same bytes for another
+      // explicit attempt, but it must not keep an action from a lost EP session.
+      if(preparedBackup===backup){
+        try{assertBatchSession(backup.sessionToken);}
+        catch{clearPreparedBackup();}
+      }
+      setBusy(false);
+    }
   };
   const setDialogProgress=(label,percent)=>{
     setGlobalProgress(label,percent);
