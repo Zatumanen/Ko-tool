@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import{
   CAPABILITY_KEYS,CAPABILITY_NAMES,DEVICE_COMPATIBILITY_MATRIX,SUPPORTED_EP_SKUS,
   getEpCompatibility,isKnownEpSku,assessEpFirmwareCompatibility,
-  validateEpCompatibilityMatrix,GENERIC_EP_PROJECT
+  validateEpCompatibilityMatrix,GENERIC_EP_PROJECT,NEUTRAL_SLOT_TABS
 }from '../js/ep133/deviceCompatibilityMatrix.js';
 import{getEpDeviceProfile}from '../js/ep133/deviceProfile.js';
 import{
@@ -49,8 +49,9 @@ test('one compatibility matrix enumerates the known EP-series families',()=>{
 
 test('the device and project profiles both read the same record, without shared mutable arrays',()=>{
   for(const spec of cases){
-    const ui=getEpDeviceProfile(spec.sku,'2.5.1');
-    const project=getEpProjectProfile(spec.sku,'2.5.1');
+    const firmware=spec.id==='ep1320'?'1.5':'2.5.1';
+    const ui=getEpDeviceProfile(spec.sku,firmware);
+    const project=getEpProjectProfile(spec.sku,firmware);
     const record=getEpCompatibility(spec.sku);
     assert.equal(ui.title,spec.uiTitle);
     assert.equal(ui.id,record.ui.id);
@@ -61,10 +62,18 @@ test('the device and project profiles both read the same record, without shared 
     assert.deepEqual(project.settingsSizes,record.project.settingsSizes);
     assert.equal(project.supportsLive,record.project.supportsLive);
     ui.fallbackTabs[0].name='mutated';
+    ui.fallbackTabs[0].range[0]=999;
     project.settingsSizes.push(9999);
-    assert.notEqual(getEpDeviceProfile(spec.sku).fallbackTabs[0].name,'mutated');
-    assert.equal(getEpProjectProfile(spec.sku).settingsSizes.includes(9999),false);
+    assert.deepEqual(getEpDeviceProfile(spec.sku,firmware).fallbackTabs,record.ui.fallbackTabs);
+    assert.deepEqual(getEpProjectProfile(spec.sku,firmware).settingsSizes,record.project.settingsSizes);
   }
+
+  const firmware='1.5.0';
+  const neutral=getEpDeviceProfile('TE032AS005',firmware).fallbackTabs;
+  assert.deepEqual(neutral,NEUTRAL_SLOT_TABS);
+  neutral[0].name='mutated';
+  neutral[0].range[0]=999;
+  assert.deepEqual(getEpDeviceProfile('TE032AS005',firmware).fallbackTabs,NEUTRAL_SLOT_TABS);
 });
 
 test('firmware floor is declarative and unknown or old firmware fails closed',()=>{

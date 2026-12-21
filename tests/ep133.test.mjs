@@ -309,7 +309,8 @@ test('EP SKU profiles keep device-specific play modes and gate writes by firmwar
     assert.match(profile.sampleBars.evidence.source,/power-of-2[- ]clamp/);
     assert.equal(canWriteCapability(profile.sampleBars.evidence),false);
   }
-  assert.deepEqual(ep1320.fallbackTabs.map(tab=>tab.range),[[1,69],[70,114],[115,127],[128,155],[156,220],[221,999]]);
+  assert.deepEqual(ep1320.fallbackTabs,ep40.fallbackTabs);
+  assert.deepEqual(getEpDeviceProfile('TE032AS005','1.5').fallbackTabs.map(tab=>tab.range),[[1,69],[70,114],[115,127],[128,155],[156,220],[221,999]]);
   assert.deepEqual(ep40.fallbackTabs.map(tab=>tab.range),[[1,99],[100,199],[200,299],[300,399],[400,499],[500,599],[600,699],[700,799],[800,899],[900,999]]);
 });
 
