@@ -415,3 +415,7 @@
 
 /* Keep the native Start control at the existing taskbar size. */
 .taskbar .start-button{flex:0 0 auto;min-height:0;padding:5px 9px;font:inherit;font-weight:bold;color:#000}
+
+/* Keep the desktop taskbar clear; scroll the converter body, not its title. */
+#main-window { max-height: calc(100vh - 44px); }
+#main-window > .content { max-height: calc(100vh - 78px); overflow-y: auto; }

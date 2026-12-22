@@ -51,3 +51,14 @@ test('dragged SpeedUpperCut remains reachable across viewport changes',async({pa
   await page.setViewportSize({width:1180,height:940});
   await expectWindowTitleInViewport(page);
 });
+
+test('converter file and folder actions remain reachable at a short desktop viewport',async({page})=>{
+  await page.setViewportSize({width:1061,height:626});
+  await page.goto('/');
+  await expectWindowTitleInViewport(page);
+  await page.setViewportSize({width:707,height:417});
+  await expectWindowTitleInViewport(page);
+  for(const id of ['select-file-button','select-folder-button','clear-button']){
+    await page.locator('#'+id).click({trial:true,timeout:2500});
+  }
+});
