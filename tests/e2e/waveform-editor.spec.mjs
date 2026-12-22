@@ -129,6 +129,7 @@ test('SpeedUpperCut refuses to tag a crop when the source PCM no longer matches 
   await page.locator('[data-waveform-apply]').click();
   await expect(page.locator('#error-dialog')).toBeVisible();
   await expect(page.locator('#error-message')).toContainText('PCM changed');
+  await page.locator('#error-ok').click();
   await expect(page.locator('#waveform-editor')).toBeVisible();
   await expect(page.locator('.result-item')).not.toHaveAttribute('data-edited','true');
 });
@@ -547,4 +548,34 @@ test('a canvas resize preserves an uncommitted Chop count',async({page})=>{
   await count.press('Tab');
   await page.locator('[data-chop-mode="even"]').click();
   await expect(page.locator('[data-chop-status]')).toHaveText('4 SLICES');
+});
+
+test('UX-01 waveform keeps keyboard actions inside and returns focus without clearing results',async({page})=>{
+  await page.goto('/');
+  await page.locator('#audio-upload').setInputFiles({name:'keys.wav',mimeType:'audio/wav',buffer:wav16Mono()});
+  await page.locator('#preview-window .preview-close').click();
+  const edit=page.locator('.edit-waveform');
+  const editor=page.locator('#waveform-editor');
+  const close=editor.locator('[data-waveform-close]');
+  const cancel=editor.locator('[data-waveform-cancel]');
+  await edit.click();
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.result-item')).toHaveCount(1);
+  await expect(edit).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  const normalize=editor.locator('[data-waveform-normalize]');
+  await normalize.focus();
+  await page.keyboard.press('Space');
+  await expect(normalize).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await expect(page.locator('.result-item')).not.toHaveAttribute('data-edited','true');
 });

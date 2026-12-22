@@ -95,6 +95,7 @@ export function openSharedWaveformEditor(source,{
         <div data-waveform-play-status role="status" hidden></div>
       </div>
     </div>`;
+  const opener=document.activeElement;
   document.body.appendChild(editor);
 
   const canvas=editor.querySelector('[data-waveform-canvas]');
@@ -263,13 +264,32 @@ export function openSharedWaveformEditor(source,{
     context.strokeStyle='#000080';
     for(const time of [snapshot.selection.start,snapshot.selection.end]){const x=xForTime(time);if(x>=0&&x<=width){context.beginPath();context.moveTo(x,0);context.lineTo(x,height);context.stroke();}}
   }
+  // Keep application alerts usable above the editor, including failed Apply.
+  const background=[...document.body.children].filter(el=>
+    el!==editor&&!el.inert&&!el.matches('script,style,link,#error-dialog,[role="alertdialog"]'));
+  for(const el of background)el.inert=true;
+  const closeButton=editor.querySelector('[data-waveform-close]');
+  const cancelButton=editor.querySelector('[data-waveform-cancel]');
   const close=()=>{
-    if(closed)return;closed=true;stopPlayback();window.removeEventListener('keydown',onKey);resizeObserver?.disconnect?.();editor.remove();
+    if(closed)return;closed=true;stopPlayback();window.removeEventListener('keydown',onKey,true);resizeObserver?.disconnect?.();editor.remove();
+    for(const el of background)el.inert=false;
+    if(opener?.isConnected&&document.activeElement===document.body)opener.focus({preventScroll:true});
     try{onClose?.();}catch{}
   };
   const reset=()=>{stopPlayback();model.reset();draw();};
   const onKey=event=>{
     if(!editor.isConnected)return;
+    if(!editor.contains(event.target)&&event.target!==document.body)return;
+    // Inert blocks focus, but document-level My EP shortcuts still receive bubbling keys.
+    event.stopPropagation();
+    if(event.key==='Tab'){
+      const boundary=event.shiftKey?closeButton:cancelButton;
+      if(event.target===boundary||event.target===document.body){
+        event.preventDefault();
+        (event.shiftKey?cancelButton:closeButton).focus();
+      }
+      return;
+    }
     if(event.key==='Escape'){event.preventDefault();close();return;}
     if(event.target.matches('input,button'))return;
     const snapshot=current();
@@ -330,8 +350,8 @@ export function openSharedWaveformEditor(source,{
   editor.querySelector('[data-waveform-play]').onclick=playSelection;
   editor.querySelector('[data-waveform-stop]').onclick=()=>{stopPlayback();draw();};
   editor.querySelector('[data-waveform-reset]').onclick=reset;
-  editor.querySelector('[data-waveform-cancel]').onclick=close;
-  editor.querySelector('[data-waveform-close]').onclick=close;
+  cancelButton.onclick=close;
+  closeButton.onclick=close;
   applyButton.onclick=async()=>{
     if(!allowApply||applyButton.disabled)return;
     applyButton.disabled=true;const originalText=applyButton.textContent;applyButton.textContent='APPLYING...';stopPlayback();
@@ -342,7 +362,8 @@ export function openSharedWaveformEditor(source,{
     }catch(error){showError(error?.message||error);applyButton.disabled=false;applyButton.textContent=originalText;}
   };
 
-  window.addEventListener('keydown',onKey);
+  window.addEventListener('keydown',onKey,true);
+  closeButton.focus();
   resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>draw({syncControls:false})):null;resizeObserver?.observe(canvas);draw();
   return Object.freeze({close,reset,draw,getState:model.getState});
 }
