@@ -1,5 +1,9 @@
 import{createEp133Wav}from '../audio.js?v=20261001-1';
 
+import{
+  TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,
+  TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED,TE_SYSEX_FILE_EVENT_METADATA_UPDATED
+}from '../constants.js?v=20261001-1';
 import{sampleExportBaseName}from './sampleExportName.js';
 
 export function sampleDownloadName(slot,result,metadata=slot?.meta){
@@ -7,11 +11,20 @@ export function sampleDownloadName(slot,result,metadata=slot?.meta){
   return sampleExportBaseName(label||slot?.file?.name||result?.name,{transportFilename:!label})+'.wav';
 }
 
+// Device metadata is JSON. Reordered keys in an otherwise identical refresh
+// are not a different sample. Missing keys are distinct from keys set to zero.
+function sameMetadata(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameMetadata(a[k],b[k]));
+}
+
 export function createSampleReadController({
   sampleStore,getMemory,isConnected,
   getDeviceSessionToken=()=>isConnected()?true:null,
   startPlayback,stopPlayback,
-  withFileTransaction,getFile,getFileMetadata,
+  withFileTransaction,getFile,getFileMetadata,onFileEvent,
   captureBatchSession,assertBatchSession,
   setGlobalProgress,hideGlobalProgress,
   reportError,
@@ -149,14 +162,37 @@ export function createSampleReadController({
     if(!slot?.file)throw new Error('Sample is no longer available.');
     const divisor=Math.max(1,total);
     setGlobalProgress('DOWNLOAD',(index/divisor)*100);
-    const{result,meta}=await runReadTransaction(async fileOps=>{
-      const result=await fileOps.getFile(slot.nodeId||slot.id,(done,size)=>{
-        const local=size?done/size:0;
-        setGlobalProgress('DOWNLOAD',((index+local)/divisor)*100);
-      });
-      const meta=slot.meta||await fileOps.getFileMetadata(slot.nodeId||slot.id);
-      return{result,meta};
+    const id=slot.nodeId||slot.id,session=getDeviceSessionToken();
+    let changed=false;
+    // Observe the wire notification immediately: the normal INFO reconciliation
+    // can be queued behind this very GET. Store snapshots alone are not proof.
+    const unsubscribe=onFileEvent?.(({type,data})=>{
+      if(type===TE_SYSEX_FILE_EVENT_METADATA_UPDATED&&data?.nodeId===id&&
+        Object.entries(data.metadata||{}).some(([key,value])=>!sameMetadata(slot.meta?.[key],value)))changed=true;
+      const moved=type===TE_SYSEX_FILE_EVENT_FILE_MOVED;
+      if((moved||[TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,
+        TE_SYSEX_FILE_EVENT_FILE_DELETED].includes(type))&&
+        (data?.nodeId===id||(moved&&data?.oldNodeId===id)))changed=true;
     });
+    const check=()=>{
+      const stale=slot.meta&&sampleStore?.getMetadata&&!sameMetadata(slot.meta,sampleStore.getMetadata(id));
+      if(changed||stale||getDeviceSessionToken()!==session)
+        throw new Error('Selected sample or device changed during download. Select the sample again.');
+    };
+    let result,meta;
+    try{
+      ({result,meta}=await runReadTransaction(async fileOps=>{
+        check();
+        const result=await fileOps.getFile(id,(done,size)=>{
+          const local=size?done/size:0;
+          setGlobalProgress('DOWNLOAD',((index+local)/divisor)*100);
+        });
+        check();
+        const meta=slot.meta||await fileOps.getFileMetadata(id);
+        return{result,meta};
+      }));
+      check();
+    }finally{unsubscribe?.();}
     const bytes=result?.data instanceof Uint8Array?result.data:new Uint8Array(result?.data||[]);
     const wav=await createWav(bytes,{
       name:result?.name||slot.file?.name||'sample',

@@ -359,7 +359,7 @@ export function createEpWorkspace({
 
   const sampleReadController=createSampleReadController({
     sampleStore,getMemory:()=>memory,isConnected,getDeviceSessionToken,
-    startPlayback,stopPlayback,withFileTransaction,getFile,getFileMetadata,
+    startPlayback,stopPlayback,withFileTransaction,getFile,getFileMetadata,onFileEvent,
     captureBatchSession,assertBatchSession,setGlobalProgress,hideGlobalProgress,reportError
   });
   const stopCurrentPreview=()=>sampleReadController.stopPreview();
