@@ -33,6 +33,7 @@ function installWorkspaceStyle(documentRef){
 .ep133-workspace-status{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.5fr) minmax(0,1fr);gap:3px;padding:0 2px;font:700 10px "Courier New",monospace;text-transform:uppercase}
 .ep133-workspace-status>span{min-width:0;padding:4px 6px;background:#c0c0c0;border:2px inset #dfdfdf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111}
 .ep133-workspace-status .busy{background:#ffffc0}.ep133-workspace-status .warning{background:#ffdf80}.ep133-workspace-status .danger{background:#ffb0b0}
+.ep133-workspace-status [data-scan-failed]{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
 .ep133-workspace-last{grid-column:1/-1;font-weight:400!important}
 @media(max-width:760px){.ep133-workspace-status{grid-template-columns:1fr}.ep133-workspace-last{grid-column:auto}}
 `;
@@ -81,6 +82,7 @@ function formatOperation(state){
   return{label:'READY',tone:''};
 }
 function formatRecovery(state){
+  if(state.coordinator.recoveryScanFailed)return{label:'RECOVERY SCAN FAILED · FILE ACCESS BLOCKED · KEEP THE JOURNAL AND REQUEST REVIEW. DO NOT RETRY WRITES.',tone:'danger'};
   const recovery=state.recovery;
   if(!recovery.required)return{label:'RECOVERY · NONE',tone:''};
   const parts=[];
@@ -128,6 +130,7 @@ export function startMyEpWorkspace({
   const render=state=>{
     applyStatus(connectionEl,formatConnection(state));
     applyStatus(operationEl,formatOperation(state));
+    recoveryEl?.toggleAttribute('data-scan-failed',state.coordinator.recoveryScanFailed===true);
     applyStatus(recoveryEl,formatRecovery(state));
     applyStatus(lastEl,formatLast(state));
   };

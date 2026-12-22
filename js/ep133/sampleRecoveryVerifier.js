@@ -8,6 +8,7 @@ const firmwareOf=device=>String(device?.metadata?.os_version||device?.metadata?.
 export function assertSampleRecoveryDevice(transaction,device){
   if(!device)throw new Error('Connect the EP-series device before verifying sample recovery.');
   const expected=transaction?.device||{};
+  if(!expected.identityHash)throw new Error('Sample recovery journal device identity is missing. Verification is unavailable; recovery remains unresolved.');
   const identityHash=hashDeviceIdentity(device);
   const sku=String(device?.sku||'').toUpperCase();
   const firmware=firmwareOf(device);

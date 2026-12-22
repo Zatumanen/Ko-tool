@@ -106,3 +106,25 @@ test('persisted COPY with a manually removed target allows verification, not ord
   await openMyEp(page);
   await expect(page.locator('#ep133-status')).toContainText('SYNCED',{timeout:12000});
 });
+
+test('corrupt unresolved device identity shows safe recovery guidance after reload',async({page})=>{
+  await page.addInitScript({path:fakeEpScript});
+  await page.goto('/');
+  await openMyEp(page);
+  await page.evaluate(async()=>{
+    const {createBrowserSampleRecoveryStore,createSampleRecoveryTransaction}=await import('./js/ep133/sampleRecovery.js?v=20261001-1');
+    const {getConnectedDeviceInfo}=await import('./js/ep133/device.js?v=20261001-1');
+    const record=createSampleRecoveryTransaction({device:getConnectedDeviceInfo(),operation:'copy',slots:[701]});
+    const store=createBrowserSampleRecoveryStore();
+    await store.saveTransaction({...record,device:{}});
+    await store.updateTransaction(record.id,{status:'requires-recovery',transactionStatus:'requires-recovery'});
+  });
+  await page.reload();
+  await openMyEp(page);
+  const guidance=page.locator('[data-workspace-recovery]');
+  await expect(guidance).toContainText('RECOVERY SCAN FAILED');
+  await expect(guidance).toContainText('KEEP THE JOURNAL');
+  await expect(guidance).toContainText('REQUEST REVIEW');
+  await expect(guidance).toBeVisible();
+  expect(await guidance.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight)).toBe(true);
+});

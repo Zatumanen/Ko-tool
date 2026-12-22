@@ -131,3 +131,15 @@ test('acknowledgment cannot silently accept a different COPY target than the one
   await assert.rejects(()=>runtime.acknowledgeTransaction(tx.id,fileOpsFor({701:{size:16,meta:{name:'new',crc:12}}})),/verify again/i);
   assert.equal((await store.getTransaction(tx.id)).status,'requires-recovery');
 });
+
+test('sample recovery cannot verify a corrupt journal without device identity using another EP',async()=>{
+  const transaction={...createSampleRecoveryTransaction({device,operation:'delete',slots:[7]}),device:{}};
+  let reads=0;
+  const fileOps=fileOpsFor({});
+  const list=fileOps.listDirectory;
+  fileOps.listDirectory=(...args)=>{reads++;return list(...args);};
+  await assert.rejects(()=>verifySampleRecoveryTransactionState(transaction,{
+    fileOps,device:{...device,metadata:{...device.metadata,serialNumber:'OTHER'}}
+  }),/identity is missing/);
+  assert.equal(reads,0);
+});
