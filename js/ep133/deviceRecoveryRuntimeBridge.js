@@ -57,6 +57,22 @@ export async function syncDeviceRuntimeRecovery({
   let samples,projects;
   try{
     [samples,projects]=await Promise.all([listSampleTransactions(),listProjectCheckpoints()]);
+    for(const [source,records,isUnresolved] of [
+      ['sample',samples,unresolvedSample],['project',projects,unresolvedProject]
+    ]){
+      if(!Array.isArray(records))throw new Error('Invalid '+source+' recovery journal collection.');
+      for(const record of records){
+        if(!isUnresolved(record))continue;
+        const hash=record?.device?.identityHash;
+        if(typeof hash!=='string'||!/^[0-9a-f]{8}$/.test(hash))
+          throw new Error('Unresolved '+source+' recovery journal has no valid device identity. Keep the journal and request recovery review; device state has not been verified.');
+        if(hash!==hashDeviceIdentity(deviceInfo))continue;
+        if(!recordMatchesDevice(record,deviceInfo))
+          throw new Error('Unresolved '+source+' recovery journal identity matches, but model or firmware differs. Keep the journal and request recovery review; do not acknowledge or retry writes.');
+        if(typeof record.id!=='string'||!record.id.trim())
+          throw new Error('Unresolved '+source+' recovery journal for this device has no valid record ID. Keep the journal and request recovery review.');
+      }
+    }
   }catch(error){
     runtime.assertEpoch(connectionEpoch);
     runtime.dispatch({

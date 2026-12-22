@@ -37,3 +37,40 @@ test('failed local recovery scan blocks FILE admission instead of leaving hydrat
     error=>error?.code==='EP_DEVICE_RUNTIME_OPERATION_BLOCKED'
   );
 });
+
+import{hashDeviceIdentity}from '../js/ep133/projectRecovery.js';
+
+const deviceInfo={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'LOCAL-ONLY'}};
+const identityHash=hashDeviceIdentity(deviceInfo);
+for(const source of ['sample','project']){
+  for(const [label,records] of [
+    ['malformed collection',null],
+    ['missing identity',[{id:'journal',status:'requires-recovery'}]],
+    ['invalid identity',[{id:'journal',device:{identityHash:'invalid'},status:'requires-recovery'}]],
+    ['missing ID',[{device:{identityHash},status:'requires-recovery'}]]
+  ]){
+    test(source+' recovery scan fails closed on '+label,async()=>{
+      const runtime=createDeviceRuntimeState();
+      connectRuntime(runtime);
+      await assert.rejects(syncDeviceRuntimeRecovery({runtime,deviceInfo,
+        listSampleTransactions:async()=>source==='sample'?records:[],
+        listProjectCheckpoints:async()=>source==='project'?records:[]
+      }),/recovery/i);
+      assert.equal(runtime.getSnapshot().recovery.hydrated,false);
+      assert.equal(runtime.getSnapshot().safety.status,'blocked');
+    });
+  }
+}
+
+test('an unresolved same-device journal from a different firmware cannot disappear on reconnection',async()=>{
+  const runtime=createDeviceRuntimeState();
+  connectRuntime(runtime);
+  const older={...deviceInfo,metadata:{...deviceInfo.metadata,os_version:'2.0.5'}};
+  assert.equal(hashDeviceIdentity(older),identityHash);
+  const record={status:'requires-recovery',id:'old-journal',device:{identityHash,sku:older.sku,firmware:'2.0.5'}};
+  await assert.rejects(syncDeviceRuntimeRecovery({runtime,deviceInfo,
+    listSampleTransactions:async()=>[record],listProjectCheckpoints:async()=>[]
+  }),/firmware.*keep the journal/i);
+  assert.equal(runtime.getSnapshot().recovery.hydrated,false);
+  assert.equal(runtime.getSnapshot().safety.status,'blocked');
+});

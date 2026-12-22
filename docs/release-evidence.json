@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "59fa8c6843836cd7f53aeb36f1e7809c97007125",
-    "TESTED_SHA": "59fa8c6843836cd7f53aeb36f1e7809c97007125",
-    "MERGED_SHA": "59fa8c6843836cd7f53aeb36f1e7809c97007125",
-    "PUBLISHED_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
-    "LIVE_SHA": "d8c193a41069b4b053b242b9b6d35c1a688641c8",
+    "SOURCE_SHA": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
+    "TESTED_SHA": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
+    "MERGED_SHA": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
+    "PUBLISHED_SHA": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
+    "LIVE_SHA": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
     "jobs": {
       "codex-preflight": "success",
       "unit": "success",
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50856124678",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/276",
-    "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/44301681855",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/50995373390",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/282",
+    "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/50898095443",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
-    "liveObservedAt": "2026-12-21"
+    "liveObservedAt": "2026-12-22"
   },
   "decision": "NO-GO",
   "rcSha": null,
@@ -130,14 +130,19 @@
         "js/ep133/sampleTransactionRuntime.js",
         "tests/sample-copy-pcm-readback.test.mjs",
         "tests/e2e/sample-copy-pcm-readback.spec.mjs",
-        "tests/filesystem-list-terminator.test.mjs"
+        "tests/filesystem-list-terminator.test.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "js/ep133/sampleRecoveryVerifier.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -147,9 +152,10 @@
           "tests/sample-copy-pcm-readback.test.mjs",
           "tests/e2e/sample-copy-pcm-readback.spec.mjs",
           "tests/filesystem-list-terminator.test.mjs",
-          "tests/ep-file-golden-replay.behavior.test.mjs"
+          "tests/ep-file-golden-replay.behavior.test.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       }
     },
     {
@@ -215,13 +221,18 @@
         "tests/e2e/sample-copy-pcm-readback.spec.mjs",
         "tests/e2e/my-ep-repitch.spec.mjs",
         "tests/filesystem-list-terminator.test.mjs",
-        "tests/ep-file-golden-replay.behavior.test.mjs"
+        "tests/ep-file-golden-replay.behavior.test.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "js/ep133/sampleRecoveryVerifier.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -234,9 +245,10 @@
           "tests/e2e/ep-target-sample-rate.spec.mjs",
           "tests/e2e/my-ep-repitch.spec.mjs",
           "tests/filesystem-list-terminator.test.mjs",
-          "tests/ep-file-golden-replay.behavior.test.mjs"
+          "tests/ep-file-golden-replay.behavior.test.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -267,20 +279,26 @@
         "tests/sample-recovery-read.test.mjs",
         "tests/device-runtime-state.test.mjs",
         "tests/sample-recovery-verifier.test.mjs",
-        "tests/e2e/sample-recovery.spec.mjs"
+        "tests/e2e/sample-recovery.spec.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "js/ep133/sampleRecoveryVerifier.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs"
       ],
       "verification": "latest dependency/rollback behavior needs scoped HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "d65673e0e7c0cbbd0174904e0a17f095bdb2666e",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
           "tests/sample-recovery-verifier.test.mjs",
-          "tests/e2e/sample-recovery.spec.mjs"
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       }
     },
     {
@@ -324,13 +342,18 @@
         "tests/sample-recovery-verifier.test.mjs",
         "tests/e2e/sample-recovery.spec.mjs",
         "tests/filesystem-list-terminator.test.mjs",
-        "tests/ep-file-golden-replay.behavior.test.mjs"
+        "tests/ep-file-golden-replay.behavior.test.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "js/ep133/sampleRecoveryVerifier.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -340,9 +363,10 @@
           "tests/sample-copy-pcm-readback.test.mjs",
           "tests/e2e/sample-copy-pcm-readback.spec.mjs",
           "tests/filesystem-list-terminator.test.mjs",
-          "tests/ep-file-golden-replay.behavior.test.mjs"
+          "tests/ep-file-golden-replay.behavior.test.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       }
     },
     {
@@ -358,18 +382,28 @@
         "js/ep133/ui/sampleDeleteController.js",
         "tests/e2e/sample-dependency-guard.spec.mjs",
         "tests/sample-delete-origin-session.test.mjs",
-        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+        "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "js/ep133/sampleRecoveryVerifier.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs"
       ],
       "verification": "Scoped software evidence. no destructive HIL run.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7409e99e9394707707615a9eae6a21599d595f6c",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/sample-delete-origin-session.test.mjs",
-          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs"
+          "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs"
         ],
-        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission."
+        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       }
     },
     {
@@ -426,18 +460,27 @@
         "tests/backup-restore-session-approval.test.mjs",
         "tests/e2e/restore-result-session.spec.mjs",
         "tests/whole-device-backup-completeness.test.mjs",
-        "tests/e2e/backup-dialog-progress.spec.mjs"
+        "tests/e2e/backup-dialog-progress.spec.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs"
       ],
       "verification": "restricted legacy editor, not standalone Sequencer; real recovery HIL pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "b935cf8d9c50ded6e10249003cf13cfa7a3abdb7",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/whole-device-backup-completeness.test.mjs",
-          "tests/e2e/backup-dialog-progress.spec.mjs"
+          "tests/e2e/backup-dialog-progress.spec.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs"
         ],
-        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness."
+        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       }
     },
     {
@@ -472,18 +515,27 @@
         "js/ep133/ui/sampleLibrarySync.js",
         "js/ep133/ui/projectReadOnlyController.js",
         "tests/e2e/restore-result-session.spec.mjs",
-        "tests/whole-device-backup-completeness.test.mjs"
+        "tests/whole-device-backup-completeness.test.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs",
+        "tests/sample-recovery-verifier.test.mjs",
+        "tests/e2e/sample-recovery.spec.mjs"
       ],
       "verification": "Legacy TAR and ZIP bound local reads. Checkpoint Restore binds project, device and epoch to approval and retains the recovery record on session loss without a stale rollback. Physical Restore and interruption acceptance are pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "b935cf8d9c50ded6e10249003cf13cfa7a3abdb7",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/whole-device-backup-completeness.test.mjs",
-          "tests/e2e/backup-dialog-progress.spec.mjs"
+          "tests/e2e/backup-dialog-progress.spec.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs",
+          "tests/sample-recovery-verifier.test.mjs",
+          "tests/e2e/sample-recovery.spec.mjs"
         ],
-        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness."
+        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -547,14 +599,19 @@
         "tests/sample-copy-pcm-readback.test.mjs",
         "tests/e2e/sample-copy-pcm-readback.spec.mjs",
         "tests/filesystem-list-terminator.test.mjs",
-        "tests/ep-file-golden-replay.behavior.test.mjs"
+        "tests/ep-file-golden-replay.behavior.test.mjs",
+        "js/ep133/deviceRecoveryRuntimeBridge.js",
+        "js/ep133/ui/workspaceState.js",
+        "js/ep133/workspaceBootstrap.js",
+        "js/ep133/sampleRecoveryVerifier.js",
+        "tests/device-runtime-recovery-scan-failure.test.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
+        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -564,9 +621,10 @@
           "tests/sample-copy-pcm-readback.test.mjs",
           "tests/e2e/sample-copy-pcm-readback.spec.mjs",
           "tests/filesystem-list-terminator.test.mjs",
-          "tests/ep-file-golden-replay.behavior.test.mjs"
+          "tests/ep-file-golden-replay.behavior.test.mjs",
+          "tests/device-runtime-recovery-scan-failure.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
       }
     },
     {
