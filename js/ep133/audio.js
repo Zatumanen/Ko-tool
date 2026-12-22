@@ -272,17 +272,20 @@ function flattenAudioBuffer(buffer){
   return{data:out,channels};
 }
 
-export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,onProgress}={}){
+export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,onProgress,now=()=>performance.now()}={}){
   if(!file)throw new Error('No audio file supplied.');
   if(targetSampleRate!=null)assertEpSampleRate(targetSampleRate,'target sample rate');
   const name=String(file.name||'sample.wav');
   if(!/\.(wav|aif|aiff|aifc|mp3|aac|ogg|flac|m4a)$/i.test(name)&&!String(file.type||'').startsWith('audio/'))throw new Error('Unsupported audio file.');
+  const start=now();
   const bytes=new Uint8Array(await readAudioFile(file));
+  const readEnd=now();
   const ready=inspectEpReadyWav(bytes,{formats,targetSampleRate,maxDurationSeconds:40});
   if(ready){
     onProgress?.(100,{status:'ready',fastPath:true});
     const{audioMeta,...prepared}=ready;
-    return prepared;
+    return {...prepared,preparationTiming:{path:"direct",sourceHz:prepared.samplerate,targetHz:prepared.samplerate,
+      readMs:readEnd-start,inspectMs:now()-readEnd,decodeMs:0,resampleMs:0}};
   }
   const wav=parseWavAudioMeta(bytes);
   const aiff=wav?null:readAiff(bytes);
@@ -303,6 +306,7 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
   const extra=wav?readWavSamplerMetadata(bytes,parseKo2Metadata(bytes)):{};
   let inputData=bytes,channels=headerChannels;
   const inputFormat=aiff?'aiff':'pcm';
+  const inspectEnd=now();
   if(!aiff){
     onProgress?.(0,{status:'decoding'});
     const decoded=await decode(bytes,sourceRate,Boolean(wav?.frameSize));
@@ -314,13 +318,16 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
     inputData=flattened.data.buffer;
     channels=flattened.channels;
   }
+  const decodeEnd=now();
   const audioMeta={channels,sample_rate:sourceRate,extra};
   onProgress?.(35,{status:'resampling'});
   const output=await resampleReferenceAudioData(inputData,{sourceSampleRate:sourceRate,targetSampleRate:target,inputFormat,outputFormat:'pcm',bitDepth:16,channels});
   const data=output instanceof Uint8Array?output:new Uint8Array(output.buffer||output);
   onProgress?.(80,{status:'encoding'});
   onProgress?.(100,{status:'ready'});
-  return{data,channels,samplerate:target,format:DEVICE_AUDIO_FORMAT,metadata:prepareTeenageMetadata(audioMeta,target)};
+  return{data,channels,samplerate:target,format:DEVICE_AUDIO_FORMAT,metadata:prepareTeenageMetadata(audioMeta,target),
+    preparationTiming:{path:"conversion",sourceHz:sourceRate,targetHz:target,readMs:readEnd-start,
+      inspectMs:inspectEnd-readEnd,decodeMs:decodeEnd-inspectEnd,resampleMs:now()-decodeEnd}};
 }
 export {parseKo2Metadata};
 

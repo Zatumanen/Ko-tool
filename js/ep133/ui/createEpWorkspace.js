@@ -97,7 +97,7 @@ export function createEpWorkspace({
     const log=documentRef?.getElementById?.('log-tab');
     if(log)log.insertAdjacentHTML('beforeend','<div><i class="fas fa-exclamation-triangle"></i> MY EP · '+escapeHtml(label)+' · '+escapeHtml(detail)+'</div>');
   };
-  const logUploadTiming=({slot,preflightMs,preparingMs,uploadingMs,verifyingMs})=>{
+  const logUploadTiming=({slot,preparationTiming:t,preflightMs,preparingMs,uploadingMs,verifyingMs})=>{
     const log=documentRef?.getElementById?.('log-tab');
     if(!log)return;
     const seconds=value=>(Math.max(0,Number(value)||0)/1000).toFixed(2)+'s';
@@ -106,7 +106,9 @@ export function createEpWorkspace({
       ' · PREFLIGHT (BATCH) '+seconds(preflightMs)+
       ' · PREPARING '+seconds(preparingMs)+
       ' · UPLOADING '+seconds(uploadingMs)+
-      ' · VERIFY '+seconds(verifyingMs);
+      ' · VERIFY '+seconds(verifyingMs)+
+      (t?' · '+t.path.toUpperCase()+' '+t.sourceHz+'→'+t.targetHz+' Hz · READ '+seconds(t.readMs)+
+        ' · INSPECT '+seconds(t.inspectMs)+' · DECODE '+seconds(t.decodeMs)+' · SRC '+seconds(t.resampleMs):'');
     log.append(row);
   };
   const reportError=(message,error)=>{
