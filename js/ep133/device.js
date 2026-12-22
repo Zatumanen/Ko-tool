@@ -117,7 +117,7 @@ function onMessage(inputPort,event,listenerEpoch,listener){
   notifyMidiActivity('rx',{command:msg.command,requestId:msg.requestId});
   const fileEventTypes=new Set([TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED]);
   const eventType=msg.command===TE_SYSEX_FILE?msg.rawData?.[0]:undefined;
-  if(msg.command===TE_SYSEX_FILE&&fileEventTypes.has(eventType)&&!pending.has(msg.requestId)){
+  if(msg.command===TE_SYSEX_FILE&&!msg.hasRequestId&&fileEventTypes.has(eventType)&&!pending.has(msg.requestId)){
     const rawData=msg.rawData.slice(1);
     let parsed=null;
     try{parsed=parseFileEvent(eventType,rawData);}catch(error){console.warn('EP file event parse failed',error);}
