@@ -179,7 +179,7 @@ function cleanTeenageMetadata(metadata){
   }));
 }
 
-export function prepareTeenageMetadata(audioMeta,targetSampleRate){
+export function prepareTeenageMetadata(audioMeta,targetSampleRate,outputFrames=Infinity){
   const extra=own(audioMeta,'extra');
   const json=own(extra,'json');
   let metadata={};
@@ -194,7 +194,10 @@ export function prepareTeenageMetadata(audioMeta,targetSampleRate){
     ?targetSampleRate/sourceRate:1;
   const sourceLoop=loopPair(own(extra,'loop_start'),own(extra,'loop_end'));
   if(sourceLoop){
-    const [start,end]=sourceLoop.map(frame=>Math.floor(frame*scale));
+    const [start,scaledEnd]=sourceLoop.map(frame=>Math.floor(frame*scale));
+    // The converter can emit fewer frames than the nominal rate ratio.
+    // Only standard SMPL coordinates are translated; leave embedded tags alone.
+    const end=Math.min(scaledEnd,outputFrames-1);
     if(loopPair(start,end)){
       metadata[LOOP_START]=start;
       metadata[LOOP_END]=end;
@@ -205,6 +208,17 @@ export function prepareTeenageMetadata(audioMeta,targetSampleRate){
   if(boundedNumber(root,1,127,true)!==undefined)metadata['sound.rootnote']=root;
   if(boundedNumber(bpm,60,180)!==undefined)metadata['sound.bpm']=bpm;
   return metadata;
+}
+
+// SMPL end is an inclusive source-frame index. Discard the pair (not the
+// other sampler metadata) before translating it to the destination rate.
+function boundedWavSamplerMetadata(bytes,tagged,wav){
+  const extra=readWavSamplerMetadata(bytes,tagged);
+  if(wav.frameSize&&extra.loop_end>=wav.dataSize/wav.frameSize){
+    delete extra.loop_start;
+    delete extra.loop_end;
+  }
+  return extra;
 }
 
 export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDurationSeconds=Infinity}={}){
@@ -233,13 +247,7 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDur
   const embedded=parseKo2Metadata(source);
   if(embedded)audioMeta.extra.json=JSON.stringify(embedded);
   else if(audioMeta.sample_rate===target){
-    const sampler=readWavSamplerMetadata(source,null);
-    // The SMPL end is an inclusive PCM frame index.
-    if(sampler.loop_end>=frames){
-      delete sampler.loop_start;
-      delete sampler.loop_end;
-    }
-    Object.assign(audioMeta.extra,sampler);
+    Object.assign(audioMeta.extra,boundedWavSamplerMetadata(source,null,wav));
   }
   if(audioMeta.sample_rate!==target)return null;
   return{
@@ -303,7 +311,7 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
   if(wav?.frameSize)validateLength(wav.dataSize/wav.frameSize,sourceRate);
   if(aiff)validateLength(aiff.frames,sourceRate);
   if(flac?.frames)validateLength(flac.frames,sourceRate);
-  const extra=wav?readWavSamplerMetadata(bytes,parseKo2Metadata(bytes)):{};
+  const extra=wav?boundedWavSamplerMetadata(bytes,parseKo2Metadata(bytes),wav):{};
   let inputData=bytes,channels=headerChannels;
   const inputFormat=aiff?'aiff':'pcm';
   const inspectEnd=now();
@@ -325,7 +333,7 @@ export async function prepareEp133Sample(file,{formats=[],targetSampleRate=null,
   const data=output instanceof Uint8Array?output:new Uint8Array(output.buffer||output);
   onProgress?.(80,{status:'encoding'});
   onProgress?.(100,{status:'ready'});
-  return{data,channels,samplerate:target,format:DEVICE_AUDIO_FORMAT,metadata:prepareTeenageMetadata(audioMeta,target),
+  return{data,channels,samplerate:target,format:DEVICE_AUDIO_FORMAT,metadata:prepareTeenageMetadata(audioMeta,target,data.byteLength/(2*channels)),
     preparationTiming:{path:"conversion",sourceHz:sourceRate,targetHz:target,readMs:readEnd-start,
       inspectMs:inspectEnd-readEnd,decodeMs:decodeEnd-inspectEnd,resampleMs:now()-decodeEnd}};
 }
