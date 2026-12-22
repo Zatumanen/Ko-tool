@@ -129,14 +129,15 @@
         "js/ep133/filesystem.js",
         "js/ep133/sampleTransactionRuntime.js",
         "tests/sample-copy-pcm-readback.test.mjs",
-        "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+        "tests/filesystem-list-terminator.test.mjs"
       ],
       "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
+        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -144,9 +145,11 @@
           "tests/e2e/sample-recovery.spec.mjs",
           "tests/copy-rollback-occupant-passive.test.mjs",
           "tests/sample-copy-pcm-readback.test.mjs",
-          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/filesystem-list-terminator.test.mjs",
+          "tests/ep-file-golden-replay.behavior.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
       }
     },
     {
@@ -210,13 +213,15 @@
         "tests/e2e/sample-recovery.spec.mjs",
         "tests/sample-copy-pcm-readback.test.mjs",
         "tests/e2e/sample-copy-pcm-readback.spec.mjs",
-        "tests/e2e/my-ep-repitch.spec.mjs"
+        "tests/e2e/my-ep-repitch.spec.mjs",
+        "tests/filesystem-list-terminator.test.mjs",
+        "tests/ep-file-golden-replay.behavior.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "80e4349ce5ab38d5b03723ca3bd388a9179c4798",
+        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -227,9 +232,11 @@
           "tests/e2e/sample-copy-pcm-readback.spec.mjs",
           "tests/ep133-target-sample-rate.test.mjs",
           "tests/e2e/ep-target-sample-rate.spec.mjs",
-          "tests/e2e/my-ep-repitch.spec.mjs"
+          "tests/e2e/my-ep-repitch.spec.mjs",
+          "tests/filesystem-list-terminator.test.mjs",
+          "tests/ep-file-golden-replay.behavior.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -315,13 +322,15 @@
         "tests/sample-recovery-read.test.mjs",
         "tests/device-runtime-state.test.mjs",
         "tests/sample-recovery-verifier.test.mjs",
-        "tests/e2e/sample-recovery.spec.mjs"
+        "tests/e2e/sample-recovery.spec.mjs",
+        "tests/filesystem-list-terminator.test.mjs",
+        "tests/ep-file-golden-replay.behavior.test.mjs"
       ],
       "verification": "physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
+        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -329,9 +338,11 @@
           "tests/e2e/sample-recovery.spec.mjs",
           "tests/copy-rollback-occupant-passive.test.mjs",
           "tests/sample-copy-pcm-readback.test.mjs",
-          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/filesystem-list-terminator.test.mjs",
+          "tests/ep-file-golden-replay.behavior.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
       }
     },
     {
@@ -534,14 +545,16 @@
         "tests/sample-recovery-verifier.test.mjs",
         "tests/e2e/sample-recovery.spec.mjs",
         "tests/sample-copy-pcm-readback.test.mjs",
-        "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+        "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+        "tests/filesystem-list-terminator.test.mjs",
+        "tests/ep-file-golden-replay.behavior.test.mjs"
       ],
       "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "e55ab5679564889bcb19aca4eb81b5633b5d8acc",
+        "baseSha": "37571eea0e2f41becd3de59b0b94bcd457413bc7",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -549,9 +562,11 @@
           "tests/e2e/sample-recovery.spec.mjs",
           "tests/copy-rollback-occupant-passive.test.mjs",
           "tests/sample-copy-pcm-readback.test.mjs",
-          "tests/e2e/sample-copy-pcm-readback.spec.mjs"
+          "tests/e2e/sample-copy-pcm-readback.spec.mjs",
+          "tests/filesystem-list-terminator.test.mjs",
+          "tests/ep-file-golden-replay.behavior.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL."
       }
     },
     {

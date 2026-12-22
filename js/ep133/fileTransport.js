@@ -161,12 +161,13 @@ async function* iterDirectoryEntriesUnlocked(nodeId=0,path='/',onPage=null,onEnt
     if(page>0xffff)throw new Error('EP-series FILE_LIST page limit exceeded.');
     const response=await requestRead(TE_SYSEX_FILE,buildFileListPayload(page,nodeId));
     const raw=response.rawData;
-    if(raw.length<=2){
+    if(raw.length<2)throw new Error(`Invalid FILE_LIST response for page ${page} of ${path}.`);
+    const pageNo=u16(raw,0);
+    if(pageNo!==page)throw new Error(`Unexpected FILE_LIST page ${pageNo}, expected ${page} for ${path} (received ${total} entries).`);
+    if(raw.length===2){
       onPage?.({nodeId,path,page,received:0,total,done:true});
       break;
     }
-    const pageNo=u16(raw,0);
-    if(pageNo!==page)throw new Error(`Unexpected FILE_LIST page ${pageNo}, expected ${page} for ${path} (received ${total} entries).`);
     const entries=parseFileListEntries(raw.slice(2));
     total+=entries.length;
     onPage?.({nodeId,path,page,received:entries.length,total,done:false});
@@ -235,7 +236,7 @@ async function putFileUnlocked({data,filename,parentId,destinationId,metadata=nu
 }
 export async function putFile(args){return runGuardedFileMutation('FILE_PUT mutation',()=>putFileUnlocked(args));}
 
-async function listDeviceFilesUnlocked(onProgress){const result=[];async function walk(nodeId=0,path='/'){for(let page=0;;page++){if(page>0xffff)throw new Error('EP-series FILE_LIST page limit exceeded.');const response=await requestRead(TE_SYSEX_FILE,buildFileListPayload(page,nodeId));const raw=response.rawData;if(raw.length<=2)break;const pageNo=u16(raw,0);if(pageNo!==page)throw new Error(`Unexpected page ${pageNo}, expected ${page}`);for(const entry of parseFileListEntries(raw.slice(2))){const full=path==='/'?'/'+entry.fileName:path+'/'+entry.fileName;const item={...entry,fileName:full};result.push(item);onProgress?.(item,result.length);if(entry.fileType==='folder')await walk(entry.nodeId,full);}}}await walk();return result;}
+async function listDeviceFilesUnlocked(onProgress){const result=[];async function walk(nodeId=0,path='/'){for(let page=0;;page++){if(page>0xffff)throw new Error('EP-series FILE_LIST page limit exceeded.');const response=await requestRead(TE_SYSEX_FILE,buildFileListPayload(page,nodeId));const raw=response.rawData;if(raw.length<2)throw new Error(`Invalid FILE_LIST response for page ${page} of ${path}.`);const pageNo=u16(raw,0);if(pageNo!==page)throw new Error(`Unexpected FILE_LIST page ${pageNo}, expected ${page} for ${path}.`);if(raw.length===2)break;for(const entry of parseFileListEntries(raw.slice(2))){const full=path==='/'?'/'+entry.fileName:path+'/'+entry.fileName;const item={...entry,fileName:full};result.push(item);onProgress?.(item,result.length);if(entry.fileType==='folder')await walk(entry.nodeId,full);}}}await walk();return result;}
 
 
 async function deleteFileUnlocked(fileId,{timeout=2000,canDispatchObservedCopyRollback}={}){
