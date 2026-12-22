@@ -54,7 +54,7 @@ test('cancelling an applying crop does not replace the folder WAV or its ZIP',as
  await expect(row).not.toHaveAttribute('data-edited','true');
 });
 
-test('a later keyboard-opened editor supersedes an outstanding folder crop',async({page},testInfo)=>{
+test('a later programmatically opened editor supersedes an outstanding folder crop',async({page},testInfo)=>{
  const folder=testInfo.outputPath('pack');
  await mkdir(folder,{recursive:true});
  await Promise.all(['first.wav','second.wav'].map(name=>writeFile(join(folder,name),sineWav())));
@@ -83,14 +83,9 @@ test('a later keyboard-opened editor supersedes an outstanding folder crop',asyn
  });
  await apply.click();
  await page.waitForFunction(()=>typeof window.releaseSourceVerification==='function');
- const activeIsSecondEdit=()=>page.evaluate(()=>{
-  const active=document.activeElement;
-  return active?.matches?.('.edit-waveform')&&active.closest('.result-item')?.querySelector('.result-name')?.textContent==='second.wav';
- });
- // The browser can still Tab to the converter's other result controls.
- for(let i=0;i<90&&!(await activeIsSecondEdit());i++)await page.keyboard.press('Tab');
- expect(await activeIsSecondEdit()).toBe(true);
- await page.keyboard.press('Enter');
+ // The modal blocks keyboard access. Simulate a replacement request from the app.
+ const next=rows.filter({hasText:'second.wav'}).getByRole('button',{name:'Edit',exact:true});
+ await next.evaluate(button=>button.click());
  await page.waitForFunction(()=>!window.firstEditor.isConnected);
  await expect(page.locator('#waveform-editor')).toHaveCount(1);
  await page.evaluate(async()=>{window.releaseSourceVerification();await window.applyingCrop;});

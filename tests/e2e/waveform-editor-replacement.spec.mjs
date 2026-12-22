@@ -12,7 +12,7 @@ function tone(seconds){
  return bytes;
 }
 
-test('a keyboard replacement tears down the old waveform playback',async({page})=>{
+test('a programmatic replacement tears down the old waveform playback',async({page})=>{
  await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
  await page.addInitScript(()=>{
   const create=AudioContext.prototype.createBufferSource;
@@ -41,14 +41,13 @@ test('a keyboard replacement tears down the old waveform playback',async({page})
  await play.evaluate(button=>{window.firstWaveEditor=button.closest('#waveform-editor');});
  await play.click();
  expect(await page.evaluate(()=>window.waveSources[0]?.active)).toBe(true);
- // Focus the preceding tab stop so the regression uses one native Tab rather than
- // waiting for many automation round trips while a real selection is playing.
- await rows.filter({hasText:'first_x2.wav'}).getByRole('button',{name:'Download',exact:true}).focus();
- await page.keyboard.press('Tab');
- await expect(rows.filter({hasText:'second_x2.wav'}).getByRole('button',{name:'Edit',exact:true})).toBeFocused();
+ // Replacement can still be requested by the app while the desktop is inert.
+ const next=rows.filter({hasText:'second_x2.wav'}).getByRole('button',{name:'Edit',exact:true});
+ await next.focus();
+ await expect(next).not.toBeFocused();
  // Ensure replacement, rather than finish of the synthetic selection, ends playback.
  expect(await page.evaluate(()=>window.waveSources[0]?.active)).toBe(true);
- await page.keyboard.press('Enter');
+ await next.evaluate(button=>button.click());
  await page.waitForFunction(()=>!window.firstWaveEditor.isConnected);
  await expect(page.locator('#waveform-editor')).toHaveCount(1);
  expect(await page.evaluate(()=>window.waveSources[0])).toEqual({active:false,stops:1,disconnects:1});

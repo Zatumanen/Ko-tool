@@ -100,3 +100,23 @@ test('My EP waveform Play Selection schedules only local Web Audio, never FILE w
   const requests=await page.evaluate(index=>window.__fakeEp.requestLog.slice(index),start);
   expect(mutationRequests(requests)).toEqual([]);
 });
+
+test('UX-01 My EP shortcuts cannot act through the waveform editor',async({page})=>{
+  await openMyEp(page);
+  await page.locator('[data-slot="7"] .ep133-sample-number').click();
+  const opener=page.locator('#ep133-sample-waveform');
+  await opener.click();
+  await expect(page.locator('#waveform-editor [data-waveform-close]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[data-slot="7"]')).toHaveClass(/selected/);
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#ep133-confirm-dialog')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#waveform-editor')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.locator('#ep133-browser')).toHaveAttribute('aria-hidden','false');
+  await expect(page.locator('#ep133-browser .my-ep-window')).toBeInViewport();
+  await opener.click({trial:true});
+  expect(mutationRequests(await page.evaluate(()=>window.__fakeEp.requestLog))).toHaveLength(0);
+});

@@ -355,6 +355,7 @@
 .result-item{grid-template-columns:minmax(120px,1fr) auto auto auto}
 .result-item.edited .result-name:after{content:" *";font-weight:bold}
 .waveform-editor{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.42)}
+body:has(>#waveform-editor) > #error-dialog{z-index:10021}
 .waveform-editor-window{width:min(820px,96vw);max-height:94vh;overflow:auto;background:var(--win-gray);border:2px solid;border-top-color:var(--win-light);border-left-color:var(--win-light);border-right-color:var(--win-dark);border-bottom-color:var(--win-dark);box-shadow:6px 6px 18px rgba(0,0,0,.65)}
 .waveform-editor-title button{width:22px;height:22px;min-height:22px;padding:0}
 .waveform-editor-body{padding:10px;display:flex;flex-direction:column;gap:8px}
