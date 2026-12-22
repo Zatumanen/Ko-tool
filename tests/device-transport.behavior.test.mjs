@@ -224,3 +224,37 @@ test('device transport executes real queue, timeout, disconnect and debug safety
   device.disconnectEp133();
   fake.restore();
 });
+
+test('an INFO reply that resembles a deletion is never an unsolicited slot event',async()=>{
+  const fake=createFakeEpMidi({sku:'TE032AS001',osVersion:'2.0.5',onRequest:()=>({drop:true})});
+  fake.install();
+  const device=await import('../js/ep133/device.js?response-is-not-file-event');
+  const events=[],external=[];
+  const stopEvent=device.onFileEvent(event=>events.push(event));
+  const stopExternal=device.onUnexpectedFileTraffic(event=>external.push(event));
+  try{
+    await device.connectEp133();
+    // Complete FILE_INFO: node 0x0a00 in parent 2000, flags READ, 16 bytes, name x.
+    // Misreading that response as event 10 would falsely announce deletion of slot 7.
+    const payload=Uint8Array.of(0x0a,0x00,0x07,0xd0,4,0,0,0,16,120,0);
+    await assert.rejects(device.requestRead(TE_SYSEX_FILE,Uint8Array.of(TE_SYSEX_FILE_INFO,10,0),15),
+      {name:'EPSeriesTimeoutError'});
+    const ownId=fake.requests.at(-1).requestId;
+    const foreignId=ownId===4095?1:ownId+1;
+    fake.emitResponse({requestId:ownId,payload});
+    await Promise.resolve(); // FakeMidi emits the supplied frame in one microtask.
+    assert.deepEqual(events.map(e=>[e.type,e.data.nodeId]),[]);
+    assert.equal(external.length,0);
+    fake.emitResponse({requestId:foreignId,payload});
+    await Promise.resolve();
+    assert.deepEqual(events.map(e=>[e.type,e.data.nodeId]),[]);
+    assert.deepEqual(external.map(e=>e.requestId),[foreignId]);
+    // Real, unnumbered hardware notification from the pinned public DELETE fixture.
+    const trace=await import('./fixtures/ep-series/file-traces/v1/real/ep133-official-delete-001.json',{with:{type:'json'}});
+    fake.input.emit(Uint8Array.from(Buffer.from(trace.default.frames[1].hex,'hex')));
+    assert.deepEqual(events.map(e=>[e.type,e.data.nodeId]),[[10,467]]);
+    assert.equal(external.length,1);
+  }finally{
+    stopEvent();stopExternal();device.disconnectEp133();fake.restore();
+  }
+});
