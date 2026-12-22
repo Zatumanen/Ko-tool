@@ -782,3 +782,49 @@ for(const failure of ['AbortError','NotAllowedError']){
     expect(await getReads(),'retrying the same local archive must not issue additional FILE_GET').toBe(initialReads);
   });
 }
+
+for(const [scenario,hold,change] of [
+  ['new library slot after listing',3001,'add'],
+  ['slot replaced between PCM and metadata reads',7,'replace']
+])test('whole-device snapshot refuses '+scenario,async({page})=>{
+  await openBackup(page,{selectProject02:true});
+  await page.evaluate(id=>{
+    window.__fakeEp.holdNextGet(id);
+    window.__saved=0;
+    window.showSaveFilePicker=async()=>({async createWritable(){return {async write(){window.__saved++},async close(){}}}});
+  },hold);
+  await page.locator('#ep133-backup-device').click();
+  await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet)).toBe(true);
+  await page.evaluate(action=>{
+    if(action==='replace'){
+      window.__fakeEp.removeSample(7);
+      window.__fakeEp.seedSample(7);
+    }else window.__fakeEp.seedSample(701);
+  },change);
+  await page.evaluate(()=>window.__fakeEp.releaseHeldGet());
+  const phase=page.locator('#ep133-backup-phase');
+  await expect(phase).toHaveText(/^(FAILED|RESULT|READY TO SAVE)$/,{timeout:30000});
+  expect(await phase.textContent()).toBe('FAILED');
+  await expect(page.locator('#ep133-backup-detail')).toContainText('No archive was saved.');
+  expect(await page.evaluate(()=>window.__saved)).toBe(0);
+  await page.locator('#ep133-backup-device').click();
+  await expectSaveOutcome(page,'RESULT');
+  expect(await page.evaluate(()=>window.__saved)).toBe(1);
+});
+
+test('project TAR remains available when only the unrelated sounds library changes',async({page})=>{
+  await openBackup(page,{selectProject02:true});
+  await page.evaluate(()=>{
+    window.__fakeEp.holdNextGet(3002);
+    window.__savedTar=null;
+    window.showSaveFilePicker=async({suggestedName})=>({async createWritable(){
+      return {async write(blob){window.__savedTar={name:suggestedName,size:blob.size}},async close(){}};
+    }});
+  });
+  await page.locator('#ep133-backup-project').click();
+  await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet)).toBe(true);
+  await page.evaluate(()=>window.__fakeEp.seedSample(701));
+  await page.evaluate(()=>window.__fakeEp.releaseHeldGet());
+  await expectSaveOutcome(page,'RESULT');
+  expect(await page.evaluate(()=>window.__savedTar.name)).toBe('P02.tar');
+});
