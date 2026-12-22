@@ -9,6 +9,13 @@ import{buildOfficialPakPreviewPlan}from '../officialPakPreviewPlan.js?v=20261114
 import{preflightProjectSampleDependencies,validateProjectArchive}from '../projectArchive.js?v=20261001-1';
 import{crc32Hex,isDeletableProjectRecovery}from '../projectRecovery.js?v=20261001-1';
 
+import{
+  TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,
+  TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED
+}from '../constants.js?v=20261001-1';
+const snapshotChanges=new Set([TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,
+  TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED]);
+
 const PROJECT_TAR_LIMIT=128*1024*1024;
 const bytes=value=>value instanceof Uint8Array?value:new Uint8Array(value||[]);
 const safeProject=value=>{
@@ -106,7 +113,20 @@ export function createBackupRestoreController({
   const cancelBackupButton=dialog.querySelector?.('#ep133-backup-cancel')||null;
   const savePreparedButton=dialog.querySelector('#ep133-backup-save-prepared');
   const discardPreparedButton=dialog.querySelector('#ep133-backup-discard-prepared');
-  const assertBackupContinuing=()=>{if(cancelRequested)throw new BackupCancelledError();};
+  let readingSnapshot=false,snapshotChanged=false,snapshotSoundsRoot=null,snapshotScope=null;
+  const observeFileEvent=event=>{
+    if(!readingSnapshot||!snapshotChanges.has(event?.type))return;
+    // A plain project TAR contains no sample bytes or library metadata.
+    if(snapshotScope==='project'&&snapshotSoundsRoot!=null&&(
+      ((event.type===TE_SYSEX_FILE_EVENT_FILE_ADDED||event.type===TE_SYSEX_FILE_EVENT_FILE_UPDATED)
+        &&event?.data?.parentId===snapshotSoundsRoot)||
+      (event.type===TE_SYSEX_FILE_EVENT_METADATA_UPDATED&&event?.data?.nodeId===snapshotSoundsRoot)))return;
+    snapshotChanged=true;
+  };
+  const assertBackupContinuing=()=>{
+    if(cancelRequested)throw new BackupCancelledError();
+    if(snapshotChanged)throw new Error('Device files or metadata changed during the backup read. No archive was saved.');
+  };
   const requestBackupCancellation=()=>{
     if(!backupInProgress||cancelRequested)return;
     cancelRequested=true;
@@ -298,11 +318,15 @@ export function createBackupRestoreController({
     if(scope==='project+samples'&&!profile.projectAuthoring)
       throw new Error('Project sample dependencies are not verified for this model and firmware. Use PROJECT .TAR for the project alone or WHOLE DEVICE .ZIP for all visible projects and samples.');
     return withFileTransaction('backup snapshot',async fileOps=>{
+      snapshotScope=scope;
+      snapshotSoundsRoot=null;
+      readingSnapshot=true;
       updateBackupProgress('PREPARING',{detail:'LISTING PROJECTS AND SOUNDS · READ ONLY',percent:0,current:'—'});
       const root=await fileOps.listDirectory(0,'/');
       assertBackupContinuing();
       const projectsRoot=root.find(item=>item.fileName==='/projects'&&item.fileType==='folder');
       const soundsRoot=root.find(item=>item.fileName==='/sounds'&&item.fileType==='folder');
+      snapshotSoundsRoot=soundsRoot?.nodeId??null;
       if(!projectsRoot)throw new Error('EP-series /projects node is unavailable.');
       // A complete backup must distinguish an empty directory from a
       // directory that the fresh device inventory did not identify.
@@ -314,6 +338,7 @@ export function createBackupRestoreController({
       const projectNodes=(await fileOps.listDirectory(projectsRoot.nodeId,'/projects'))
         .filter(item=>item.fileType==='folder'&&/^\/projects\/\d{2}$/.test(item.fileName))
         .sort((a,b)=>a.fileName.localeCompare(b.fileName));
+      assertBackupContinuing();
       const activeMeta=await fileOps.getFileMetadata(projectsRoot.nodeId,'active');
       assertBackupContinuing();
       const activeFid=Number(activeMeta?.active)||null;
@@ -415,6 +440,7 @@ export function createBackupRestoreController({
         });
       }
       assertBackupContinuing();
+      readingSnapshot=false; // All snapshot bytes are local; later device changes cannot mix them.
       return{
         info,profile,
         activeProject:projectNodes.find(node=>Number(node.nodeId)===activeFid)?.fileName?.slice(-2)||null,
@@ -497,6 +523,8 @@ export function createBackupRestoreController({
       failBackup(error);
       throw error;
     }finally{
+      readingSnapshot=false;
+      snapshotChanged=false;
       backupInProgress=false;
       cancelRequested=false;
       if(cancelBackupButton)cancelBackupButton.hidden=true;
@@ -1143,7 +1171,7 @@ export function createBackupRestoreController({
   renderRestorePlan(null);
   renderRecoveryDetail(null);
   return Object.freeze({
-    open,close,discardPreparedBackup,invalidateRestorePreflight,refreshRecovery,onRestoreFile,executeRestore,
+    open,close,observeFileEvent,discardPreparedBackup,invalidateRestorePreflight,refreshRecovery,onRestoreFile,executeRestore,
     getState:()=>Object.freeze({
       busy,
       restoreKind:restorePlan?.kind||null,

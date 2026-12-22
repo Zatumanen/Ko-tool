@@ -521,6 +521,7 @@ export function createEpWorkspace({
     captureBatchSession,assertBatchSession,logTechnical
   });
   onFileEvent(event=>{
+    backupRestoreController.observeFileEvent(event);
     sampleCopyController.observeFileEvent(event);
     sampleRenameController.observeFileEvent(event);
     void fileEventController.handleFileEvent(event);
