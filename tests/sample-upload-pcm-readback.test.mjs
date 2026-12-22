@@ -93,7 +93,7 @@ function harness({readback,readbackError,changeSessionAt,changeSessionAtId=null,
     onUploadTiming:value=>events.push(['timing',value]),clock:()=>time,
     prepareSample:async input=>{
       if(failPreparation&&input.name==='bad.wav')throw Error('decode failed');
-      return{data:PCM.slice(),channels:1,samplerate:46875,format:'s16'};
+      return{data:PCM.slice(),channels:1,samplerate:46875,format:'s16',preparationTiming:{path:'conversion',sourceHz:46000,targetHz:46875,readMs:3,inspectMs:1,decodeMs:6,resampleMs:7}};
     },
     getRepitchEnabled:()=>repitch,
     prepareRepitchSample:async()=>({data:REPITCH_PCM.slice(),channels:1,samplerate:46875,format:'s16',metadata:{'sound.pitch':-12}}),
@@ -121,6 +121,7 @@ test('Upload waits for full PCM readback before success or the next PUT and incl
   assert.equal(h.store.getSlot(50).verification.file,'verified');
   assert.equal(h.store.getSlot(50).operation.label,'WRITTEN');
   assert.equal(h.events.find(e=>e[0]==='timing')[1].verifyingMs,25);
+  assert.deepEqual(h.events.find(e=>e[0]==='timing')[1].preparationTiming,{path:'conversion',sourceHz:46000,targetHz:46875,readMs:3,inspectMs:1,decodeMs:6,resampleMs:7});
 });
 
 for(const [name,options] of [

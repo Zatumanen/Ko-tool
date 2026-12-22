@@ -35,6 +35,7 @@ test('Upload keeps 32 kHz and PCM on the advertised direct WAV path',async({page
     pcm:window.__fakeEp.sampleBytes(9)
   }));
   expect(actual).toEqual({rate:32000,pcm:[...pcm]});
+  await expect(page.locator('#log-tab')).toContainText(/DIRECT 32000→32000 Hz · READ [0-9.]+s · INSPECT [0-9.]+s · DECODE [0-9.]+s · SRC [0-9.]+s/);
 });
 
 for(const repitch of [false,true]){

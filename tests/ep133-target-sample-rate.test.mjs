@@ -112,7 +112,9 @@ test('46 kHz mono import preserves advertised PCM, otherwise uses native fallbac
     if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);
     else delete globalThis.window;
   });
-  const fallback=await prepareEp133Sample(file,{formats:[]});
+  let tick=0;
+  const fallback=await prepareEp133Sample(file,{formats:[],now:()=>tick+=5});
+  assert.deepEqual(fallback.preparationTiming,{path:'conversion',sourceHz:46000,targetHz:46875,readMs:5,inspectMs:5,decodeMs:5,resampleMs:5});
   assert.deepEqual([fallback.samplerate,fallback.channels,fallback.format],[46875,1,'s16']);
   assert.equal(fallback.data.length,11187*2);
   assert.notDeepEqual(fallback.data.subarray(0,pcmBytes.length),pcmBytes);
@@ -144,4 +146,11 @@ test('same-rate standard WAV does not forward a sampler loop beyond its PCM fram
     assert.equal(direct.metadata['sound.loopstart'],loop_end===5?2:undefined);
     assert.equal(direct.metadata['sound.loopend'],loop_end===5?5:undefined);
   }
+});
+
+test('direct WAV timing distinguishes file read and direct inspection without private data',async()=>{
+  let clock=0;
+  const wav=writeWav({channels:1,format:'s16',sample_rate:46000},new Uint8Array(21958));
+  const result=await prepareEp133Sample(new File([wav],'private.wav'),{formats:pcm(range),now:()=>clock+=5});
+  assert.deepEqual(result.preparationTiming,{path:'direct',sourceHz:46000,targetHz:46000,readMs:5,inspectMs:5,decodeMs:0,resampleMs:0});
 });

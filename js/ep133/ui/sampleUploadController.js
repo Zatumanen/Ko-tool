@@ -293,7 +293,8 @@ export function createSampleUploadController({
             }
             const verifyingMs=Math.max(0,clock()-verifyingStart);
             completedUpload={fileItem,actual,byteLength:expectedPcm.byteLength};
-            uploadTiming={slot:target.id,preflightMs,preparingMs,uploadingMs,verifyingMs};
+            uploadTiming={slot:target.id,preflightMs,preparingMs,uploadingMs,verifyingMs,
+              ...(prepared.preparationTiming?{preparationTiming:prepared.preparationTiming}:{})};
           }catch(error){
             // PCM failures must reach the recovery journal, never legacy rollback.
             // Keep existing per-file handling for clean pre-readback failures.
