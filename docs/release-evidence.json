@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "checkpoint": {
-    "SOURCE_SHA": "d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6",
-    "TESTED_SHA": "d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6",
-    "MERGED_SHA": "d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6",
+    "SOURCE_SHA": "a2d2b3a2edbf9831b634db054925f31917566b6e",
+    "TESTED_SHA": "a2d2b3a2edbf9831b634db054925f31917566b6e",
+    "MERGED_SHA": "a2d2b3a2edbf9831b634db054925f31917566b6e",
     "PUBLISHED_SHA": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
     "LIVE_SHA": "1ef6ab9a9921d2abfead627b58ea2d2c3abd28f9",
     "jobs": {
@@ -12,8 +12,8 @@
       "build-pages": "success",
       "browser-e2e": "success"
     },
-    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/51090890999",
-    "merge": "https://github.com/Zatumanen/Ko-tool/pull/286",
+    "tests": "https://github.com/Zatumanen/Ko-tool/actions/runs/51113228625",
+    "merge": "https://github.com/Zatumanen/Ko-tool/pull/287",
     "publish": "https://github.com/Zatumanen/Ko-tool/actions/runs/50898095443",
     "publishEvent": "workflow_dispatch",
     "liveUrl": "https://zatumanen.github.io/Ko-tool/build-version.json",
@@ -248,13 +248,14 @@
         "tests/e2e/sample-download-inflight-update.spec.mjs",
         "tests/e2e/my-ep-download-save-authority.spec.mjs",
         "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
-        "tests/device-transport.behavior.test.mjs"
+        "tests/device-transport.behavior.test.mjs",
+        "tests/sample-import-converted-smpl.test.mjs"
       ],
       "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6",
+        "baseSha": "a2d2b3a2edbf9831b634db054925f31917566b6e",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -276,9 +277,10 @@
           "tests/e2e/my-ep-download-save-authority.spec.mjs",
           "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
           "tests/sample-upload-pcm-readback.test.mjs",
-          "tests/device-transport.behavior.test.mjs"
+          "tests/device-transport.behavior.test.mjs",
+          "tests/sample-import-converted-smpl.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. Standard WAV SMPL inclusive source loop must be inside input PCM, and rate-translated endpoint must not exceed actual converted PCM last frame; omit collapsed/invalid pair. Root, audio conversion decisions, PCM and existing TNGE metadata policy unchanged. Synthetic bundled SRC and Chromium; actual device loop playback not confirmed."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -834,12 +836,13 @@
         "tests/my-ep-repitch-provenance.test.mjs",
         "tests/processor.test.mjs",
         "tests/audio-pipeline-golden.test.mjs",
-        "tests/sample-upload-pcm-readback.test.mjs"
+        "tests/sample-upload-pcm-readback.test.mjs",
+        "tests/sample-import-converted-smpl.test.mjs"
       ],
       "verification": "actual device playback/CRC acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "69c69c58264582d3cf97be311b12784be8c1b66b",
+        "baseSha": "a2d2b3a2edbf9831b634db054925f31917566b6e",
         "tests": [
           "tests/processor.test.mjs",
           "tests/audio-pipeline-golden.test.mjs",
@@ -847,9 +850,10 @@
           "tests/ep133-target-sample-rate.test.mjs",
           "tests/e2e/ep-target-sample-rate.spec.mjs",
           "tests/e2e/my-ep-repitch.spec.mjs",
-          "tests/sample-upload-pcm-readback.test.mjs"
+          "tests/sample-upload-pcm-readback.test.mjs",
+          "tests/sample-import-converted-smpl.test.mjs"
         ],
-        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion."
+        "note": "WAV decoding caches channel views while preserving all PCM conventions and layout. Relevant golden outputs and Chromium synthetic WAV archive bytes are exact; device behavior and overall duration are not inferred. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Standard WAV SMPL inclusive source loop must be inside input PCM, and rate-translated endpoint must not exceed actual converted PCM last frame; omit collapsed/invalid pair. Root, audio conversion decisions, PCM and existing TNGE metadata policy unchanged. Synthetic bundled SRC and Chromium; actual device loop playback not confirmed."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
