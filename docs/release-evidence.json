@@ -908,18 +908,20 @@
         "tests/e2e/optional-icon-startup.spec.mjs",
         "tests/e2e/sample-upload-pcm-readback.spec.mjs",
         "tests/sample-upload-pcm-readback.test.mjs",
-        "tests/waveform-editor.test.mjs"
+        "tests/waveform-editor.test.mjs",
+        "tests/e2e/converter-error-focus.spec.mjs"
       ],
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "d34a6b44a76a167533789b0be564696ee0915f8b",
+        "baseSha": "99244083d447f64ebc16fb29f1508a8918da9173",
         "tests": [
           "tests/e2e/waveform-editor.spec.mjs",
           "tests/e2e/preview-replacement.spec.mjs",
-          "tests/e2e/converter-src-worker.spec.mjs"
+          "tests/e2e/converter-src-worker.spec.mjs",
+          "tests/e2e/converter-error-focus.spec.mjs"
         ],
-        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Preview resize and minimized restore keep dragged controls reachable in synthetic Chromium. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Preview resize and minimized restore keep dragged controls reachable in synthetic Chromium. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests. Keep keyboard navigation inside dialogs and restore the opener. Browser regression in tests/e2e/converter-error-focus.spec.mjs."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -963,18 +965,20 @@
         "tests/e2e/folder-results-stats.spec.mjs",
         "tests/e2e/sample-upload-pcm-readback.spec.mjs",
         "tests/sample-upload-pcm-readback.test.mjs",
-        "tests/waveform-editor.test.mjs"
+        "tests/waveform-editor.test.mjs",
+        "tests/e2e/converter-error-focus.spec.mjs"
       ],
       "verification": "browser-only export scope.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "d34a6b44a76a167533789b0be564696ee0915f8b",
+        "baseSha": "99244083d447f64ebc16fb29f1508a8918da9173",
         "tests": [
           "tests/e2e/waveform-editor.spec.mjs",
-          "tests/e2e/converter-src-worker.spec.mjs"
+          "tests/e2e/converter-src-worker.spec.mjs",
+          "tests/e2e/converter-error-focus.spec.mjs"
         ],
-        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests. Keep keyboard navigation inside dialogs and restore the opener. Browser regression in tests/e2e/converter-error-focus.spec.mjs."
       }
     },
     {

@@ -34,20 +34,22 @@ const getIds=page=>page.evaluate(async modulePath=>{
   return (await createBrowserProjectRecoveryStore().listCheckpoints()).map(item=>item.id);
 },checkpointModule);
 
-test('project checkpoint deletion cannot follow a changed keyboard selection behind the confirmation',async({page})=>{
+test('project checkpoint deletion cannot follow a changed selection behind the confirmation',async({page})=>{
   const ids=await openRecovery(page);
   const deleteButton=page.locator('#ep133-recovery-delete');
   await expect(page.locator('.ep-recovery-row.selected')).toContainText('P01');
   await deleteButton.click();
   const confirm=page.locator('#ep133-confirm-ok');
   await expect(confirm).toBeFocused();
-  // Real keyboard navigation, not script focus or a forced click behind the dialog.
-  for(let steps=0;steps<20;steps++){
-    if(await page.locator('.ep-recovery-row:focus').count()&&await page.locator('.ep-recovery-row:focus').textContent().then(text=>text.includes('P02')))break;
-    await page.keyboard.press('Shift+Tab');
+  // Real keyboard navigation must stay in the confirmation.
+  for(const key of ['Shift+Tab','Shift+Tab','Tab','Tab']){
+    await page.keyboard.press(key);
+    await expect(page.locator('#ep133-confirm-dialog :focus')).toHaveCount(1);
+    await expect(page.locator('.ep-recovery-row.selected')).toContainText('P01');
   }
-  await expect(page.locator('.ep-recovery-row:focus')).toContainText('P02');
-  await page.keyboard.press('Enter');
+  await expect.poll(()=>getIds(page)).toEqual(ids);
+  // Independently exercise the stale-target guard if selection changes externally.
+  await page.locator('.ep-recovery-row').filter({hasText:'P02'}).evaluate(row=>row.click());
   await expect(page.locator('.ep-recovery-row.selected')).toContainText('P02');
   await expect(deleteButton).toBeDisabled();
   await confirm.click();

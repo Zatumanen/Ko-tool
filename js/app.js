@@ -1,3 +1,5 @@
+import{installModalFocus}from './modalFocus.js';
+window.addEventListener('DOMContentLoaded',installModalFocus);
 import{inspectBrowserCapabilities}from './platformSupport.js?v=20261008-1';
 import{createAudioContext,processAudioInputs,getPreset}from './audio/processor.js?v=20261008-1';
 import{selectAudioImportFiles,describeAudioImportFailure}from './audio/importPolicy.js';
