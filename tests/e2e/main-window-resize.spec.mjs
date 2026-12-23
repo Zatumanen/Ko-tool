@@ -51,3 +51,26 @@ test('dragged SpeedUpperCut remains reachable across viewport changes',async({pa
   await page.setViewportSize({width:1180,height:940});
   await expectWindowTitleInViewport(page);
 });
+
+test('UX-03 converter controls clear the taskbar at compact zoom-equivalent CSS sizes',async({page})=>{
+  await page.setViewportSize({width:540,height:480});
+  await page.goto('/');
+  const edge=async()=>{
+    const rect=await page.locator("#main-window").boundingBox();
+    expect(rect.y+rect.height).toBeLessThanOrEqual((await page.locator(".taskbar").boundingBox()).y+1);
+  };
+  await expect(page.locator("#main-window")).toBeVisible();
+  await edge();
+  for(const [width,height] of [[849,501],[707,417],[853,480],[1061,626]]){
+    await page.setViewportSize({width,height});
+    for(const id of ['select-file-button','select-folder-button','clear-button']){
+      const button=page.locator('#'+id);
+      await button.focus();
+      await expect(button).toBeInViewport({ratio:.99});
+      await button.click({trial:true,timeout:4000});
+      const rect=await button.boundingBox();
+      expect(rect.y+rect.height).toBeLessThanOrEqual((await page.locator('.taskbar').boundingBox()).y+1);
+    }
+    await expectWindowTitleInViewport(page);
+  }
+});

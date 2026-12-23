@@ -124,3 +124,23 @@ test('folder conversion releases the SRC worker before packing the ZIP',async({p
     'SRC worker terminated','ZIP packing started'
   ]);
 });
+
+test('UX-02 batch tail remains reachable after resize and downloads the last WAV',async({page})=>{
+  await page.setViewportSize({width:1061,height:626});
+  await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
+  await page.goto('/');
+  const buffer=inputWav(2400);
+  await page.locator('#audio-upload').setInputFiles(Array.from({length:8},(_,i)=>({name:'batch'+i+'.wav',mimeType:'audio/wav',buffer})));
+  const rows=page.locator('#results-list .result-item');
+  await expect(rows).toHaveCount(8,{timeout:20000});
+  await expect(page.locator('#overlay')).toBeHidden();
+  await page.setViewportSize({width:1060,height:626});
+  await expect(page.locator('#main-window .title-bar')).toBeInViewport({ratio:.99});
+  const last=rows.last().getByRole('button',{name:'Download',exact:true});
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ratio:.99});
+  const [download]=await Promise.all([page.waitForEvent('download'),last.click()]);
+  expect(download.suggestedFilename()).toBe('batch7_x2.wav');
+  await rows.first().locator('.edit-waveform').click({trial:true});
+  await expect(rows).toHaveCount(8);
+});

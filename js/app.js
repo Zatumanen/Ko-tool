@@ -295,11 +295,18 @@ function updatePlatformNotice(){
   return support;
 }
 function clearAll(){if($('overlay').style.display==='flex')return;importIntent++;resultWindowIntent++;document.querySelector('#preview-window .preview-close')?.click();document.querySelector('#waveform-editor [data-waveform-close]')?.click();if(state.ctx){try{state.ctx.close?.()}catch(e){}state.ctx=null}state.results=[];state.folderResults=[];state.folderName='';for(const u of state.urls)URL.revokeObjectURL(u);state.urls.clear();window.__speedUpperCutFiles?.clear();resetFolderZip();$('log-tab').innerHTML='<div><i class="fas fa-info-circle"></i> Drop or select audio files to begin.</div><div><i class="fas fa-tachometer-alt"></i> Files are processed at x2 speed.</div>';$('errors-tab').innerHTML='<div><i class="fas fa-check-circle"></i> No errors yet.</div>';$('stats-tab').innerHTML='<div><i class="fas fa-chart-pie"></i> No statistics yet.</div>';$('results-list').innerHTML='<div class="empty-results">Processed files will appear here with download buttons.</div>';$('memory-warning').style.display='none';status('File list cleared');}
-function closeMain(){$('main-window').style.display='none';}function openMain(){$('main-window').style.display='block';}
+function closeMain(){$('main-window').style.display='none';}function openMain(){$('main-window').style.display='';}
 function makeMainWindowDraggable(){
   const win=$('main-window'),bar=win?.querySelector('.title-bar');
   if(!win||!bar||bar.dataset.dragReady)return;
   bar.dataset.dragReady='1';
+  const taskbar=document.querySelector('.taskbar');
+  const place=(x,y)=>{
+    const maxX=Math.max(0,window.innerWidth-win.offsetWidth);
+    const maxY=Math.max(0,window.innerHeight-(taskbar?.offsetHeight||0)-win.offsetHeight);
+    win.style.left=Math.min(maxX,Math.max(0,x))+'px';
+    win.style.top=Math.min(maxY,Math.max(0,y))+'px';
+  };
   let dragging=false,dx=0,dy=0;
   bar.style.cursor='move';
   bar.style.touchAction='none';
@@ -317,10 +324,7 @@ function makeMainWindowDraggable(){
   });
   bar.addEventListener('pointermove',e=>{
     if(!dragging)return;
-    const maxX=Math.max(0,window.innerWidth-win.offsetWidth);
-    const maxY=Math.max(0,window.innerHeight-win.offsetHeight);
-    win.style.left=Math.min(maxX,Math.max(0,e.clientX-dx))+'px';
-    win.style.top=Math.min(maxY,Math.max(0,e.clientY-dy))+'px';
+    place(e.clientX-dx,e.clientY-dy);
   });
   const stop=e=>{
     if(!dragging)return;
@@ -329,15 +333,16 @@ function makeMainWindowDraggable(){
   };
   bar.addEventListener('pointerup',stop);
   bar.addEventListener('pointercancel',stop);
-  window.addEventListener('resize',()=>{
+  const fit=()=>{
+    if(!win.getClientRects().length)return;
     const rect=win.getBoundingClientRect();
     win.style.position='fixed';
     win.style.transform='none';
-    const maxX=Math.max(0,window.innerWidth-win.offsetWidth);
-    const maxY=Math.max(0,window.innerHeight-win.offsetHeight);
-    win.style.left=Math.min(maxX,Math.max(0,rect.left))+'px';
-    win.style.top=Math.min(maxY,Math.max(0,rect.top))+'px';
-  });
+    place(rect.left,rect.top);
+  };
+  window.addEventListener('resize',fit);
+  // A batch may grow after a drag or while the viewport stays unchanged.
+  new ResizeObserver(()=>{if(win.style.position==='fixed')fit();}).observe(win);
 }
 window.addEventListener('DOMContentLoaded',()=>{openMain();makeMainWindowDraggable();updatePlatformNotice();const drop=$('drop-zone'),fi=$('audio-upload'),folder=$('folder-upload');drop.setAttribute('role','button');drop.setAttribute('tabindex','0');drop.setAttribute('aria-label','Select or drop audio files and folders');drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}});drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover')});drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));drop.addEventListener('drop',async e=>{e.preventDefault();drop.classList.remove('dragover');const intent=++importIntent;try{const fallback=[...e.dataTransfer.files];const entries=[...e.dataTransfer.items||[]].map(item=>item.webkitGetAsEntry?.()).filter(Boolean);const {files:traversed,readFailures}=entries.length?await filesFromDropEntries(entries):{files:[],readFailures:[]};if(intent!==importIntent)return;const files=traversed.length||readFailures.length?traversed:fallback;const fromFolder=files.some(f=>f.webkitRelativePath)||entries.some(entry=>entry.isDirectory);addFiles(files,fromFolder,readFailures);}catch(err){if(intent===importIntent)showError(err?.message||err);}});drop.addEventListener('click',e=>{if(e.target!==fi)fi.click()});fi.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,false);e.target.value=''});folder.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,true);e.target.value=''});$('select-file-button').onclick=()=>fi.click();$('select-folder-button').onclick=()=>folder.click();$('clear-button').onclick=clearAll;$('cancel-button').onclick=()=>{state.cancelled=true;status('Cancelling…')};$('error-ok').onclick=hideError;$('error-close').onclick=hideError;$('app-icon').onclick=openMain;$('app-icon').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMain();}});$('main-window').querySelector('.close').onclick=closeMain;$('main-window').querySelector('.minimize').onclick=closeMain;document.querySelectorAll('.win95-list').forEach(g=>{
   const items=[...g.querySelectorAll('.list-item')];
