@@ -84,3 +84,24 @@ test('converter and Visuals keep their controls reachable at compact desktop wid
       ['auto','scroll'].includes(getComputedStyle(el).overflowX))).toBe(true);
   }
 });
+
+test('UX-06 both ends of the Projects list fit below the compact toolbar',async({page})=>{
+  await page.setViewportSize({width:1061,height:626});
+  await page.addInitScript({path:fileURLToPath(new URL('./fake-ep-browser.js',import.meta.url))});
+  await page.goto('/');
+  await page.evaluate(()=>window.__fakeEp.seedProjects(9));
+  await page.locator('#my-ep-icon').click();
+  await expect(page.locator('#ep133-status')).toContainText('SYNCED',{timeout:12000});
+  await page.locator('#ep133-view-projects').click();
+  const rows=page.locator('.ep-project-row');
+  await expect(rows).toHaveCount(9);
+  await expect(page.locator('#ep133-global-progress')).toBeHidden();
+  await page.setViewportSize({width:707,height:417});
+  for(const row of [rows.last(),rows.first()]){
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeInViewport({ratio:.98});
+    await row.click();
+    await expect(row).toHaveClass(/selected/);
+    await expect(page.locator('#ep133-global-progress')).toBeHidden();
+  }
+});
