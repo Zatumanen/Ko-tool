@@ -726,3 +726,25 @@ test('a partial multi-sample download reports the already handed-off WAV and las
   await expect(message).toContainText('1 of 2 WAV downloads requested');
   await expect(message).toContainText('slot 008');
 });
+
+test('UX-08 project dialogs own Tab and return focus to their openers',async({page})=>{
+  await installFake(page);
+  await openMyEp(page);
+  await page.locator('#ep133-view-projects').click();
+  await page.locator('[data-project="02"]').click();
+  await expect(page.locator('#ep133-project-edit')).toBeEnabled();
+  for(const [action,id] of [['backup','backup'],['recovery','backup'],['edit','project-editor'],['sequencer','sequencer']]){
+    const opener=page.locator('#ep133-project-'+action);
+    const dialog=page.locator('#ep133-'+id+'-dialog');
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    for(const key of ['Shift+Tab','Tab','Tab']){
+      await page.keyboard.press(key);
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+});
