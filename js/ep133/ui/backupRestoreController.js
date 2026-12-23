@@ -296,6 +296,7 @@ export function createBackupRestoreController({
     if(restoreProjectSelect)restoreProjectSelect.disabled=busy;
   };
   const open=async(mode='backup')=>{
+    if(progressPanel&&!busy&&!backupInProgress&&dialog.dataset.mode!==mode)progressPanel.hidden=true;
     resetRecoveryDownloadView();
     dialog.hidden=false;
     dialog.dataset.mode=mode;
