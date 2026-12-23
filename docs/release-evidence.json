@@ -913,11 +913,12 @@
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "75e35355b391fdca6ac22a7ed4a18205925b51c9",
+        "baseSha": "596bcb13975e912750c57541dd84f74c0c56dabc",
         "tests": [
-          "tests/e2e/waveform-editor.spec.mjs"
+          "tests/e2e/waveform-editor.spec.mjs",
+          "tests/e2e/preview-replacement.spec.mjs"
         ],
-        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Preview resize and minimized restore keep dragged controls reachable in synthetic Chromium."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

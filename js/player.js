@@ -185,6 +185,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     stopSource();
     w.remove();
     window.removeEventListener('keydown',onKey);
+    window.removeEventListener('resize',keepInView);
   };
   const onKey=e=>{
     // A focused control or another window may already have handled this key.
@@ -223,7 +224,19 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   volume.oninput=e=>{if(gain)gain.gain.value=Number(e.target.value)};
   w.querySelector('.display-download').onclick=()=>saveBlob(item.result.blob,downloadName);
   w.querySelector('.preview-close').onclick=close;
-  w.querySelector('.preview-minimize').onclick=()=>w.classList.toggle('preview-minimized');
+  const position=(x,y)=>{
+    w.style.left=Math.max(0,Math.min(window.innerWidth-w.offsetWidth,x))+'px';
+    w.style.top=Math.max(0,Math.min(window.innerHeight-w.offsetHeight,y))+'px';
+  };
+  const keepInView=()=>{
+    if(w.style.transform!=='none')return; // Untouched previews remain centered by CSS.
+    position(w.offsetLeft,w.offsetTop);
+  };
+  window.addEventListener('resize',keepInView);
+  w.querySelector('.preview-minimize').onclick=()=>{
+    w.classList.toggle('preview-minimized');
+    keepInView();
+  };
   const optionsPopup=w.querySelector('.preview-options-popup');
   w.querySelector('.preview-options-menu').onclick=()=>{optionsPopup.hidden=!optionsPopup.hidden};
 
@@ -235,12 +248,12 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     const r=w.getBoundingClientRect();
     dx=e.clientX-r.left;dy=e.clientY-r.top;
     w.style.transform='none';
+    position(r.left,r.top);
     title.setPointerCapture?.(e.pointerId);
   });
   title.addEventListener('pointermove',e=>{
     if(!drag)return;
-    w.style.left=Math.max(0,Math.min(window.innerWidth-w.offsetWidth,e.clientX-dx))+'px';
-    w.style.top=Math.max(0,Math.min(window.innerHeight-w.offsetHeight,e.clientY-dy))+'px';
+    position(e.clientX-dx,e.clientY-dy);
   });
   title.addEventListener('pointerup',()=>drag=false);
   title.addEventListener('pointercancel',()=>drag=false);

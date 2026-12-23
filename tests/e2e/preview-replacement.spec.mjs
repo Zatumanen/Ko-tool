@@ -269,3 +269,30 @@ test('a short LOOP preview uses one continuous native source across wraparound',
  await expect(slider).toHaveAttribute('aria-valuenow','100');
  await expect(player.getByTitle('Play',{exact:true})).toBeVisible();
 });
+
+test('UX-04 dragged preview remains usable after shrink and minimized restore',async({page})=>{
+ await page.setViewportSize({width:1920,height:1080});
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'resize.wav',mimeType:'audio/wav',buffer:wav()});
+ const win=page.locator('#preview-window');
+ const title=win.locator('.preview-title');
+ await expect(title).toBeVisible();
+ const drag=async(x,y)=>{
+  const r=await title.boundingBox();
+  await page.mouse.move(r.x+45,r.y+9);
+  await page.mouse.down();
+  await page.mouse.move(x,y,{steps:4});
+  await page.mouse.up();
+ };
+ await drag(1770,990);
+ await page.setViewportSize({width:1061,height:626});
+ await expect(win.locator('.preview-close')).toBeInViewport({ratio:.99});
+ await win.locator('.preview-minimize').click();
+ await drag(960,590);
+ await page.setViewportSize({width:707,height:417});
+ await win.locator('.preview-minimize').click();
+ await expect(win.locator('.preview-stop')).toBeInViewport({ratio:.99});
+ await win.locator('.preview-stop').click();
+ await win.locator('.preview-close').click();
+ await expect(win).toHaveCount(0);
+});
