@@ -423,3 +423,4 @@ body:has(>#waveform-editor) > #error-dialog{z-index:10021}
 #main-window > .content{min-height:0;overflow:auto}
 @media(min-width:601px){#main-window{top:calc(50% - 18px)}}
 @media(max-width:600px){#main-window{max-height:calc(100dvh - 56px)}}
+.app-icon span{overflow-wrap:anywhere}

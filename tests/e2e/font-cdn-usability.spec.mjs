@@ -12,6 +12,12 @@ test('daily controls retain text and accessible names without Font Awesome CDN',
   await expect(page.locator('#app-icon .fas')).toHaveCSS('font-family',/^(?!.*Font Awesome).*$/i);
   const openConverter=page.getByRole('button',{name:'Open SpeedUpperCut'});
   await expect(openConverter).toHaveText('SpeedUpperCut');
+  const labels=await page.locator(".app-icon").evaluateAll(icons=>icons.filter(icon=>{
+    const range=document.createRange();range.selectNodeContents(icon.querySelector("span"));
+    const box=icon.getBoundingClientRect();
+    return [...range.getClientRects()].some(r=>r.left<box.left-1||r.right>box.right+1||r.bottom>box.bottom+1);
+  }).map(e=>e.id));
+  expect(labels,"UX-05 icon text must stay in its own target").toEqual([]);
   await openConverter.click();
   await expect(page.getByRole('button',{name:'Select Files',exact:true})).toBeVisible();
   await page.locator('#main-window').getByRole('button',{name:'Close window',exact:true}).click();
