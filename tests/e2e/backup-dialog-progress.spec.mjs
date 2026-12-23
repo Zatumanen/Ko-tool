@@ -343,6 +343,11 @@ test('truncated legacy ZIP fails before remote Restore preflight or authorizatio
   await expect(page.locator('#ep133-restore-run')).toBeDisabled();
   const requests=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start),before);
   expect(requests.filter(item=>item.command===TE_SYSEX_FILE)).toEqual([]);
+  await page.locator('#ep133-backup-close').click();
+  await page.locator('#ep133-project-recovery').click();
+  await expect(page.locator('#ep133-recovery-list')).toBeVisible();
+  await expect(page.locator('#ep133-backup-operation'),'UX-07 Restore error must not appear in Recovery').toBeHidden();
+  await expect(page.locator('#ep133-recovery-restore')).toBeDisabled();
 });
 
 test('selecting a project with inconsistent ZIP dependencies disables the previous Restore plan',async({page})=>{
