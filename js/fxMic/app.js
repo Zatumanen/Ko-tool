@@ -158,7 +158,17 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    <details><summary>config.json</summary><textarea aria-label="Config JSON" data-config spellcheck="false">${esc(configText(pack.config))}</textarea><button data-action="apply-json">Apply config</button></details></div></div>`;
   Object.assign(root.style,position);makeDraggableWindow(root,{windowRef:win});
  }
- async function open(){if(opened){root.focus();return;}opened=true;lifecycle++;root.hidden=false;render();root.focus();await run(async token=>{localNames=await local.list();ensureActive(token);render();});}
+ async function open(){
+  if(opened){root.focus();return;}
+  opened=true;lifecycle++;root.hidden=false;render();root.focus();
+  await run(async token=>{
+   const names=await local.list();
+   ensureActive(token);
+   // Preserve the input that owns an outstanding native file chooser.
+   localNames=names;
+   q('[data-local]').innerHTML=option('','Choose saved pack',selectedLocal)+names.map(n=>option(n,n,selectedLocal)).join('');
+  });
+ }
  function close(){opened=false;lifecycle++;draggedRow=-1;audio.stop();void trial.disconnect();liveConfirmed=false;liveReplConsent=false;root.hidden=true;mode='emulation';status='Stopped · offline work retained';}
  root.addEventListener('click',event=>{const b=event.target.closest('button');if(!b||b.disabled)return;void run(async token=>{
   const action=b.dataset.action;

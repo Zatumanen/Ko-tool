@@ -1269,13 +1269,13 @@
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/176",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "aaa836086b7b0de0dbbdfa3d50ebfc5ff776e9da",
+        "baseSha": "cd2e56a8a30a7bab96cb622a30dfffc8e2af0dcf",
         "tests": [
           "tests/e2e/fx-mic-draft-preset-switch.spec.mjs",
           "tests/e2e/fx-mic-studio.spec.mjs",
           "tests/e2e/fx-mic-sparse-preset-copy.spec.mjs"
         ],
-        "note": "The offline preset name and notes commit through existing validated history without replacing the pending click target. Switching past a text edit and first-click Close preserve the local draft and Undo workflow. App sharing is tracked; browser audio, Live diagnostics, USB/Serial, device permissions and HIL have not changed."
+        "note": "The offline preset name and notes commit through existing validated history without replacing the pending click target. Switching past a text edit and first-click Close preserve the local draft and Undo workflow. App sharing is tracked; browser audio, Live diagnostics, USB/Serial, device permissions and HIL have not changed. Update only saved pack options after checking lifecycle. Browser regression in tests/e2e/fx-mic-sparse-preset-copy.spec.mjs."
       }
     },
     {
