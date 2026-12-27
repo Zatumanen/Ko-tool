@@ -15,6 +15,11 @@ let resultWindowIntent=0;
 let importIntent=0;
 let ep133BrowserPromise=null;const loadEp133Browser=()=>ep133BrowserPromise||(ep133BrowserPromise=import('./ep133/ui.js?v=20261001-1'));
 const $=id=>document.getElementById(id);const selected=g=>document.querySelector(`.win95-list[data-group="${g}"] .list-item.selected`)?.dataset.value||(g==='fidelity'?'hi':'stereo');const selectedPlaymode=()=>document.querySelector('.playmode-control .list-item.selected')?.dataset.value||'oneshot';const status=t=>$('status-bar').textContent=t;const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));const bytes=n=>n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;
+function appendError(message){
+  const log=$('errors-tab');
+  if(log.querySelector('.fa-check-circle'))log.replaceChildren();
+  log.insertAdjacentHTML('beforeend','<div><i class="fas fa-times-circle"></i> '+esc(message)+'</div>');
+}
 function showError(message){const box=$('error-dialog');if(!box)return;$('error-message').textContent=String(message||'Unknown error');box.style.display='flex';$('error-ok').focus();}function hideError(){$('error-dialog').style.display='none';}
 async function saveBlob(blob,name,{reportError=showError,canStartFallback=()=>true}={}){
   try{
@@ -168,7 +173,7 @@ function addFiles(list,fromFolder=false,readFailures=[]){
     return;
   }
   for(const failure of readFailures){
-    $('errors-tab').insertAdjacentHTML('beforeend','<div><i class="fas fa-times-circle"></i> '+esc(failure)+'</div>');
+    appendError(failure);
     $('log-tab').insertAdjacentHTML('beforeend','<div><i class="fas fa-exclamation-triangle"></i> Could not read '+esc(failure)+'</div>');
   }
   const {accepted:files,ignored}=selectAudioImportFiles(list);
@@ -219,8 +224,7 @@ async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
       onFileError:(error,file,index,total)=>{
         const description=describeAudioImportFailure(error,file);
         failures.push(description);
-        $('errors-tab').insertAdjacentHTML('beforeend',
-          '<div><i class="fas fa-times-circle"></i> '+esc(description)+'</div>');
+        appendError(description);
         $('log-tab').insertAdjacentHTML('beforeend',
           '<div><i class="fas fa-exclamation-triangle"></i> Skipped '+esc(file.webkitRelativePath||file.name)+
           ' ('+(index+1)+'/'+total+') · See Errors tab</div>');
@@ -268,7 +272,7 @@ async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
     if(error?.name==='AbortError'){updateStats();status('Processing cancelled; completed files remain available.');}
     else{
       const message=String(error?.message||error);
-      $('errors-tab').insertAdjacentHTML('beforeend','<div><i class="fas fa-times-circle"></i> '+esc(message)+'</div>');
+      appendError(message);
       showError(message);
       status('Error: '+message);
     }

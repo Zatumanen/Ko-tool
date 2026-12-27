@@ -220,3 +220,20 @@ test('a failed directory read reports the folder without replacing existing resu
  await expect(page.locator('#results-list .result-item')).toHaveCount(1);
  await expect(page.locator('#folder-download-area button')).toHaveCount(0);
 });
+
+test('UX-10 Errors replaces its empty message and Clear restores it',async({page})=>{
+  await page.goto('/');
+  const log=page.locator('#errors-tab');
+  await expect(log).toContainText('No errors yet');
+  await page.locator('#audio-upload').setInputFiles(['first.wav','last.wav'].map(name=>({name,mimeType:'audio/wav',buffer:Buffer.from('RIFFbad')})));
+  await page.locator('#error-ok').click();
+  await page.locator('.start-button').click();
+  await page.locator('[data-menu="errors"]').click();
+  await expect(log).toBeVisible();
+  await expect(log).toContainText('first.wav');
+  await expect(log).toContainText('last.wav');
+  await expect(log).not.toContainText('No errors yet');
+  await page.keyboard.press('Escape');
+  await page.locator('#clear-button').click();
+  await expect(log).toHaveText('No errors yet.');
+});
