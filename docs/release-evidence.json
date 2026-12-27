@@ -914,7 +914,7 @@
       "verification": "synthetic golden ≠ physical playback.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "evidenceUpdate": {
-        "baseSha": "3aab71c6b601047cde01f38d166ec3a205382634",
+        "baseSha": "29ed08905985de925dd5c6b6d63b95fb9e73cb5e",
         "tests": [
           "tests/e2e/waveform-editor.spec.mjs",
           "tests/e2e/preview-replacement.spec.mjs",
@@ -922,7 +922,7 @@
           "tests/e2e/converter-error-focus.spec.mjs",
           "tests/e2e/folder-import-recovery.spec.mjs"
         ],
-        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Preview resize and minimized restore keep dragged controls reachable in synthetic Chromium. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests. Keep keyboard navigation inside dialogs and restore the opener. Browser regression in tests/e2e/converter-error-focus.spec.mjs. Replace the empty message on first failure and preserve Clear. Browser regression in tests/e2e/folder-import-recovery.spec.mjs."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Preview resize and minimized restore keep dragged controls reachable in synthetic Chromium. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests. Keep keyboard navigation inside dialogs and restore the opener. Browser regression in tests/e2e/converter-error-focus.spec.mjs. Replace the empty message on first failure and preserve Clear. Browser regression in tests/e2e/folder-import-recovery.spec.mjs. Wrap long output names and associate each action with its file. Browser regression in tests/e2e/converter-src-worker.spec.mjs."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -973,14 +973,14 @@
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "3aab71c6b601047cde01f38d166ec3a205382634",
+        "baseSha": "29ed08905985de925dd5c6b6d63b95fb9e73cb5e",
         "tests": [
           "tests/e2e/waveform-editor.spec.mjs",
           "tests/e2e/converter-src-worker.spec.mjs",
           "tests/e2e/converter-error-focus.spec.mjs",
           "tests/e2e/folder-import-recovery.spec.mjs"
         ],
-        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests. Keep keyboard navigation inside dialogs and restore the opener. Browser regression in tests/e2e/converter-error-focus.spec.mjs. Replace the empty message on first failure and preserve Clear. Browser regression in tests/e2e/folder-import-recovery.spec.mjs."
+        "note": "Keep an uncommitted slice count across canvas resize. Exercise a real browser resize before committing the field. No audio conversion or export format changes. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Compact converter viewport and batch controls exercised in converter-src-worker and main-window-resize Chromium tests. Keep keyboard navigation inside dialogs and restore the opener. Browser regression in tests/e2e/converter-error-focus.spec.mjs. Replace the empty message on first failure and preserve Clear. Browser regression in tests/e2e/folder-import-recovery.spec.mjs. Wrap long output names and associate each action with its file. Browser regression in tests/e2e/converter-src-worker.spec.mjs."
       }
     },
     {
