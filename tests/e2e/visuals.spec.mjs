@@ -410,3 +410,24 @@ test('closing Visuals during a resize does not carry the old drag into the reope
   await page.mouse.up();
   expect(await dock.evaluate(el=>el.style.height)).toBe(height);
 });
+
+test('UX-12 app theme labels contrast with the dock',async({page})=>{
+ await page.goto('/');
+ await page.locator('#visuals-icon').click();
+ await expect(page.locator('#visuals-root')).toHaveClass(/vis-theme-app/);
+ const ratios=await page.locator('.vis-title,.vis-status,.vis-toolbar label,.vis-meter-title,.vis-meter-title button').evaluateAll(nodes=>{
+   function luminance(color){
+     const [r,g,b]=color.match(/\d+/g).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+     return .2126*r+.7152*g+.0722*b;
+   }
+   return nodes.map(node=>{
+     let surface=node;
+     while(getComputedStyle(surface).backgroundColor==='rgba(0, 0, 0, 0)')surface=surface.parentElement;
+     const bg=luminance(getComputedStyle(surface).backgroundColor);
+     const fg=luminance(getComputedStyle(node).color);
+     return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05);
+   });
+ });
+ expect(ratios.length).toBeGreaterThan(4);
+ expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5);
+});

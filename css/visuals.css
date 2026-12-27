@@ -60,3 +60,9 @@
 
 .vis-recorder{position:fixed;right:12px;top:70px;z-index:480;width:min(350px,calc(100vw - 24px));max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;padding:10px;background:var(--vis-panel);color:var(--vis-fg);border:2px solid var(--vis-border);font-size:12px;box-shadow:0 5px 24px #0008}
 .vis-recorder header{display:flex;justify-content:space-between;margin-bottom:8px}.vis-recorder button,.vis-recorder select{background:var(--vis-bg);color:var(--vis-fg);border:1px solid var(--vis-border);padding:4px}.vis-recorder button:disabled{opacity:.45}.vis-rec-buttons{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}.vis-recorder output{float:right;font-weight:bold}.vis-recorder p{font-size:11px;line-height:1.4}.vis-recorder audio{width:100%;margin-top:6px}.vis-recorder[data-rec-state="recording"]{border-width:3px}
+
+/* Keep the light desktop chrome separate from the dark meters and controls. */
+.vis-theme-app .vis-toolbar,
+.vis-theme-app .vis-toolbar :is(.vis-title,.vis-status,label,[data-render-target]),
+.vis-theme-app .vis-meter-title,
+.vis-theme-app .vis-meter-title button{color:#202020}
