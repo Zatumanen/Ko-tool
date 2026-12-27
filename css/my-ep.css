@@ -539,7 +539,7 @@
 .ep133-sample-columns{
   flex:0 0 auto;
   display:grid;
-  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px 42px;
+  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px 56px;
   gap:0;
   padding:0;
   border:0;
@@ -573,7 +573,7 @@
   width:100%;
   min-height:16px;
   display:grid;
-  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px 42px;
+  grid-template-columns:42px minmax(0,1fr) 72px 34px 76px 56px;
   gap:0;
   align-items:center;
   padding:0;
@@ -701,9 +701,9 @@
   background:var(--primary-blue);
 }
 .ep133-row-actions button{
-  width:16px;
-  height:16px;
-  min-height:16px;
+  width:24px;
+  height:24px;
+  min-height:24px;
   padding:0;
   border:2px outset var(--win-gray);
   background:var(--win-gray);
@@ -915,7 +915,7 @@
   .ep133-device-stats{min-width:230px;grid-template-columns:minmax(164px,1fr) 58px}
   .ep133-sample-tab{font-size:7px;padding-left:1px;padding-right:1px}
   .ep133-search-box{flex-basis:100px}
-  .ep133-sample-columns,.ep133-sample-row{grid-template-columns:34px minmax(0,1fr) 60px 26px 66px 40px}
+  .ep133-sample-columns,.ep133-sample-row{grid-template-columns:34px minmax(0,1fr) 60px 26px 66px 56px}
 }
 
 .ep133-browser.device-disconnected #ep133-samples-panel{
