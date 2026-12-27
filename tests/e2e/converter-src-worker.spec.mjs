@@ -144,3 +144,18 @@ test('UX-02 batch tail remains reachable after resize and downloads the last WAV
   await rows.first().locator('.edit-waveform').click({trial:true});
   await expect(rows).toHaveCount(8);
 });
+
+test('UX-11 result actions identify files with matching long prefixes',async({page})=>{
+  await page.goto('/');
+  const stems=['A','B'].map(s=>'My_project_Latin_Percussion_Parallel_Mix_Long_Sample_'+s);
+  await page.locator('#audio-upload').setInputFiles(stems.map(s=>({name:s+'.wav',mimeType:'audio/wav',buffer:inputWav()})));
+  await expect(page.locator('.result-item')).toHaveCount(2,{timeout:20000});
+  for(const [i,stem] of stems.entries()){
+    const row=page.locator('.result-item').nth(i);
+    const name=stem+'_x2.wav';
+    await expect(row.locator('.result-name')).toHaveAttribute('title',name);
+    for(const action of ['Edit','Preview','Download']){
+      await expect(row.getByRole('button',{name:action,exact:true})).toHaveAccessibleDescription(name);
+    }
+  }
+});
