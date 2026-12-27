@@ -18,6 +18,11 @@ test('sample controls and selected slot stay inside My EP when banks receive foc
     await tabs.first().click();
     await page.locator('[data-slot="7"] .ep133-sample-number').click();
     await expect(page.locator('[data-download-row="7"]')).toBeVisible();
+    for(const action of await page.locator('[data-slot="7"] .ep133-row-actions button').all()){
+      const rect=await action.boundingBox();
+      expect(Math.min(rect.width,rect.height),"UX-14").toBeGreaterThanOrEqual(24);
+      await action.click({trial:true});
+    }
     const problems=await memory.evaluate(box=>{
       const errors=[];
       const bounds=box.getBoundingClientRect();
