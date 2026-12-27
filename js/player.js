@@ -27,7 +27,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
       </div>
     </div>
     <div class="preview-menu">
-      <button type="button" class="preview-menu-button preview-file-menu">File</button><button type="button" class="preview-menu-button preview-options-menu">Options</button>
+      <button type="button" class="preview-menu-button preview-file-menu" aria-expanded="false" aria-controls="preview-save">File</button><button type="button" class="preview-menu-button preview-options-menu">Options</button>
     </div>
     <div class="preview-body">
       <div class="preview-file" title="${esc(item.file.name)}">${esc(downloadName)}</div>
@@ -55,6 +55,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
           <button type="button" class="preview-forward5" title="Forward 5 seconds">5s ▶</button>
         </div>
         <div class="preview-play-status" role="status" hidden></div>
+        <button type="button" id="preview-save" hidden>Save WAV…</button>
         <div class="preview-options-popup" hidden>
         <div class="preview-options-row"><b>PLAYBACK</b><button type="button" data-rate="1">1×</button><button type="button" data-rate="0.5" class="selected">0.5×</button></div>
         <div class="preview-options-row"><b>VOL</b><input type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume"></div>
@@ -238,7 +239,30 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     keepInView();
   };
   const optionsPopup=w.querySelector('.preview-options-popup');
-  w.querySelector('.preview-options-menu').onclick=()=>{optionsPopup.hidden=!optionsPopup.hidden};
+  const fileMenu=w.querySelector('.preview-file-menu');
+  const save=w.querySelector('#preview-save');
+  const setFileOpen=open=>{
+    save.hidden=!open;
+    fileMenu.setAttribute('aria-expanded',String(open));
+    if(open){optionsPopup.hidden=true;save.focus()}
+  };
+  fileMenu.onclick=()=>setFileOpen(save.hidden);
+  save.onclick=()=>{
+    setFileOpen(false);
+    fileMenu.focus();
+    w.querySelector('.display-download').click();
+  };
+  w.addEventListener('focusout',event=>{
+    if(!save.hidden&&event.relatedTarget!==save&&event.relatedTarget!==fileMenu)setFileOpen(false);
+  });
+  w.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!save.hidden){
+      event.preventDefault();
+      setFileOpen(false);
+      fileMenu.focus();
+    }
+  });
+  w.querySelector('.preview-options-menu').onclick=()=>{setFileOpen(false);optionsPopup.hidden=!optionsPopup.hidden};
 
   let drag=false,dx=0,dy=0;
   const title=w.querySelector('.preview-title');
