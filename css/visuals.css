@@ -66,3 +66,12 @@
 .vis-theme-app .vis-toolbar :is(.vis-title,.vis-status,label,[data-render-target]),
 .vis-theme-app .vis-meter-title,
 .vis-theme-app .vis-meter-title button{color:#202020}
+
+.vis-toolbar{scroll-padding-right:65px}
+.vis-toolbar [data-action="collapse"],.vis-toolbar [data-action="close"]{
+  position:sticky;
+  right:0;
+  flex:0 0 26px;
+  box-shadow:0 0 0 3px var(--vis-bg);
+}
+.vis-toolbar [data-action="collapse"]{right:31px}
