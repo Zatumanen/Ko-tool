@@ -431,3 +431,18 @@ test('UX-12 app theme labels contrast with the dock',async({page})=>{
  expect(ratios.length).toBeGreaterThan(4);
  expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5);
 });
+
+test('UX-16 Visuals window actions stay reachable without scrolling',async({page})=>{
+ await page.goto('/');
+ await page.locator('#visuals-icon').click();
+ for(const width of [1061,707]){
+   await page.setViewportSize({width,height:417});
+   for(const action of ['collapse','close']){
+     const button=page.locator('.vis-toolbar [data-action="'+action+'"]');
+     await expect(button).toBeInViewport({ratio:.99,timeout:2000});
+     await button.click({trial:true});
+   }
+ }
+ await page.locator('.vis-toolbar [data-action="close"]').click();
+ await expect(page.locator('.vis-toolbar')).toBeHidden();
+});
