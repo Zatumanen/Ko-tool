@@ -425,3 +425,4 @@ body:has(>#waveform-editor) > #error-dialog{z-index:10021}
 @media(max-width:600px){#main-window{max-height:calc(100dvh - 56px)}}
 .app-icon span{overflow-wrap:anywhere}
 .result-item .result-name{overflow-wrap:anywhere;white-space:normal;overflow:visible}
+#preview-save{position:absolute;z-index:80;left:5px;top:45px;padding:5px 12px;background:var(--win-gray);border:2px outset var(--win-gray)}

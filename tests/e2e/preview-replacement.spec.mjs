@@ -296,3 +296,19 @@ test('UX-04 dragged preview remains usable after shrink and minimized restore',a
  await win.locator('.preview-close').click();
  await expect(win).toHaveCount(0);
 });
+
+test('UX-15 File exposes a keyboard-accessible WAV download',async({page})=>{
+ await page.addInitScript(()=>{window.showSaveFilePicker=undefined});
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'menu.wav',mimeType:'audio/wav',buffer:wav()});
+ const file=page.locator('.preview-file-menu');
+ await file.click();
+ const save=page.getByRole('button',{name:'Save WAV…',exact:true});
+ await expect(save).toBeFocused({timeout:2000});
+ await page.keyboard.press('Escape');
+ await expect(file).toBeFocused();
+ await page.keyboard.press('Enter');
+ const pending=page.waitForEvent('download');
+ await page.keyboard.press('Enter');
+ expect((await pending).suggestedFilename()).toBe('menu_x2.wav');
+});
