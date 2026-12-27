@@ -30,7 +30,7 @@
   padding:7px 11px;min-height:34px;cursor:pointer;border:1px solid #aab6ce;
   background:#fff;color:#21365e;border-radius:5px;font-weight:600
 }
-.fx-body button:hover:not(:disabled){background:#e9f1ff;border-color:#506aa1}
+.fx-body button:hover:not(:disabled):not([aria-pressed=true]){background:#e9f1ff;border-color:#506aa1}
 .fx-body button:disabled{cursor:default;opacity:.52}
 .fx-body button[aria-pressed=true]{background:#193e84;color:#fff;border-color:#193e84}
 .fx-body :is(button,select,input,textarea,summary):focus-visible{outline:3px solid #e9a643;outline-offset:2px}

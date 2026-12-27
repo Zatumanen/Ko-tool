@@ -413,3 +413,14 @@ test('stock read-only 1.1.2 presets can become a validated local draft without h
  const commands=await page.evaluate(()=>window.fxCommands);
  expect(commands.some(cmd=>cmd.includes('fx.param')||cmd.includes('fx.load_preset')||cmd.includes('open("/fat/config.json", "w")'))).toBe(false);
 });
+
+test('UX-13 pressed workspace retains its colors on hover',async({page})=>{
+ await page.goto('/');
+ await page.locator('#fx-mic-icon').click();
+ const tab=page.getByRole('button',{name:'Samples',exact:true});
+ await tab.click();
+ const colors=()=>tab.evaluate(el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor]);
+ const hovered=await colors();
+ await page.mouse.move(0,0);
+ expect(hovered).toEqual(await colors());
+});
