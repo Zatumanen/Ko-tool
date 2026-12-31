@@ -61,8 +61,12 @@ export function createProjectSequencerController({
     updateSaveState();
   };
 
+  let projectReadPending=false;
+  const availabilityForOpen=()=>projectReadPending
+    ?{enabled:false,reason:'PROJECT READ IN PROGRESS'}:getProjectSequencerAvailability(result);
+  const setReadPending=value=>{projectReadPending=!!value;updateAvailability();};
   const updateAvailability=()=>{
-    const availability=getProjectSequencerAvailability(result);
+    const availability=availabilityForOpen();
     if(openButton){
       openButton.disabled=busy||!availability.enabled;
       openButton.title=availability.reason;
@@ -422,11 +426,11 @@ export function createProjectSequencerController({
   dialog.hidden=true;
   updateAvailability();
   return Object.freeze({
-    setProject,open,close,
+    setProject,open,close,setReadPending,
     getState:()=>Object.freeze({
       busy,
       project:result?.project||null,
-      available:getProjectSequencerAvailability(result),
+      available:availabilityForOpen(),
       selectedPattern,
       page,
       dirty:dialog.dataset.dirty==='true'

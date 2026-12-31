@@ -23,6 +23,7 @@ function sameMetadata(a,b){
 export function createSampleReadController({
   sampleStore,getMemory,isConnected,
   getDeviceSessionToken=()=>isConnected()?true:null,
+  hasPendingIdentity=()=>false,captureObservedIdentity=()=>()=>true,
   startPlayback,stopPlayback,
   withFileTransaction,getFile,getFileMetadata,onFileEvent,
   captureBatchSession,assertBatchSession,
@@ -45,6 +46,29 @@ export function createSampleReadController({
   const canonicalSlot=slot=>{
     const id=Number(slot?.id||slot?.nodeId);
     return Number.isInteger(id)&&sampleStore?.getSlot?.(id)||slot||null;
+  };
+
+  const assertIdentityReady=id=>{
+    if(hasPendingIdentity(id))throw new Error('Sample identity is still reconciling. Select the sample again when its library entry is current.');
+  };
+
+  // Capture the presented occupant once, before the first await. Reusing an
+  // ID after reconciliation (even with identical names and CRC) is not the
+  // original user selection.
+  const captureReadIntent=inputSlot=>{
+    const slot=canonicalSlot(inputSlot);
+    if(!slot?.file)throw new Error('Sample is no longer available.');
+    const id=slot.nodeId||slot.id,session=getDeviceSessionToken();
+    assertIdentityReady(id);
+    const observedCurrent=captureObservedIdentity(id);
+    const path=slot.file.path||slot.file.name,size=slot.file.size,crc=slot.meta?.crc;
+    const current=()=>{
+      if(getDeviceSessionToken()!==session||hasPendingIdentity(id)||!observedCurrent())return false;
+      const live=canonicalSlot(slot);
+      return !!live?.file&&(live.nodeId||live.id)===id&&(live.file.path||live.file.name)===path&&live.file.size===size&&
+        (crc==null||sameMetadata(live.meta?.crc,crc));
+    };
+    return Object.freeze({slot,id,session,current});
   };
 
   const fallbackDownload=(blob,name)=>{
@@ -129,7 +153,9 @@ export function createSampleReadController({
     const slot=canonicalSlot(inputSlot);
     const token=getDeviceSessionToken();
     if(!slot?.file||!token)return Promise.resolve();
-    const nodeId=slot.nodeId||slot.id;
+    let intent;
+    try{intent=captureReadIntent(slot);}catch(error){return Promise.reject(error);}
+    const nodeId=intent.id;
     const request=++revision;
     const isCurrent=()=>request===revision&&getDeviceSessionToken()===token;
     return enqueuePreview(async()=>{
@@ -138,8 +164,9 @@ export function createSampleReadController({
       try{
         await stopAcknowledged(token);
         if(!isCurrent())return;
+        if(!intent.current())throw new Error('Selected sample or device changed before preview. Select the sample again.');
         try{
-          await startPlayback(nodeId,true);
+          await startPlayback(nodeId,true,{canDispatchObservedPlayback:()=>isCurrent()&&intent.current()});
         }catch(error){
           if(error?.code!=='EP_PLAYBACK_NOT_DISPATCHED'&&getDeviceSessionToken()===token)uncertain={token,error};
           throw error;
@@ -157,12 +184,11 @@ export function createSampleReadController({
     });
   };
 
-  const performDownload=async(inputSlot,{saveAs=false,index=0,total=1}={})=>{
-    const slot=canonicalSlot(inputSlot);
-    if(!slot?.file)throw new Error('Sample is no longer available.');
+  const performDownload=async(inputSlot,{saveAs=false,index=0,total=1,intent=captureReadIntent(inputSlot)}={})=>{
+    const{slot,id}=intent;
+    if(!intent.current())throw new Error('Selected sample or device changed during download. Select the sample again.');
     const divisor=Math.max(1,total);
     setGlobalProgress('DOWNLOAD',(index/divisor)*100);
-    const id=slot.nodeId||slot.id,session=getDeviceSessionToken();
     let changed=false;
     // Observe the wire notification immediately: the normal INFO reconciliation
     // can be queued behind this very GET. Store snapshots alone are not proof.
@@ -176,7 +202,7 @@ export function createSampleReadController({
     });
     const check=()=>{
       const stale=slot.meta&&sampleStore?.getMetadata&&!sameMetadata(slot.meta,sampleStore.getMetadata(id));
-      if(changed||stale||getDeviceSessionToken()!==session)
+      if(changed||stale||!intent.current())
         throw new Error('Selected sample or device changed during download. Select the sample again.');
     };
     let result,meta;
@@ -216,13 +242,15 @@ export function createSampleReadController({
   const downloadMany=async selectedSlots=>{
     const sessionToken=captureBatchSession();
     try{
+      const intents=selectedSlots.map(captureReadIntent);
       for(let index=0;index<selectedSlots.length;index++){
         try{
           assertBatchSession(sessionToken);
           await performDownload(selectedSlots[index],{
             saveAs:false,
             index,
-            total:selectedSlots.length
+            total:selectedSlots.length,
+            intent:intents[index]
           });
         }catch(cause){
           const slotId=String(selectedSlots[index]?.id||'?').padStart(3,'0');

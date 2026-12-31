@@ -3,7 +3,7 @@ import{
   TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_PLAYBACK_START,TE_SYSEX_FILE_PLAYBACK_STOP
 }from './constants.js';
 import{
-  requestRead,requestSessionBoundRestoreRead,requestSessionBoundRecoveryRead,requestFile,requestSessionBoundRestoreFile,getDeviceSessionToken,requestObservedPropertyMetadata,requestObservedSamplePutInit,requestObservedCopyRollbackDelete,requestObservedSampleMove,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
+  requestRead,requestSessionBoundRestoreRead,requestSessionBoundRecoveryRead,requestFile,requestSessionBoundRestoreFile,getDeviceSessionToken,requestObservedPropertyMetadata,requestObservedSamplePutInit,requestObservedCopyRollbackDelete,requestObservedSampleMove,requestObservedPlaybackStart,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
 }from './device.js?v=20261001-1';
 import{parseNullTerminatedString}from './packing.js';
 import{assertWireFid,assertFileMetadata}from './coreContracts.js?v=20261008-1';
@@ -488,29 +488,41 @@ async function setFileMetadataUnlocked(fileId,metadata,{timeout=2000,canDispatch
 }
 export async function setFileMetadata(fileId,metadata,options={}){return runGuardedFileMutation('METADATA_SET mutation',()=>setFileMetadataUnlocked(fileId,metadata,options));}
 
-async function runPlayback(nodeId,action,duration,label){
+async function runPlayback(nodeId,action,duration,label,canDispatchObservedPlayback){
   const originEpoch=deviceRuntime.captureEpoch();
-  let attempted=false;
+  let attempted=false,vetoed=false;
+  const checkIntent=()=>{
+    if(canDispatchObservedPlayback===undefined)return true;
+    try{return canDispatchObservedPlayback()===true;}catch{return false;}
+  };
+  const requireIntent=()=>{
+    if(!checkIntent())throw new Error('Selected sample changed before preview was sent.');
+  };
   try{
     return await runFileOperation(async()=>{
       deviceRuntime.assertEpoch(originEpoch);
+      requireIntent();
       await ensureFileSystemInitializedUnlocked();
       deviceRuntime.assertEpoch(originEpoch);
       const payload=new Uint8Array(12),view=new DataView(payload.buffer);
       payload[0]=TE_SYSEX_FILE_PLAYBACK;payload[1]=action;
       view.setUint16(2,nodeId);view.setUint32(8,duration);
       deviceRuntime.assertEpoch(originEpoch);
+      requireIntent();
       attempted=true;
-      await requestFile(TE_SYSEX_FILE,payload,2000);
+      if(canDispatchObservedPlayback===undefined)await requestFile(TE_SYSEX_FILE,payload,2000);
+      else await requestObservedPlaybackStart(payload,2000,()=>{
+        const allowed=checkIntent();if(!allowed)vetoed=true;return allowed;
+      });
     },label,{mode:'mutation'});
   }catch(cause){
-    if(attempted)throw cause;
+    if(attempted&&!vetoed)throw cause;
     const error=new Error(cause?.message||'Playback command was not dispatched.');
     error.cause=cause;error.code='EP_PLAYBACK_NOT_DISPATCHED';
     throw error;
   }
 }
-export function startPlayback(nodeId,preview=true){return runPlayback(nodeId,TE_SYSEX_FILE_PLAYBACK_START,preview?1000:0,'FILE_PLAYBACK start');}
+export function startPlayback(nodeId,preview=true,{canDispatchObservedPlayback}={}){return runPlayback(nodeId,TE_SYSEX_FILE_PLAYBACK_START,preview?1000:0,'FILE_PLAYBACK start',canDispatchObservedPlayback);}
 export function stopPlayback(nodeId){return runPlayback(nodeId,TE_SYSEX_FILE_PLAYBACK_STOP,0,'FILE_PLAYBACK stop');}
 
 

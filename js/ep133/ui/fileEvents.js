@@ -51,6 +51,12 @@ export function createFileEventController({
     if(marker.observation.session===getDeviceSessionToken())return true;
     pendingIdentity.delete(id);return false;
   };
+  const captureObservedIdentity=nodeId=>{
+    const id=Number(nodeId),session=getDeviceSessionToken(),inventory=inventoryRevision,revision=nodeRevisions.get(id)||0;
+    const admitted=isConnected?.()&&!hasPendingIdentity(id);
+    return()=>!!(admitted&&isConnected?.()&&getDeviceSessionToken()===session&&inventoryRevision===inventory&&
+      (nodeRevisions.get(id)||0)===revision&&!hasPendingIdentity(id));
+  };
   const markPendingIdentity=(nodeId,observation)=>{
     if(nodeId<1||nodeId>999)return;
     const marker={observation,finish:null,metadataRevision:0};
@@ -280,7 +286,7 @@ export function createFileEventController({
     clearNativeMoveSuppression,
     markUploadPending,
     clearUploadPending,
-    hasPendingIdentity,captureInventoryReconciliation,completeInventoryReconciliation,
+    hasPendingIdentity,captureObservedIdentity,captureInventoryReconciliation,completeInventoryReconciliation,
     handleFileEvent
   };
 }

@@ -62,8 +62,12 @@ export function createVerifiedProjectEditorController({
     });
   };
 
+  let projectReadPending=false;
+  const availabilityForOpen=()=>projectReadPending
+    ?{enabled:false,reason:'PROJECT READ IN PROGRESS'}:getVerifiedProjectEditorAvailability(result);
+  const setReadPending=value=>{projectReadPending=!!value;updateOpenButton();};
   const updateOpenButton=()=>{
-    const availability=getVerifiedProjectEditorAvailability(result);
+    const availability=availabilityForOpen();
     openButton.disabled=!availability.enabled;
     openButton.title=availability.reason;
     openButton.dataset.verified=String(availability.enabled);
@@ -288,11 +292,11 @@ export function createVerifiedProjectEditorController({
   dialog.hidden=true;
   updateOpenButton();
   return Object.freeze({
-    setProject,open,close,
+    setProject,open,close,setReadPending,
     getState:()=>Object.freeze({
       busy,
       project:result?.project||null,
-      available:getVerifiedProjectEditorAvailability(result),
+      available:availabilityForOpen(),
       dirty:!!candidate?.changed,
       changeCount:candidate?.changes?.length||0
     })

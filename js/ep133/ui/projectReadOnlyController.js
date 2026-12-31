@@ -117,6 +117,7 @@ export function createProjectReadOnlyController({
   reportError=()=>{},
   // Read-only 20s reconciliation; caller gates unsafe/busy/hidden sessions.
   canAutoRefresh=()=>false,
+  canReadProjects=()=>true,onReadPendingChange=()=>{},
   getDeviceSession=()=>null,
   logAutoError=()=>{},
   setIntervalFn=null,
@@ -127,6 +128,44 @@ export function createProjectReadOnlyController({
     throw new TypeError('Project read-only controller requires project read APIs.');
   let mode='samples',listing=null,selectedProject=null,loading=false,pendingProject=null,currentResult=null;
   let generation=0,autoRefreshTimer=null,autoRefreshEnabled=false;
+  let queuedRefresh=null;
+  const updateReadPending=()=>{
+    const pending=loading||!!queuedRefresh;
+    onReadPendingChange(pending);
+    if(refreshButton){
+      refreshButton.disabled=!!queuedRefresh;
+      refreshButton.textContent=queuedRefresh?'REFRESH QUEUED':'REFRESH';
+      refreshButton.title=queuedRefresh?'Refresh will run after the current project read.':'';
+      refreshButton.setAttribute?.('aria-busy',String(pending));
+    }
+  };
+  const setLoading=value=>{loading=!!value;updateReadPending();};
+  const cancelQueuedRefresh=()=>{
+    const queued=queuedRefresh;queuedRefresh=null;queued?.resolve(false);
+  };
+  const queueRefresh=()=>{
+    const session=getDeviceSession();
+    if(queuedRefresh&&queuedRefresh.session===session)return queuedRefresh.promise;
+    cancelQueuedRefresh();
+    let resolve;
+    const promise=new Promise(done=>{resolve=done;});
+    queuedRefresh={session,promise,resolve};updateReadPending();
+    return promise;
+  };
+  const drainQueuedRefresh=()=>{
+    if(!queuedRefresh)return false;
+    const queued=queuedRefresh;queuedRefresh=null;
+    if(!isConnected()||queued.session!==getDeviceSession()||!canReadProjects()){
+      queued.resolve(false);updateReadPending();return false;
+    }
+    void refresh().then(queued.resolve,()=>queued.resolve(false));
+    return true;
+  };
+  const allowExplicitRead=()=>{
+    if(canReadProjects())return true;
+    setStatus('FINISH OR CANCEL THE OPEN EDITOR BEFORE READING ANOTHER PROJECT.');
+    return false;
+  };
   const updateAutoRefreshButton=()=>{
     if(!autoRefreshButton)return;
     autoRefreshButton.textContent=autoRefreshEnabled?'AUTO: ON':'AUTO: OFF';
@@ -241,19 +280,32 @@ export function createProjectReadOnlyController({
     return{ownsView,canPublish:()=>ownsView()&&isConnected()&&getDeviceSession()===session};
   };
 
+  const clearCurrentResult=()=>{
+    if(!currentResult)return;
+    currentResult=null;
+    onProjectCleared();
+  };
+
   const refresh=async()=>{
-    if(loading||!isConnected())return false;
+    if(!isConnected()||!allowExplicitRead())return false;
+    if(loading)return queueRefresh();
     const {ownsView,canPublish}=captureRead();
-    loading=true;
-    let initialProject=null;
+    setLoading(true);
+    let initialProject=null,drained=false;
+    // Explicit Refresh invalidates the previous editor/Sequencer authority;
+    // a failed list must not leave the old project actionable behind the error.
+    clearCurrentResult();
+    renderEmpty('READING PROJECT LIST...');
     setGlobalProgress('READING PROJECT LIST',20);
     try{
       const preferredProject=selectedProject;
       const nextListing=await listProjectArchivesReadOnly();
       if(!canPublish())return false;
       listing=nextListing;
+      const requestedProject=pendingProject||preferredProject;
+      pendingProject=null;
       selectedProject=
-        listing.projects.find(project=>project.project===preferredProject)?.project||
+        listing.projects.find(project=>project.project===requestedProject)?.project||
         listing.projects.find(project=>project.active)?.project||
         listing.projects[0]?.project||
         null;
@@ -268,24 +320,26 @@ export function createProjectReadOnlyController({
       }
     }catch(error){
       if(!canPublish())return false;
-      listing=null;selectedProject=null;initialProject=null;renderList();
+      listing=null;selectedProject=null;pendingProject=null;initialProject=null;renderList();
       renderEmpty('COULD NOT READ PROJECTS. CHECK THE DEVICE STATUS AND PRESS REFRESH TO RETRY.');
       setStatus('PROJECT LIST READ FAILED · CHECK LOGS');
       reportError('COULD NOT READ PROJECTS.',error);
       return false;
     }finally{
       if(ownsView()){
-        loading=false;
+        setLoading(false);
         hideGlobalProgress();
+        drained=drainQueuedRefresh();
       }
     }
-    if(!canPublish())return false;
+    if(drained||!canPublish())return false;
     return initialProject?selectProject(initialProject,{skipListRender:true}):true;
   };
 
   async function selectProject(project,{skipListRender=false}={}){
-    if(!isConnected())return false;
+    if(!isConnected()||!allowExplicitRead())return false;
     const id=String(project||'').padStart(2,'0');
+    clearCurrentResult();
     selectedProject=id;
     if(!skipListRender)renderList();
     if(loading){
@@ -294,7 +348,7 @@ export function createProjectReadOnlyController({
     }
     pendingProject=null;
     const {ownsView,canPublish}=captureRead();
-    loading=true;
+    setLoading(true);
     setGlobalProgress('READING PROJECT P'+id,45);
     renderEmpty('READING PROJECT P'+id+'...');
     try{
@@ -316,11 +370,13 @@ export function createProjectReadOnlyController({
       }
     }finally{
       if(ownsView()){
-        loading=false;
+        setLoading(false);
         hideGlobalProgress();
-        const queued=pendingProject;
-        pendingProject=null;
-        if(queued&&queued!==id&&canPublish())void selectProject(queued);
+        if(!drainQueuedRefresh()){
+          const queued=pendingProject;
+          pendingProject=null;
+          if(queued&&queued!==id&&canPublish())void selectProject(queued);
+        }
       }
     }
     return false;
@@ -335,16 +391,42 @@ export function createProjectReadOnlyController({
     const currentId=selectedProject;
     const {ownsView,canPublish}=captureRead();
     const oldSnapshot=visibleSnapshot(listing,currentResult);
-    loading=true;
+    setLoading(true);
     try{
       const latestListing=await listProjectArchivesReadOnly();
-      if(!autoRefreshEnabled||!canPublish()||mode!=='projects'||selectedProject!==currentId||
-        !canAutoRefresh())return false;
+      // A completed authoritative list remains evidence for the selected
+      // project in this session even if AUTO or visibility changed meanwhile.
+      if(!canPublish()||selectedProject!==currentId)return false;
       const match=latestListing?.projects?.find(item=>item.project===currentId);
-      if(!match||!['ep133','ep40'].includes(latestListing?.profile?.id))return false;
+      const supported=['ep133','ep40'].includes(latestListing?.profile?.id);
+      if(!match||!supported){
+        // Unlike a transient transport failure, a successful list that no
+        // longer contains this project is evidence that the old result is stale.
+        listing=latestListing;
+        selectedProject=null;
+        clearCurrentResult();renderList();
+        renderEmpty(supported?'SELECTED PROJECT IS NO LONGER AVAILABLE. SELECT A PROJECT OR REFRESH.':'PROJECT SEMANTIC READER IS UNAVAILABLE. REFRESH TO RECHECK.');
+        setStatus('PROJECTS · READ ONLY · PREVIOUS PROJECT UNAVAILABLE');
+        return true;
+      }
+      let retired=false;
+      if(match.active&&currentResult&&!currentResult.active){
+        // The list already withdrew the inactive-project prerequisite for
+        // editing. Do not retain it if the following archive read times out.
+        listing=latestListing;
+        clearCurrentResult();renderList();
+        renderEmpty('PROJECT P'+currentId+' IS NOW ACTIVE. READING CURRENT SAVED PROJECT...');
+        setStatus('PROJECT P'+currentId+' · ACTIVE · READ ONLY');
+        retired=true;
+      }
+      // Don't start another speculative read when polling has been paused or
+      // a user explicitly queued Refresh. Its real list/selection comes next.
+      if(queuedRefresh||!autoRefreshEnabled||mode!=='projects'||!canAutoRefresh())return retired;
       const latest=await readProjectArchiveReadOnly(currentId);
-      if(!autoRefreshEnabled||!canPublish()||mode!=='projects'||selectedProject!==currentId||
-        !canAutoRefresh())return false;
+      if(!canPublish()||selectedProject!==currentId)return false;
+      // No new editable draft can open during this read. A completed archive
+      // can replace the last presentation, even if polling was stopped mid-read.
+      if(!canReadProjects())return false;
       const freshSnapshot=visibleSnapshot(latestListing,latest);
       if(freshSnapshot===oldSnapshot)return false;
       listing=latestListing;
@@ -361,10 +443,12 @@ export function createProjectReadOnlyController({
       return false;
     }finally{
       if(ownsView()){
-        loading=false;
-        const queued=pendingProject;
-        pendingProject=null;
-        if(queued&&canPublish()&&mode==='projects')void selectProject(queued);
+        setLoading(false);
+        if(!drainQueuedRefresh()){
+          const queued=pendingProject;
+          pendingProject=null;
+          if(queued&&canPublish()&&mode==='projects')void selectProject(queued);
+        }
       }
     }
   };
@@ -396,7 +480,9 @@ export function createProjectReadOnlyController({
     generation++;
     autoRefreshEnabled=false;
     updateAutoRefreshButton();
-    listing=null;selectedProject=null;loading=false;pendingProject=null;currentResult=null;
+    cancelQueuedRefresh();
+    listing=null;selectedProject=null;pendingProject=null;currentResult=null;
+    setLoading(false);
     onProjectCleared();
     if(projectList)projectList.innerHTML='<div class="ep-project-empty">CONNECT EP SERIES</div>';
     renderEmpty('SELECT PROJECT TO INSPECT.');
@@ -409,6 +495,7 @@ export function createProjectReadOnlyController({
   }
   const dispose=()=>{
     generation++;
+    cancelQueuedRefresh();setLoading(false);
     if(autoRefreshTimer!=null&&typeof clearIntervalFn==='function')clearIntervalFn(autoRefreshTimer);
     autoRefreshTimer=null;
   };

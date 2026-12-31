@@ -2760,7 +2760,24 @@ test('My EP read and rename paths re-resolve canonical SampleStore state before 
   assert.match(read,/const canonicalSlot=slot=>/);
   assert.match(read,/sampleStore\?\.getSlot\?\.\(id\)/);
   assert.match(read,/const audition=(?:async )?inputSlot=>\{\s*const slot=canonicalSlot\(inputSlot\)/);
-  assert.match(read,/const performDownload=async\(inputSlot,[\s\S]*const slot=canonicalSlot\(inputSlot\)/);
+  // The download must use the original canonical intent, not resolve a new
+  // occupant after an asynchronous wait. Revalidate live canonical identity.
+  const intent=read.slice(read.indexOf('const captureReadIntent='),read.indexOf('const fallbackDownload='));
+  assert.match(intent,/const slot=canonicalSlot\(inputSlot\)/);
+  assert.match(intent,/assertIdentityReady\(id\);\s*const observedCurrent=captureObservedIdentity\(id\)/);
+  assert.match(intent,/if\(getDeviceSessionToken\(\)!==session\|\|hasPendingIdentity\(id\)\|\|!observedCurrent\(\)\)return false;\s*const live=canonicalSlot\(slot\)/);
+  assert.match(intent,/return Object\.freeze\(\{slot,id,session,current\}\)/);
+  assert.match(read,/await startPlayback\(nodeId,true,\{canDispatchObservedPlayback:\(\)=>isCurrent\(\)&&intent\.current\(\)\}\)/);
+  const download=read.slice(read.indexOf('const performDownload='),read.indexOf('const downloadOne='));
+  assert.match(download,/const performDownload=async\(inputSlot,\{saveAs=false,index=0,total=1,intent=captureReadIntent\(inputSlot\)\}=\{\}\)=>\{\s*const\{slot,id\}=intent;\s*if\(!intent\.current\(\)\)throw/);
+  assert.match(download,/if\(changed\|\|stale\|\|!intent\.current\(\)\)\s*throw/);
+  assert.match(download,/await runReadTransaction\(async fileOps=>\{\s*check\(\);\s*const result=await fileOps\.getFile\(id,/);
+  assert.match(download,/await fileOps\.getFile\(id,[\s\S]*?\}\);\s*check\(\);\s*const meta=slot\.meta\|\|await fileOps\.getFileMetadata\(id\);[\s\S]*?\}\)\);\s*check\(\);/);
+  assert.ok(download.lastIndexOf('check();')<download.indexOf('const wav=await createWav')&&
+    download.indexOf('const wav=await createWav')<download.indexOf('if(saveAs)await saveBlobAs'));
+  const batch=read.slice(read.indexOf('const downloadMany='));
+  assert.match(batch,/const intents=selectedSlots\.map\(captureReadIntent\);\s*for\(let index=0;index<selectedSlots\.length;index\+\+\)/);
+  assert.match(batch,/assertBatchSession\(sessionToken\);\s*await performDownload\(selectedSlots\[index\],\{[\s\S]*?intent:intents\[index\]/);
   assert.match(rename,/const canonical=sampleStore\?\.getSlot\?\.\(slotId\)/);
   assert.match(rename,/withFileTransaction\('sample rename transaction'/);
   assert.match(rename,/await fileOps\.setFileMetadata\(live\.nodeId\|\|live\.id,\{name\},\{\s*canDispatchObservedProperty:canDispatch\s*\}\)/);

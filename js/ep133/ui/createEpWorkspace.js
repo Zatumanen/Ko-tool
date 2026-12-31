@@ -275,6 +275,12 @@ export function createEpWorkspace({
       projectEditorController?.setProject(null);
       projectSequencerController?.setProject(null);
     },
+    // Pending reads retire new entry authority without touching any draft.
+    onReadPendingChange:pending=>{
+      projectEditorController?.setReadPending(pending);
+      projectSequencerController?.setReadPending(pending);
+    },
+    canReadProjects:()=>projectEditorDialog?.hidden!==false&&sequencerDialog?.hidden!==false,
     isConnected,setStatus,setGlobalProgress,hideGlobalProgress,reportError,
     getDeviceSession:getDeviceSessionToken,
     canAutoRefresh:()=>!!(
@@ -383,6 +389,8 @@ export function createEpWorkspace({
 
   const sampleReadController=createSampleReadController({
     sampleStore,getMemory:()=>memory,isConnected,getDeviceSessionToken,
+    hasPendingIdentity:id=>fileEventController.hasPendingIdentity(id),
+    captureObservedIdentity:id=>fileEventController.captureObservedIdentity(id),
     startPlayback,stopPlayback,withFileTransaction,getFile,getFileMetadata,onFileEvent,
     captureBatchSession,assertBatchSession,setGlobalProgress,hideGlobalProgress,reportError
   });

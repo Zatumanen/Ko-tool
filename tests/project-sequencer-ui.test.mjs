@@ -183,3 +183,21 @@ test('Sequencer UI writes only through checkpointed project upload and does not 
   assert.match(source,/createProjectSequencerSession/);
   assert.doesNotMatch(source,/putFile|setFileMetadata|deleteFile|moveFile|uploadSampleToSlot/);
 });
+
+test('rejected multi-field note and automation edits leave an already edited project byte-for-byte unchanged',()=>{
+  const session=createProjectSequencerSession(result());
+  const id=session.getPattern('A01').records[0].id;
+  session.editNote('A01',id,{velocity:99});
+  const auto=session.addAutomation('A01',{tick:96,parameter:1,value:20});
+  const before=session.build().archive,beforeRecords=session.getPattern('A01').records;
+  assert.throws(()=>session.editNote('A01',id,{tick:48,pad:2,note:62,velocity:0}),/velocity/i);
+  assert.deepEqual(session.getPattern('A01').records,beforeRecords);
+  assert.deepEqual(session.build().archive,before);
+  assert.throws(()=>session.editAutomation('A01',auto.id,{tick:72,parameter:4,value:40000}),/value/i);
+  assert.deepEqual(session.getPattern('A01').records,beforeRecords);
+  assert.deepEqual(session.build().archive,before);
+  session.editAutomation('A01',auto.id,{tick:72,parameter:4,value:32});
+  const built=session.build().model.patterns.find(p=>p.id==='A01');
+  assert.equal(built.notes[0].tick,24);assert.equal(built.notes[0].velocity,99);
+  assert.equal(built.automation[0].tick,72);assert.equal(built.automation[0].value,32);
+});
