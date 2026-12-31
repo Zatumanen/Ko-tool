@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from "node:fs/promises";
+import {readZip} from "../../js/archive/zipReader.js";
 
 function sineWav(frames=4000,sampleRate=48000){
  const bytes=Buffer.alloc(44+frames*2);
@@ -236,4 +237,93 @@ test('UX-10 Errors replaces its empty message and Clear restores it',async({page
   await page.keyboard.press('Escape');
   await page.locator('#clear-button').click();
   await expect(log).toHaveText('No errors yet.');
+});
+
+
+test('a backslash in a source filename cannot silently become a folder inside the exported ZIP',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#drop-zone').evaluate((drop,data)=>{
+  const file=new File([new Uint8Array(data)],'Kick\\Take.wav',{type:'audio/wav'});
+  let pending=true;
+  const directory={name:'KIT',isFile:false,isDirectory:true,createReader:()=>({
+    readEntries:resolve=>{resolve(pending?[{isFile:true,isDirectory:false,name:file.name,file:done=>done(file)}]:[]);pending=false;}
+  })};
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>directory}],files:[]}});
+  drop.dispatchEvent(event);
+ },Array.from(sineWav()));
+ await expect(page.locator('#results-list .result-item')).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('#results-list .result-name')).toHaveText('Kick\\Take.wav');
+ await expect(page.locator('#overlay')).not.toBeVisible();
+ await expect(page.locator('#folder-download-area button')).toHaveCount(0);
+ await expect(page.locator('#error-message')).toContainText('unsafe ZIP path');
+ await page.locator('#error-ok').click();
+ await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+ const [download]=await Promise.all([
+  page.waitForEvent('download'),
+  page.locator('#results-list .result-item').getByRole('button',{name:'Download',exact:true}).click()
+ ]);
+ const bytes=await readFile(await download.path());
+ expect(bytes.subarray(0,4).toString()).toBe('RIFF');
+ expect(bytes.subarray(8,12).toString()).toBe('WAVE');
+});
+
+
+test('safe folder ZIP export preserves nested folders and reserves duplicate output names',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#drop-zone').evaluate((drop,data)=>{
+  const files=['001 Kick.wav','001 Kick.wave'].map(name=>new File([new Uint8Array(data)],name,{type:'audio/wav'}));
+  const children=files.map(file=>({isFile:true,isDirectory:false,name:file.name,file:done=>done(file)}));
+  const directory=(name,entries)=>({name,isDirectory:true,isFile:false,createReader:()=>{
+   let pending=true;return {readEntries:resolve=>{resolve(pending?entries:[]);pending=false;}};
+  }});
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>directory('KIT',[directory('Room Takes',children)])}],files:[]}});
+  drop.dispatchEvent(event);
+ },Array.from(sineWav()));
+ await expect(page.locator('#results-list .result-item')).toHaveCount(2,{timeout:20000});
+ await expect(page.locator('#overlay')).not.toBeVisible();
+ await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#folder-download-area button').click()]);
+ const entries=await readZip(await readFile(await download.path()),{checkPath:name=>name});
+ expect([...entries.keys()]).toEqual(['KIT_x2/Room Takes/001 Kick.wav','KIT_x2/Room Takes/001 Kick (2).wav']);
+ for(const bytes of entries.values())expect(Buffer.from(bytes.subarray(8,12)).toString()).toBe('WAVE');
+});
+
+test('a converted file colliding with a source directory prevents ZIP creation but keeps both WAV downloads',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#drop-zone').evaluate((drop,data)=>{
+  const file=name=>{
+   const value=new File([new Uint8Array(data)],name,{type:'audio/wav'});
+   return {name,isFile:true,isDirectory:false,file:done=>done(value)};
+  };
+  const directory=(name,entries)=>({name,isDirectory:true,isFile:false,createReader:()=>{
+   let pending=true;return {readEntries:resolve=>{resolve(pending?entries:[]);pending=false;}};
+  }});
+  const room=directory('Room',[file('Kick.wave'),directory('Kick.wav',[file('Snare.wav')])]);
+  const event=new Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{items:[{webkitGetAsEntry:()=>directory('KIT',[room])}],files:[]}});
+  drop.dispatchEvent(event);
+ },Array.from(sineWav()));
+ const rows=page.locator('#results-list .result-item');
+ await expect(rows).toHaveCount(2,{timeout:20000});
+ await expect(page.locator('#overlay')).not.toBeVisible();
+ await expect(page.locator('#folder-download-area button')).toHaveCount(0);
+ await expect(page.locator('#error-message')).toContainText('unsafe ZIP path');
+ await expect(page.locator('#error-message')).toContainText('collision');
+ await page.locator('#error-ok').click();
+ await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+ for(const name of ['Kick.wav','Snare.wav']){
+  const [download]=await Promise.all([
+   page.waitForEvent('download'),
+   rows.filter({hasText:name}).getByRole('button',{name:'Download',exact:true}).click()
+  ]);
+  expect(download.suggestedFilename()).toBe(name);
+  const bytes=await readFile(await download.path());
+  expect(bytes.subarray(0,4).toString()).toBe('RIFF');
+  expect(bytes.subarray(8,12).toString()).toBe('WAVE');
+ }
 });

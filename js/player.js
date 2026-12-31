@@ -174,19 +174,22 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
     const r=bar.getBoundingClientRect();
     seek((e.clientX-r.left)/r.width*buffer.duration);
   };
+  const pausePlayback=()=>{
+    offset=pos();
+    stopSource();
+    sync();
+  };
   const togglePlay=()=>{
     if(!buffer)return;
-    if(playing||pendingStart){
-      offset=pos();
-      stopSource();
-      sync();
-    }else start();
+    if(playing||pendingStart)pausePlayback();
+    else start();
   };
   const close=()=>{
     stopSource();
     w.remove();
     window.removeEventListener('keydown',onKey);
     window.removeEventListener('resize',keepInView);
+    window.removeEventListener('pagehide',pausePlayback);
   };
   const onKey=e=>{
     // A focused control or another window may already have handled this key.
@@ -285,6 +288,7 @@ export function openPreview(item,{state,saveBlob,esc,createAudioContext}){
   // A focused player handles Escape before other windows' document listeners.
   w.addEventListener('keydown',e=>{if(e.key==='Escape')onKey(e);});
   window.addEventListener('keydown',onKey);
+  window.addEventListener('pagehide',pausePlayback);
 
   Promise.resolve(item.result?.buffer).then(decoded=>{
     if(!decoded)throw Error('Processed audio buffer is unavailable.');

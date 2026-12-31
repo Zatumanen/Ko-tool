@@ -62,8 +62,30 @@ export function resizePair(layout,left,right,leftPx,rightPx,delta){
 }
 export function readWorking(storage){try{return validLayout(JSON.parse(storage?.getItem(STORAGE_WORKING)||'null'))}catch{return null}}
 export function saveWorking(storage,layout){try{storage.setItem(STORAGE_WORKING,JSON.stringify(validLayout(layout)));return true}catch{return false}}
-export function readPresets(storage){try{const a=JSON.parse(storage?.getItem(STORAGE_PRESETS)||'[]');if(!Array.isArray(a))return[];return a.filter(x=>typeof x.name==='string'&&x.name.length>0&&x.name.length<=40&&validLayout(x.layout)).slice(0,30).map(x=>({name:x.name,layout:validLayout(x.layout)}))}catch{return[]}}
+function parsePresetSnapshot(raw){
+  const records=raw===null?[]:JSON.parse(raw);
+  if(!Array.isArray(records))throw Error('Invalid saved preset collection');
+  const presets=records.flatMap((record,index)=>{
+    const layout=validLayout(record?.layout);
+    return layout&&typeof record.name==='string'&&record.name.length>0&&record.name.length<=40
+      ?[{index,name:record.name,layout}]:[];
+  });
+  return{raw,records,presets};
+}
+export function readPresetSnapshot(storage){return parsePresetSnapshot(storage.getItem(STORAGE_PRESETS))}
+export function readPresets(storage){try{return readPresetSnapshot(storage).presets.map(({name,layout})=>({name,layout}));}catch{return[]}}
 export function savePresets(storage,presets){try{storage.setItem(STORAGE_PRESETS,JSON.stringify(presets));return true}catch{return false}}
+// Recheck the raw snapshot just before writing, and verify the stored value.
+// This detects observed stale changes; localStorage provides no atomic CAS.
+export function savePresetSnapshot(storage,expectedRaw,records){
+  try{
+    const snapshot=parsePresetSnapshot(JSON.stringify(records));
+    if(storage.getItem(STORAGE_PRESETS)!==expectedRaw)return{status:'conflict'};
+    storage.setItem(STORAGE_PRESETS,snapshot.raw);
+    if(storage.getItem(STORAGE_PRESETS)!==snapshot.raw)return{status:'conflict'};
+    return{status:'saved',snapshot};
+  }catch{return{status:'error'}}
+}
 export function clampHeight(preferred,viewportHeight){
   const max=Math.max(90,viewportHeight*.4);
   return Math.max(90,Math.min(Number(preferred)||150,max));

@@ -48,6 +48,9 @@ export function createEmulation({AudioContextClass=globalThis.AudioContext,onEnd
   const ctx=new AudioContextClass();context=ctx;
   try{
    await ctx.resume();
+   // Stop or a newer preview may have invalidated this start while resuming.
+   // Do not request microphone access (or decode a file) for that old start.
+   if(generation!==epoch||context!==ctx)return false;
    if(liveMic){
     if(typeof getUserMedia!=='function')throw Error('Browser microphone permission API is unavailable');
     const captured=await getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});

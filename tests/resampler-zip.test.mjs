@@ -66,3 +66,65 @@ test('stored UTF-8 ZIP stays byte-identical and both readers reject a corrupted 
   await assert.rejects(readZip(bytes,options),/ZIP CRC mismatch/);
   assert.throws(()=>readStoredZipViews(bytes,options),/ZIP CRC mismatch/);
 });
+
+
+test('safe ZIP export rejects backslashes in ordinary source names before reading WAV blobs',async()=>{
+  let reads=0;
+  const blob={async arrayBuffer(){reads++;return new ArrayBuffer(4);}};
+  for(const path of ['Drums_x2/Kick\\Take.wav','Drums_x2/Room\\Takes/Kick.wav','Kick\\Take_x2_01.wav']){
+    await assert.rejects(createZip([{path,blob}],{strictPaths:true}),/unsafe ZIP path/i);
+  }
+  assert.equal(reads,0);
+});
+
+test('safe ZIP export preserves unambiguous nested folders and names',async()=>{
+  const files=['Kit_x2/Room Takes/001 Kick.wav','Kit_x2/Room Takes/001 Kick (2).wav','Kit_x2/Other/тест.wav'];
+  const zip=await createZip(files.map(path=>({path,blob:new Blob([Uint8Array.of(1,2,3)])})),{strictPaths:true});
+  const entries=await readZip(await zip.arrayBuffer(),{checkPath:name=>name});
+  assert.deepEqual([...entries.keys()],files);
+  for(const entry of entries.values())assert.deepEqual(entry,Uint8Array.of(1,2,3));
+});
+
+test('strict ZIP export refuses a file colliding with an implied directory in either order',async()=>{
+  for(const [a,b] of [
+    ['Kit_x2/Room/Kick.wav','Kit_x2/Room/Kick.wav/Snare.wav'],
+    ['Kit_x2/Room/Kick.wav','Kit_x2/Room/kick.WAV/Snare.wav'],
+    ['Kit_x2/Room/Café.wav','Kit_x2/Room/Cafe\u0301.wav/Snare.wav']
+  ]){
+    for(const paths of [[a,b],[b,a]]){
+      let reads=0;
+      const blob={async arrayBuffer(){reads++;return new ArrayBuffer(4);}};
+      await assert.rejects(createZip(paths.map(path=>({path,blob})),{strictPaths:true}),/unsafe ZIP path.*collision/i);
+      assert.equal(reads,0,'all archive paths must be checked before copying WAV blobs');
+    }
+  }
+});
+
+test('strict ZIP export refuses equivalent filename and directory aliases without merging them',async()=>{
+  for(const paths of [
+    ['Kit_x2/Snare.wav','Kit_x2/Snare.wav'],
+    ['Kit_x2/Snare.wav','Kit_x2/snare.WAV'],
+    ['Kit_x2/Café.wav','Kit_x2/Cafe\u0301.wav'],
+    ['Kit_x2/Café/Kick.wav','Kit_x2/Cafe\u0301/Snare.wav'],
+    ['Kit_x2/Takes/Kick.wav','Kit_x2/takes/Snare.wav']
+  ]){
+    let reads=0;
+    const blob={async arrayBuffer(){reads++;return new ArrayBuffer(4);}};
+    await assert.rejects(createZip(paths.map(path=>({path,blob})),{strictPaths:true}),/unsafe ZIP path.*collision/i);
+    assert.equal(reads,0);
+  }
+});
+
+test('strict ZIP export enforces the 16-bit UTF-8 filename length before reading any blob',async()=>{
+  const atLimit='é'.repeat(32765)+'x.wav'; // 65,535 UTF-8 bytes.
+  const overLimit='é'.repeat(32766)+'x.wav'; // 65,537 UTF-8 bytes.
+  let reads=0;
+  const blob={async arrayBuffer(){reads++;return new Uint8Array([1,2,3]).buffer;}};
+  await assert.rejects(createZip([{path:'legitimate.wav',blob},{path:overLimit,blob}],{strictPaths:true}),/unsafe ZIP path.*65535/i);
+  assert.equal(reads,0);
+  const zip=await createZip([{path:atLimit,blob}],{strictPaths:true});
+  const entries=await readZip(await zip.arrayBuffer(),{checkPath:name=>name});
+  assert.deepEqual([...entries.keys()],[atLimit]);
+  assert.deepEqual(entries.get(atLimit),Uint8Array.of(1,2,3));
+  assert.equal(reads,1);
+});

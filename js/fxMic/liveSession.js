@@ -86,9 +86,13 @@ export function createLiveSession({ transport, resolveProfile = resolveLiveProfi
           if (ack !== true) throw Error('Live write not acknowledged');
           const loaded = await transport.readState(); check(token);
           const after = validateState(loaded);
-          if (after.slot !== before.slot || after.list.length !== before.list.length
-            || after.list.some((item, i) => item.effect !== before.list[i].effect)
-            || typeof after.list[row][param] !== 'number' || Math.abs(after.list[row][param] - value) > 1e-7) throw Error('Live readback mismatch');
+          const observed = after.list[row]?.[param];
+          if (typeof observed !== 'number' || Math.abs(observed - value) > 1e-7) throw Error('Live readback mismatch');
+          // The requested parameter is the only permitted change. Preserve the
+          // proven numeric tolerance, but reject changed routing, other rows
+          // and modulation instead of treating them as a new Restore target.
+          before.list[row][param] = observed;
+          if (JSON.stringify(after) !== JSON.stringify(before)) throw Error('Live readback mismatch');
           current = after; state = 'verified'; return structuredClone(after);
         });
       });

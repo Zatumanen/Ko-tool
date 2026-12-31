@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import{
  MODULES,IDS,PRESET_NAMES,makePreset,validLayout,allocateWidths,moveModule,setVisible,
- resizePair,readWorking,saveWorking,readPresets,savePresets,clampHeight,resolvedPalette,
+ resizePair,readWorking,saveWorking,readPresets,savePresets,readPresetSnapshot,savePresetSnapshot,clampHeight,resolvedPalette,
  STORAGE_WORKING,STORAGE_PRESETS
 }from '../js/visuals/layout.js';
 
@@ -93,4 +93,50 @@ test('height and palette fallbacks are conservative',()=>{
  assert.equal(resolvedPalette('device','TE032AS002'),'app');
  assert.equal(resolvedPalette('device','UNKNOWN'),'app');
  assert.equal(resolvedPalette('mono','TE032AS001'),'mono');
+});
+
+test('reading pre-existing presets does not truncate valid entries to the creation limit',()=>{
+ const storage=makeStorage();
+ const presets=Array.from({length:31},(_,i)=>({name:'Studio '+(i+1),layout:makePreset('Mixing')}));
+ assert.equal(savePresets(storage,presets),true);
+ assert.deepEqual(readPresets(storage),presets);
+});
+
+test('named preset write refuses an already changed snapshot and checks the stored result',()=>{
+ const storage=makeStorage();
+ const first=[{name:'First',layout:makePreset('Live')}];
+ assert.equal(savePresets(storage,first),true);
+ const stale=readPresetSnapshot(storage);
+ const other=[...first,{name:'Other tab',layout:makePreset('Balanced')}];
+ assert.equal(savePresets(storage,other),true);
+ const result=savePresetSnapshot(storage,stale.raw,[...first,{name:'Stale',layout:makePreset('Mixing')}]);
+ assert.equal(result.status,'conflict');
+ assert.deepEqual(readPresets(storage),other);
+ const current=readPresetSnapshot(storage);
+ const updated=[...other,{name:'Latest',layout:makePreset('Mixing')}];
+ const saved=savePresetSnapshot(storage,current.raw,updated);
+ assert.equal(saved.status,'saved');
+ assert.deepEqual(saved.snapshot.records,updated);
+ assert.equal(saved.snapshot.raw,storage.getItem(STORAGE_PRESETS));
+
+ const changedDuringWrite={
+  getItem:key=>storage.getItem(key),
+  setItem:key=>storage.setItem(key,JSON.stringify(other))
+ };
+ assert.equal(savePresetSnapshot(changedDuringWrite,saved.snapshot.raw,updated).status,'conflict');
+ assert.deepEqual(readPresets(storage),other);
+
+ const quota={getItem:key=>storage.getItem(key),setItem(){throw Error('quota');}};
+ assert.equal(savePresetSnapshot(quota,storage.getItem(STORAGE_PRESETS),updated).status,'error');
+ assert.deepEqual(readPresets(storage),other);
+});
+
+test('unsupported saved records do not hide other valid layouts or get deleted during reading',()=>{
+ const storage=makeStorage();
+ const first={name:'First',layout:makePreset('Live')},last={name:'Last',layout:makePreset('Mixing')};
+ const raw=JSON.stringify([first,null,last]);
+ storage.setItem(STORAGE_PRESETS,raw);
+ assert.deepEqual(readPresets(storage),[first,last]);
+ assert.equal(readPresetSnapshot(storage).records.length,3);
+ assert.equal(storage.getItem(STORAGE_PRESETS),raw);
 });
