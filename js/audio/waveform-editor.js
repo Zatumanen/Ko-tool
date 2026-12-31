@@ -5,7 +5,8 @@ import{encodeReferenceEpWav}from './audioEngine.js?v=20261001-1';
 
 const finite=value=>Number.isFinite(Number(value))?Number(value):0;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
-const POSITION_KEYS=new Set(['sound.loopstart','sound.loopend','sample.start','sample.end']);
+const POSITION_KEYS=new Set(['sample.start','sample.end']);
+const LOOP_START='sound.loopstart',LOOP_END='sound.loopend';
 const PRESERVED_METADATA_KEYS=new Set([
   'sound.loopstart','sound.loopend','sound.playmode','sound.rootnote','sound.bpm','sound.pitch',
   'sound.pan','sound.amplitude','sound.bars','envelope.attack','envelope.release','time.mode',
@@ -29,16 +30,32 @@ export function clampWaveformSelection(buffer,start=0,end=null){
   return{start:a,end:b,duration:b-a,totalDuration:duration};
 }
 
+const selectionFrameRange=(buffer,selection)=>{
+  const startFrame=Math.max(0,Math.min(buffer.length-1,Math.floor(selection.start*buffer.sampleRate)));
+  const endFrame=Math.max(startFrame+1,Math.min(buffer.length,Math.ceil(selection.end*buffer.sampleRate)));
+  return{startFrame,endFrame};
+};
+
+const copyAudioBufferFrames=(buffer,{startFrame,endFrame})=>{
+  const out=makeBuffer(endFrame-startFrame,buffer.sampleRate,buffer.numberOfChannels);
+  for(let channel=0;channel<buffer.numberOfChannels;channel++)
+    out.getChannelData(channel).set(buffer.getChannelData(channel).subarray(startFrame,endFrame));
+  return out;
+};
+
 export function cropAudioBuffer(buffer,start=0,end=null){
   if(!buffer?.getChannelData||!buffer?.sampleRate||!buffer?.numberOfChannels)throw new Error('Invalid audio buffer.');
   const selection=clampWaveformSelection(buffer,start,end);
-  const first=Math.max(0,Math.min(buffer.length-1,Math.floor(selection.start*buffer.sampleRate)));
-  const last=Math.max(first+1,Math.min(buffer.length,Math.ceil(selection.end*buffer.sampleRate)));
-  const out=makeBuffer(last-first,buffer.sampleRate,buffer.numberOfChannels);
-  for(let channel=0;channel<buffer.numberOfChannels;channel++)
-    out.getChannelData(channel).set(buffer.getChannelData(channel).subarray(first,last));
-  return out;
+  return copyAudioBufferFrames(buffer,selectionFrameRange(buffer,selection));
 }
+
+const requireExactFrameRange=(buffer,range)=>{
+  const {startFrame,endFrame}=range??{};
+  if(!buffer?.getChannelData||!buffer?.sampleRate||!buffer?.numberOfChannels||
+    !Number.isSafeInteger(buffer.length)||!Number.isSafeInteger(startFrame)||!Number.isSafeInteger(endFrame)||
+    startFrame<0||endFrame<=startFrame||endFrame>buffer.length)throw new Error('Invalid waveform frame range.');
+  return{startFrame,endFrame};
+};
 
 export function audioBufferPeak(buffer){
   let peak=0;
@@ -100,9 +117,28 @@ export function buildWaveformPeaks(buffer,{start=0,end=null,bins=512}={}){
 const adjustPosition=(value,firstFrame,outputFrames,{allowNegative=false,end=false}={})=>{
   const number=Number(value);
   if(!Number.isFinite(number))return value;
+  // The documented trim-end sentinel is not a frame at position zero.
+  if(end&&number===-1&&(typeof value==='number'||typeof value==='string'))return value;
   if(allowNegative&&number<0)return number;
   const max=end?outputFrames:Math.max(0,outputFrames-1);
   return clamp(Math.round(number)-firstFrame,0,max);
+};
+
+const loopIndex=value=>{
+  if(typeof value==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))value=Number(value);
+  return Number.isSafeInteger(value)&&value>=0&&value<=0x7fffffff?value:null;
+};
+
+// The WAV encoder writes these two metadata fields directly as standard
+// SMPL positions (inclusive). Sample and region end offsets remain exclusive.
+// Intersect the complete loop with the retained PCM, then rebase the pair.
+const adjustLoopPair=(source,firstFrame,lastFrame,outputFrames)=>{
+  if(!Object.hasOwn(source,LOOP_START)||!Object.hasOwn(source,LOOP_END))return null;
+  const start=loopIndex(source[LOOP_START]),end=loopIndex(source[LOOP_END]);
+  if(start===null||end===null||end<=start)return null;
+  const first=Math.max(start,firstFrame)-firstFrame;
+  const last=Math.min(end,lastFrame-1,firstFrame+outputFrames-1)-firstFrame;
+  return last>first?[first,last]:null;
 };
 
 const adjustRegions=(regions,firstFrame,lastFrame,outputFrames)=>{
@@ -123,18 +159,19 @@ const adjustRegions=(regions,firstFrame,lastFrame,outputFrames)=>{
   return adjusted;
 };
 
-export function prepareWaveformEditMetadata(metadata,buffer,selection,outputFrames,{playmode=null}={}){
+function prepareMetadataForFrames(metadata,{startFrame:firstFrame,endFrame:lastFrame},outputFrames,{playmode=null}={}){
   const source=metadata&&typeof metadata==='object'?metadata:{};
-  const firstFrame=Math.max(0,Math.min(buffer.length-1,Math.floor(selection.start*buffer.sampleRate)));
-  const lastFrame=Math.max(firstFrame+1,Math.min(buffer.length,Math.ceil(selection.end*buffer.sampleRate)));
   const frames=Math.max(1,Number(outputFrames)||lastFrame-firstFrame);
+  const loop=adjustLoopPair(source,firstFrame,lastFrame,frames);
   const out={};
   for(const key of PRESERVED_METADATA_KEYS){
     if(!Object.prototype.hasOwnProperty.call(source,key))continue;
     const value=source[key];
-    if(key==='regions')out[key]=adjustRegions(value,firstFrame,lastFrame,frames);
+    if(key===LOOP_START||key===LOOP_END){
+      if(loop)out[key]=loop[key===LOOP_START?0:1];
+    }else if(key==='regions')out[key]=adjustRegions(value,firstFrame,lastFrame,frames);
     else if(POSITION_KEYS.has(key))out[key]=adjustPosition(value,firstFrame,frames,{
-      allowNegative:key==='sample.start',end:key==='sound.loopend'||key==='sample.end'
+      allowNegative:key==='sample.start',end:key==='sample.end'
     });
     else out[key]=value;
   }
@@ -143,19 +180,28 @@ export function prepareWaveformEditMetadata(metadata,buffer,selection,outputFram
   return out;
 }
 
+export function prepareWaveformEditMetadata(metadata,buffer,selection,outputFrames,options={}){
+  return prepareMetadataForFrames(metadata,selectionFrameRange(buffer,selection),outputFrames,options);
+}
+
 export async function renderWaveformEdit(buffer,{
-  start=0,end=null,gainDb=0,normalize=false,playmode=null,metadata=null,referenceModuleProvider=null
+  start=0,end=null,frameRange=null,gainDb=0,normalize=false,playmode=null,metadata=null,referenceModuleProvider=null
 }={}){
-  const selection=clampWaveformSelection(buffer,start,end);
-  let edited=cropAudioBuffer(buffer,selection.start,selection.end);
+  // Chop already owns exact, end-exclusive frame indices. Converting those to
+  // seconds and back through floor/ceil can duplicate samples at a cut.
+  const exactRange=frameRange===null?null:requireExactFrameRange(buffer,frameRange);
+  const selection=exactRange
+    ?{start:exactRange.startFrame/buffer.sampleRate,end:exactRange.endFrame/buffer.sampleRate}
+    :clampWaveformSelection(buffer,start,end);
+  let edited=exactRange?copyAudioBufferFrames(buffer,exactRange):cropAudioBuffer(buffer,selection.start,selection.end);
   if(finite(gainDb)!==0)edited=applyGainToAudioBuffer(edited,gainDb);
   if(normalize)edited=normalizeAudioBufferPeak(edited,1);
   edited=await quantizeBuffer(edited,EP_OUTPUT_BIT_DEPTH);
   const sourceMetadata=metadata&&typeof metadata==='object'
     ?metadata
     :buildSpeedUppercutMetadata(playmode||'oneshot');
-  const resolvedMetadata=prepareWaveformEditMetadata(
-    sourceMetadata,buffer,selection,edited.length,{playmode:playmode||sourceMetadata['sound.playmode']||'oneshot'}
+  const resolvedMetadata=prepareMetadataForFrames(
+    sourceMetadata,exactRange||selectionFrameRange(buffer,selection),edited.length,{playmode:playmode||sourceMetadata['sound.playmode']||'oneshot'}
   );
   const blob=await encodeReferenceEpWav(edited,{
     name:'waveform-edit.wav',metadata:resolvedMetadata,moduleProvider:referenceModuleProvider

@@ -23,7 +23,25 @@ WAV with verified K.O. Tool RIFF KORP provenance bypasses repeat processing.
 Old TE `sound.pitch=-12` is ambiguous and needs a single explicit batch choice.
 A **raw, unprepared** WAV with authored `sound.pitch` other than zero is rejected before x2 because the required fixed `-12` compensation would otherwise silently overwrite the user's prior pitch. Use REPITCH OFF for that source unless a future verified mapping is explicitly approved. Provenance-verified or explicitly accepted legacy `-12` files keep their separate bypass behavior.
 Corrupt provenance or metadata must be rejected before FILE PUT.
-Direct imports and REPITCH share RIFF/WAVE chunk and PCM frame validation.
+Direct imports and REPITCH share RIFF/WAVE chunk and PCM frame validation,
+including every INFO subentry rather than only the first TNGE position.
+REPITCH admission retains its strict padding checks; the direct metadata
+reader retains its existing legacy terminator tolerance.
+For raw REPITCH, eligible standard WAV root note and BPM supplement missing
+TNGE fields; explicit valid TNGE values retain precedence. Declared standard
+SMPL loops are refused before batch conversion because their ×2 remapping
+is not established. Use REPITCH OFF for the existing direct-import rate
+and metadata rules; device playmode and write-authorization gates still apply.
+Already prepared, provenance-verified WAVs and explicitly approved legacy
+−12 bypasses retain their existing direct path.
+
+SpeedUpperCut also refuses a verified, already prepared KORP-marked output
+before decoding or applying ×2 again. An unmarked WAV with a legacy −12 tag
+is ambiguous, not proof of prior processing; standalone SpeedUpperCut refuses
+automatic conversion of that input as well. Choose the original unprocessed
+audio or use My EP's separate explicit legacy confirmation where appropriate.
+The existing input is untouched. Each refusal is reported per file without
+discarding other successful results.
 Malformed input is rejected before decoder fallback, x2 processing or FILE PUT.
 Both products delegate actual resampling and WAV encoding to the shared
 `js/audio/audioEngine.js` reference ABI.
@@ -59,8 +77,13 @@ does not establish the types or bounds of fields it does not show.
   the signed 32-bit sample offset range. A missing, reversed or collapsed
   pair is omitted. The `-1` loop values mean absence. Sample trim offsets
   still allow `-1`. Region arrays retain their contents.
-- On direct compatible WAV import, the embedded TNGE values are used.
-  When WAV sampler chunks are read on the conversion path, a complete
+- On direct compatible WAV import, explicit valid TNGE values take
+  precedence; valid standard sampler root, BPM and a complete bounded loop
+  pair supplement missing fields. A TNGE `-1` loop sentinel still means
+  absence and is not replaced by standard loop coordinates. This applies to
+  ordinary direct import and to trusted or explicitly approved REPITCH
+  bypass; PCM bytes remain unchanged. When WAV sampler chunks are read on
+  the conversion path, a complete
   valid `smpl` pair scaled to the target rate, root note and eligible
   `acid` BPM override their embedded fields. Invalid overrides leave
   valid embedded metadata in place.

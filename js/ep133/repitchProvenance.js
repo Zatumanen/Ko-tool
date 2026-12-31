@@ -1,4 +1,5 @@
-import {parseWavAudioMeta} from './audio.js?v=20261001-1';
+import {parseWavAudioMeta,parseKo2Metadata,prepareTeenageMetadata} from './audio.js?v=20261001-1';
+import {readWavSamplerMetadata} from '../audio/independent/wav.js?v=20261204-1';
 
 /**
  * K.O. Tool private RIFF chunk. This records content integrity and conversion
@@ -37,38 +38,26 @@ function scanWav(bytes) {
   const fmt = {format: wav.format, channels: wav.channels, sampleRate: wav.rate, bits: wav.bits, frameSize: wav.frameSize};
   const data = {start: wav.dataOffset, length: wav.dataSize};
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let metadata = null, marker = null;
+  // The direct import and REPITCH preflight must agree on every INFO
+  // subentry, not just a TNGE tag that happens to be the first entry.
+  const metadata = parseKo2Metadata(bytes,{strictRepitch:true});
+  let marker = null, hasStandardLoop = false;
   for (let offset = 12; offset < bytes.length;) {
     const id = ascii(bytes, offset, 4);
     const length = view.getUint32(offset + 4, true);
     const start = offset + 8, end = start + length, next = end + (length & 1);
-    if (id === 'LIST') {
-      // A damaged INFO/TNGE header must not silently become 'raw' and trigger
-      // a second x2 conversion. Only non-INFO LIST types are unrelated.
-      if (length < 4) throw new Error('Malformed WAV LIST chunk.');
-      if (ascii(bytes, start, 4) === 'INFO') {
-        if (length < 12) throw new Error('Malformed Teenage Engineering metadata length.');
-        if (ascii(bytes, start + 4, 4) === 'TNGE') {
-          if (metadata) throw new Error('Duplicate Teenage Engineering metadata.');
-          const jsonLength = view.getUint32(start + 8, true);
-          if (jsonLength === 0 || jsonLength > end - (start + 12))
-            throw new Error('Malformed Teenage Engineering metadata length.');
-          const jsonBytes = bytes.subarray(start + 12, start + 12 + jsonLength);
-          const terminator = jsonBytes.indexOf(0);
-          if (terminator >= 0 && jsonBytes.subarray(terminator).some(byte => byte !== 0))
-            throw new Error('Malformed Teenage Engineering metadata padding.');
-          metadata = strictJson(terminator >= 0 ? jsonBytes.subarray(0, terminator) : jsonBytes,
-            'Teenage Engineering metadata JSON');
-        }
-      }
-    } else if (id === CHUNK_ID) {
+    // Declared loop boundaries are not safe to silently discard, including
+    // incomplete/unsupported sampler loops whose coordinates cannot be read.
+    if (id === 'smpl' && length >= 36 && view.getUint32(start + 28, true) > 0)
+      hasStandardLoop = true;
+    if (id === CHUNK_ID) {
       if (marker || length > MAX_MARKER_BYTES || length === 0)
         throw new Error('Invalid or duplicate K.O. Tool REPITCH provenance.');
       marker = strictJson(bytes.subarray(start, end), 'K.O. Tool REPITCH provenance');
     }
     offset = next;
   }
-  return {bytes, fmt, data, metadata, marker};
+  return {bytes, fmt, data, metadata, marker, hasStandardLoop};
 }
 async function sha256(bytes) {
   const subtle = globalThis.crypto?.subtle;
@@ -117,7 +106,7 @@ export async function classifyRepitchInput(value, {filename = ''} = {}) {
   const isWavHeader = bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF';
   if (!isWavHeader && !/\.wav$/i.test(filename)) return {kind: 'raw'};
   const parsed = scanWav(bytes);
-  const {fmt, data, metadata, marker} = parsed;
+  const {fmt, data, metadata, marker, hasStandardLoop} = parsed;
   // Invalid pitch values must not turn a previously modified WAV into an
   // apparently unprepared input and trigger a second x2 operation.
   if(metadata && Object.hasOwn(metadata,'sound.pitch') &&
@@ -139,7 +128,13 @@ export async function classifyRepitchInput(value, {filename = ''} = {}) {
       throw new Error('WAV PCM changed after REPITCH preparation; automatic upload denied.');
     return {kind: 'trusted', metadata, sourceFrames};
   }
-  return metadata?.['sound.pitch'] === -12
-    ? {kind: 'ambiguous', metadata, sourceFrames}
-    : {kind: 'raw', metadata, sourceFrames};
+  if(metadata?.['sound.pitch'] === -12)
+    return {kind: 'ambiguous', metadata, sourceFrames};
+  // Keep the existing TNGE precedence for authored fields. Eligible standard
+  // sampler fields supplement tags that do not specify them. Do not treat
+  // an unmarked WAV with sampler metadata as already processed.
+  const standard=prepareTeenageMetadata({
+    sample_rate:fmt.sampleRate,extra:readWavSamplerMetadata(bytes,null)
+  },fmt.sampleRate);
+  return {kind:'raw',metadata:{...standard,...metadata},sourceFrames,hasStandardLoop};
 }

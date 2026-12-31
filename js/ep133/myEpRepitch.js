@@ -26,7 +26,10 @@ const PLAYMODES = new Set(['oneshot','loop','key','legato']);
  * be preserved without a separately proven time-domain remapping contract.
  */
 export function assertRawRepitchMetadataSafe(verdict) {
-  if (verdict?.kind !== 'raw' || !verdict.metadata) return;
+  if (verdict?.kind !== 'raw') return;
+  if (verdict.hasStandardLoop)
+    throw new Error('REPITCH cannot safely preserve WAV sampler loop boundaries. Disable REPITCH for this file.');
+  if (!verdict.metadata) return;
   const metadata = verdict.metadata;
   // The ×2 conversion needs exactly -12 playback compensation. A nonzero
   // authored source pitch cannot be preserved without a separate, proven

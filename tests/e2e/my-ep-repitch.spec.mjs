@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {writeWav} from '../../js/audio/independent/wav.js';
 
 const fakeEpScript=path.join(path.dirname(fileURLToPath(import.meta.url)),'fake-ep-browser.js');
 const encoder=new TextEncoder();
@@ -192,4 +193,89 @@ test('actual SpeedUpperCut crop dragged into My EP has trusted provenance and no
   }),before);
   expect(putRequests(result.requests).length).toBeGreaterThan(0);
   expect(result.sample?.meta?.['sound.pitch']).toBe(-12);
+});
+
+test('standard loop WAV cannot start raw REPITCH FILE PUT',async({page})=>{
+ await open(page);
+ const raw=writeWav({channels:1,format:'s16',sample_rate:46875,
+   extra:{midi_root_note:65,loop_start:10,loop_end:90,bpm:96}},new Uint8Array(4096*2));
+ const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+ await drop(page,60,[...raw]);
+ await expect(page.locator('#error-message')).toContainText('REPITCH cannot safely preserve WAV sampler loop boundaries');
+ await expect(page.locator('#ep133-global-progress')).toBeHidden();
+ const commands=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start),before);
+ expect(putRequests(commands)).toEqual([]);
+ await expect(page.locator('[data-slot="60"]')).not.toHaveClass(/occupied/);
+});
+
+test('direct preparation retains a mixed tagged loop WAV but does not bypass the Fake EP playmode gate',async({page})=>{
+ await open(page);
+ await page.locator('#ep133-repitch-enabled').uncheck();
+ const pcm=new Uint8Array(4096*2).fill(17);
+ const source=writeWav({channels:1,format:'s16',sample_rate:46875,
+   extra:{midi_root_note:65,loop_start:1024,loop_end:2047,bpm:96,
+     json:JSON.stringify({'sound.pitch':0,'sound.playmode':'loop'})}},pcm);
+ const prepared=await page.evaluate(async bytes=>{
+  const {prepareEp133Sample}=await import('/js/ep133/audio.js?v=20261001-1');
+  const result=await prepareEp133Sample(new File([new Uint8Array(bytes)],'tagged.wav',{type:'audio/wav'}));
+  return {metadata:result.metadata,data:[...result.data]};
+ },[...source]);
+ expect(prepared.data).toEqual([...pcm]);
+ expect(prepared.metadata).toMatchObject({
+  'sound.pitch':0,'sound.playmode':'loop','sound.rootnote':65,'sound.bpm':96,
+  'sound.loopstart':1024,'sound.loopend':2047
+ });
+ // The synthetic default device profile only authorizes specific
+ // playmodes. This exact source must not open the unsupported loop mode.
+ const before=await page.evaluate(()=>window.__fakeEp.requestLog.length);
+ await drop(page,61,[...source]);
+ await expect(page.locator('#error-message')).toContainText('COULD NOT UPLOAD');
+ const commands=await page.evaluate(start=>window.__fakeEp.requestLog.slice(start),before);
+ expect(putRequests(commands)).toEqual([]);
+ await expect(page.locator('[data-slot="61"]')).not.toHaveClass(/occupied/);
+});
+
+test('direct OFF transfers a mixed tagged WAV in an already allowed playmode with sampler metadata',async({page})=>{
+ await open(page);
+ await page.locator('#ep133-repitch-enabled').uncheck();
+ const source=writeWav({channels:1,format:'s16',sample_rate:46875,
+   extra:{midi_root_note:65,loop_start:1024,loop_end:2047,bpm:96,
+     json:JSON.stringify({'sound.pitch':0,'sound.playmode':'oneshot','envelope.release':255})}},new Uint8Array(4096*2));
+ await drop(page,61,[...source]);
+ await expect(page.locator('[data-slot="61"]')).toHaveClass(/occupied/);
+ const sample=await page.evaluate(()=>window.__fakeEp.snapshot().find(sample=>sample.id===61));
+ expect(sample.meta).toMatchObject({
+  'sound.pitch':0,'sound.playmode':'oneshot','envelope.release':255,'sound.rootnote':65,'sound.bpm':96,
+  'sound.loopstart':1024,'sound.loopend':2047
+ });
+});
+
+test('reimporting a verified SpeedUpperCut WAV shows file-specific refusal and keeps existing and unrelated results',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',r=>r.abort());
+ await page.goto('/');
+ const source={name:'raw.wav',mimeType:'audio/wav',buffer:Buffer.from(wav(0,{},4096))};
+ await page.locator('#audio-upload').setInputFiles(source);
+ await expect(page.locator('#status-bar')).toContainText('Processed 1/1 audio file(s)',{timeout:15000});
+ await expect(page.locator('.result-item')).toHaveCount(1);
+ await page.locator('#preview-window .preview-close').click();
+ const prepared=Buffer.from(await page.evaluate(async()=>{
+  const item=[...window.__speedUpperCutFiles.values()][0];
+  return [...new Uint8Array(await item.result.blob.arrayBuffer())];
+ }));
+ await page.locator('#audio-upload').setInputFiles([
+   {name:'already.wav',mimeType:'audio/wav',buffer:prepared},
+   {name:'legacy.wav',mimeType:'audio/wav',buffer:Buffer.from(wav(-12,{},4096))},
+   {...source,name:'other.wav'}
+ ]);
+ await expect(page.locator('#status-bar')).toContainText('Processed 1/3 audio file(s)',{timeout:15000});
+ await expect(page.locator('#errors-tab')).toContainText('already.wav');
+ await expect(page.locator('#errors-tab')).toContainText('already prepared by SpeedUpperCut');
+ await expect(page.locator('#errors-tab')).toContainText('legacy.wav');
+ await expect(page.locator('#errors-tab')).toContainText('REPITCH origin is unverified');
+ await expect(page.locator('#error-message')).toContainText('The successful files are available.');
+ await expect(page.locator('.result-item')).toHaveCount(2);
+ expect(Buffer.from(await page.evaluate(async()=>{
+  const item=[...window.__speedUpperCutFiles.values()][0];
+  return [...new Uint8Array(await item.result.blob.arrayBuffer())];
+ }))).toEqual(prepared);
 });
