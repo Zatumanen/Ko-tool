@@ -1,4 +1,4 @@
-import{IDENTITY_SYSEX,TE_SYSEX_GREET,TE_SYSEX_FILE,TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_LIST,TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_GET,TE_SYSEX_FILE_METADATA_SET_PAGED,TE_SYSEX_FILE_METADATA_SET_PAGED_TYPE_INIT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_INFO,TE_SYSEX_FILE_MOVED,TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED,STATUS_OK}from './constants.js';
+import{IDENTITY_SYSEX,TE_SYSEX_GREET,TE_SYSEX_FILE,TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_LIST,TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_PLAYBACK_START,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_GET,TE_SYSEX_FILE_METADATA_SET_PAGED,TE_SYSEX_FILE_METADATA_SET_PAGED_TYPE_INIT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_INFO,TE_SYSEX_FILE_MOVED,TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED,STATUS_OK}from './constants.js';
 import{parseIdentityResponse,isSupportedEpSku,isDiscoverableEpIdentitySku,buildTeSysex,parseTeSysex}from './sysex.js';
 import{metadataStringToObject,parseNullTerminatedString}from './packing.js';
 import{isObservedSamplePutInitPayload,isObservedSamplePutDataPayload,readU16,readU32}from './fileProtocol.js?v=20261001-1';
@@ -575,6 +575,12 @@ export async function requestObservedSamplePutInit(payload,timeout,canDispatchOb
     finally{pendingPage=false;}
   };
   return{...init,sendObservedSamplePutData};
+}
+export function requestObservedPlaybackStart(payload,timeout,canDispatchObservedPlayback){
+  if(payload?.[0]!==TE_SYSEX_FILE_PLAYBACK||payload[1]!==TE_SYSEX_FILE_PLAYBACK_START||payload.length!==12||typeof canDispatchObservedPlayback!=='function')
+    return Promise.reject(new Error('Observed preview guard requires an exact FILE_PLAYBACK START request.'));
+  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedPlayback,
+    'Selected sample changed before preview was sent.');
 }
 export function requestObservedCopyRollbackDelete(payload,timeout,canDispatchObservedCopyRollback){
   if(payload?.[0]!==TE_SYSEX_FILE_DELETE||payload.length!==3||typeof canDispatchObservedCopyRollback!=='function')

@@ -124,31 +124,33 @@ function serializePattern(pattern,profile){
   }else throw new Error('Pattern authoring is not verified for '+profile.id+'.');
   return concat([header,...records.map(serializeRecord)]);
 }
+// Validate the full Apply form before changing the staged record or sort flags.
+function applyRecordFields(record,changes,pattern,fields){
+  const next={};
+  for(const [key,min,max,label]of fields)if(Object.hasOwn(changes,key))
+    next[key]=int(changes[key],min,max,label);
+  const moved=Object.hasOwn(next,'tick')&&next.tick!==record.tick;
+  if(moved)assertStructuralSafe(pattern);
+  Object.assign(record,next,{dirty:true});
+  if(moved)pattern.needsSort=true;
+  pattern.dirty=true;
+}
 function noteChanges(record,changes,pattern){
   if(!changes||typeof changes!=='object')return;
-  if(Object.prototype.hasOwnProperty.call(changes,'flag'))
+  if(Object.hasOwn(changes,'flag'))
     throw new Error('Pattern flag authoring is not supported; native flags are preserved and generated notes use 0.');
-  if(Object.prototype.hasOwnProperty.call(changes,'tick')){
-    const tick=int(changes.tick,0,65535,'note tick');
-    if(tick!==record.tick){assertStructuralSafe(pattern);record.tick=tick;pattern.needsSort=true;}
-  }
-  if(Object.prototype.hasOwnProperty.call(changes,'pad'))record.pad=int(changes.pad,1,12,'note pad');
-  if(Object.prototype.hasOwnProperty.call(changes,'note'))record.note=int(changes.note,0,127,'note pitch');
-  if(Object.prototype.hasOwnProperty.call(changes,'velocity'))record.velocity=int(changes.velocity,1,127,'note velocity');
-  if(Object.prototype.hasOwnProperty.call(changes,'duration'))record.duration=int(changes.duration,1,65535,'note duration');
-  record.dirty=true;pattern.dirty=true;
+  applyRecordFields(record,changes,pattern,[
+    ['tick',0,65535,'note tick'],['pad',1,12,'note pad'],['note',0,127,'note pitch'],
+    ['velocity',1,127,'note velocity'],['duration',1,65535,'note duration']
+  ]);
 }
 function automationChanges(record,changes,pattern){
   if(!changes||typeof changes!=='object')return;
-  if(Object.prototype.hasOwnProperty.call(changes,'flag')||Object.prototype.hasOwnProperty.call(changes,'recordType'))
+  if(Object.hasOwn(changes,'flag')||Object.hasOwn(changes,'recordType'))
     throw new Error('Automation flag/type authoring is not supported; native values are preserved and generated automation uses type 0x01 / flag 0.');
-  if(Object.prototype.hasOwnProperty.call(changes,'tick')){
-    const tick=int(changes.tick,0,65535,'automation tick');
-    if(tick!==record.tick){assertStructuralSafe(pattern);record.tick=tick;pattern.needsSort=true;}
-  }
-  if(Object.prototype.hasOwnProperty.call(changes,'parameter'))record.parameter=int(changes.parameter,0,11,'automation parameter');
-  if(Object.prototype.hasOwnProperty.call(changes,'value'))record.value=int(changes.value,0,FADER_MAX,'automation value');
-  record.dirty=true;pattern.dirty=true;
+  applyRecordFields(record,changes,pattern,[
+    ['tick',0,65535,'automation tick'],['parameter',0,11,'automation parameter'],['value',0,FADER_MAX,'automation value']
+  ]);
 }
 
 export function createProjectSequencer(model){
