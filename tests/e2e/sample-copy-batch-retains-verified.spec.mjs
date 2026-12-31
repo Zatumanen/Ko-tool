@@ -58,8 +58,10 @@ for(const waveform of ['open','pending'])test('My EP retains the first completed
   },{crc:fixture.secondCrc,pending:waveform==='pending'});
   await page.locator('[data-slot="10"]').evaluate(row=>{
     const dataTransfer=new DataTransfer();
-    dataTransfer.setData('application/x-speeduppercut-slot','7');
+    const source=document.querySelector('[data-slot="7"]');
+    source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,altKey:true,dataTransfer}));
     row.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,altKey:true,dataTransfer}));
+    source.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer}));
   });
   if(waveform==='pending'){
     await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet)).toBe(true);

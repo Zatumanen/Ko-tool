@@ -216,7 +216,7 @@
   const delayedListResponses=[];
   const rejectedGetIds=new Set();
   const corruptGetIds=new Set(),truncatedGetIds=new Set();
-  let heldGet=null,holdNextGetId=null;
+  let heldGet=null,holdNextGetId=null,onNextHeldGet=null;
   const replacementsBeforeGet=new Map();
   const requestLog=[];
   const listPageSize=24;
@@ -446,7 +446,8 @@
       const chunk=file.data.slice(page*currentGet.pageSize,(page+1)*currentGet.pageSize);
       const reply=()=>emitLater(response(request,concat(be16(page),chunk)));
       if(holdNextGetId===file.id){
-        holdNextGetId=null;heldGet=reply;return;
+        holdNextGetId=null;heldGet=reply;
+        const onHeld=onNextHeldGet;onNextHeldGet=null;onHeld?.();return;
       }
       reply();return;
     }
@@ -553,7 +554,7 @@
     // Corrupt/shorten only the read stream; INFO and stored PCM stay unchanged.
     corruptNextGet:id=>corruptGetIds.add(Number(id)),
     truncateNextGet:id=>truncatedGetIds.add(Number(id)),
-    holdNextGet:id=>{holdNextGetId=Number(id);},
+    holdNextGet:(id,onHeld=null)=>{holdNextGetId=Number(id);onNextHeldGet=typeof onHeld==='function'?onHeld:null;},
     releaseHeldGet:()=>{const reply=heldGet;heldGet=null;reply?.();},
     get hasHeldGet(){return heldGet!==null;},
     seedSample:id=>{

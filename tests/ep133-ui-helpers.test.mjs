@@ -676,9 +676,9 @@ test('sample delete controller preserves confirm preflight event-sync and author
     captureBatchSession:()=>{actions.push(['capture']);return'session-a';},
     assertBatchSession:token=>actions.push(['assert',token]),getDeviceSessionToken:()=> 'session-a',
     setMutating:value=>actions.push(['mutating',value]),setGlobalProgress:(label,value)=>actions.push(['progress',label,value]),hideGlobalProgress:()=>actions.push(['hide']),
-    getFileInfo:async id=>{actions.push(['info',id]);return{nodeId:id,parentId:1000,fileSize:id===7?100:200};},
+    getFileInfo:async id=>{actions.push(['info',id]);return{nodeId:id,parentId:1000,fileName:id===7?'kick':'snare',fileSize:id===7?100:200,flags:0x15};},
     getFileMetadata:async id=>{actions.push(['metadata',id]);return{name:id===7?'kick':'snare',crc:id===7?111:222};},
-    deleteFile:async id=>actions.push(['delete',id]),
+    deleteFile:async(id,options)=>{assert.equal(options.canDispatchObservedCopyRollback(),true);actions.push(['delete',id]);},
     waitForMetadataUpdate:nodeId=>{actions.push(['wait-metadata',nodeId]);return Promise.resolve({data:{metadata:{free_space_in_bytes:456}}});},
     syncMetadataAfterMutation:async(nodeId,eventPromise)=>{await eventPromise;actions.push(['sync-metadata',nodeId]);},
     assertSlotsDeleted:async ids=>actions.push(['verify-list',...ids]),
@@ -713,7 +713,7 @@ test('sample delete controller refuses a changed target before FILE_DELETE and r
 
 test('sample delete controller blocks deletion while a property write is pending and respects cancel',async()=>{
   let confirms=0,deletes=0,mutations=0;const sampleStore=createSampleStore();
-  sampleStore.replaceFiles([{nodeId:7,fileName:'/sounds/kick',fileType:'file',fileSize:100,isReadable:true,isWritable:true,isDeletable:true,isMovable:true,isPlayable:true}]);sampleStore.setMetadata(7,{name:'kick'});
+  sampleStore.replaceFiles([{nodeId:7,fileName:'/sounds/kick',fileType:'file',fileSize:100,isReadable:true,isWritable:true,isDeletable:true,isMovable:true,isPlayable:true}]);sampleStore.setMetadata(7,{name:'kick',crc:111});
   const base={
     sampleStore,getSoundsParentId:()=>1000,getSoundsMetadata:()=>({}),isConnected:()=>true,isSynchronized:()=>true,
     captureBatchSession:()=> 'session-a',assertBatchSession(){},getDeviceSessionToken:()=> 'session-a',
@@ -794,7 +794,7 @@ test('sample upload controller verifies each sample inside its own FILE transact
   assert.equal(refreshCalls,3);
 });
 
-test('sample upload controller rolls back a created slot through DELETE metadata sync and LIST verification',async()=>{
+test('sample upload controller retains a created but unverified slot and requires recovery without DELETE',async()=>{
   const actions=[],sampleStore=createSampleStore();sampleStore.replaceFiles([{nodeId:1000,fileName:'/sounds',fileType:'folder'}]);
   let shown='';
   const controller=createSampleUploadController({
@@ -802,7 +802,7 @@ test('sample upload controller rolls back a created slot through DELETE metadata
     getSoundsParentId:()=>1000,getSoundFormats:()=>[],getSoundsMetadata:()=>({free_space_in_bytes:100}),setSoundsMetadata(){},
     getActiveDeviceProfile:()=>({playModes:['oneshot','key','legato'],advancedSampleMetadataWrites:true}),
     isConnected:()=>true,isSynchronized:()=>true,isDeviceUnsafe:()=>false,captureBatchSession:()=> 'session-a',assertBatchSession(){},
-    getDeviceSessionToken:()=> 'session-a',getDeviceConnectionEpoch:()=>1,markDeviceUnsafe(){},
+    getDeviceSessionToken:()=> 'session-a',getDeviceConnectionEpoch:()=>1,markDeviceUnsafe:reason=>actions.push(['unsafe',reason]),
     setMutating(){},setGlobalProgress(){},hideGlobalProgress(){},
     withFileTransaction:async(label,op,options)=>op({
       uploadSampleToSlot:async uploadOptions=>{uploadOptions.onCreated?.(2);throw new Error('simulated stream failure');},
@@ -818,7 +818,11 @@ test('sample upload controller rolls back a created slot through DELETE metadata
   });
   const result=await controller.uploadFilesToSlot({id:2},[{name:'Broken.wav',type:'audio/wav'}]);
   assert.equal(result.failures.length,1);assert.match(shown,/Broken\.wav/);
-  assert.deepEqual(actions,[['delete',2],['sync'],['verify',2]]);
+  assert.deepEqual(result.successes,[]);
+  assert.match(result.failures[0].error.message,/retained for Recovery/);
+  assert.equal(actions.length,1);assert.equal(actions[0][0],'unsafe');
+  assert.match(actions[0][1],/slot was retained/);
+  assert.equal(sampleStore.getSlot(2).operation.label,'UNVERIFIED');
   assert.equal(sampleStore.getSlot(2).file,null);
 });
 
@@ -855,6 +859,7 @@ test('sample move controller performs CRC-verified FILE_MOVE and remaps local st
     withFileTransaction:async(_label,operation,{strict})=>{
       assert.equal(strict,true);
       return operation({moveFile:async(sourceId,parentId,targetId,options)=>{
+        assert.equal(options.canDispatchObservedMove(123),true);
         actions.push(['move',sourceId,parentId,targetId,options.verifyCrc]);
         return{oldFileId:sourceId,newFileId:targetId,sourceCrc:123,destinationCrc:123,crcVerified:true,info:{nodeId:targetId,fileName:'kick',fileSize:100},metadata:{name:'kick',crc:123}};
       }});
@@ -889,6 +894,7 @@ test('sample move controller locks unsafe state without a reverse MOVE after a l
     withFileTransaction:async(_label,operation,{strict})=>{
       assert.equal(strict,true);
       return operation({moveFile:async(sourceId,parentId,targetId,options)=>{
+        assert.equal(options.canDispatchObservedMove(sourceId===7?111:222),true);
         actions.push(['move',sourceId,targetId,options.verifyCrc]);
         if(sourceId===7&&targetId===8)return{oldFileId:7,newFileId:8,sourceCrc:111,destinationCrc:111,crcVerified:true,info:{nodeId:8,fileName:'one',fileSize:1},metadata:{name:'one',crc:111}};
         if(sourceId===9&&targetId===10)throw new Error('second move failed');
@@ -1294,11 +1300,11 @@ test('sample transfer coordinator owns transfer planning and delegates canonical
     copyTransfer:async()=>{throw new Error('copy should not run');}
   });
 
-  const result=await coordinator.transfer(
-    [{id:7,file:{name:'stale'}}],
-    {id:8},
-    {draggedId:7}
-  );
+  await assert.rejects(coordinator.transfer(
+    [{id:7,file:{name:'stale'}}],{id:8},{draggedId:7}
+  ),/source changed/);
+  assert.deepEqual(actions,[],'stale displayed occupant must not adopt a newer canonical identity');
+  const result=await coordinator.transfer([sampleStore.getSlot(7)],{id:8},{draggedId:7});
   assert.deepEqual(result,{targetIds:[8]});
   assert.deepEqual(actions,[['move',[{sourceId:7,targetId:8}],'source']]);
 });

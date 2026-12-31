@@ -92,15 +92,36 @@ test('REPITCH off never sends PUT for a truncated WAV and preserves the next val
 
 test('Upload holds VERIFY until PCM GET completes, then starts the next file',async({page})=>{
   await open(page);
-  await page.evaluate(()=>window.__fakeEp.holdNextGet(50));
+  await page.evaluate(()=>{
+    window.__uploadHeldSnapshot=null;
+    window.__fakeEp.holdNextGet(50,()=>{
+      const heldAt=performance.now();
+      // Allow the application microtasks and rendering to settle while the
+      // response is held, but take all pre-release observations in-page. A
+      // series of cross-process assertion RPCs can exceed the real 2s FILE
+      // deadline before reaching release, and must not extend that deadline.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const progress=document.querySelector('#ep133-global-progress');
+        const rect=progress?.getBoundingClientRect();
+        const style=progress&&getComputedStyle(progress);
+        window.__uploadHeldSnapshot={
+          held:window.__fakeEp.hasHeldGet,
+          heldMs:performance.now()-heldAt,
+          partial:window.__fakeEp.requestLog.slice(window.__uploadReadbackStart).filter(r=>r.command===5),
+          progressVisible:!!rect&&rect.width>0&&rect.height>0&&style.visibility!=='hidden'&&style.display!=='none',
+          phase:document.querySelector('#ep133-global-progress-label')?.textContent,
+          written:document.querySelectorAll('[data-slot="50"] [title="WRITTEN"]').length
+        };
+        window.__fakeEp.releaseHeldGet();
+      }));
+    });
+  });
   await drop(page,2);
-  await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet)).toBe(true);
-  const partial=await requests(page);
-  expect(puts(partial)).toHaveLength(1);expect(gets(partial).map(id)).toEqual([50]);
-  await expect(page.locator('#ep133-global-progress')).toBeVisible();
-  await expect(page.locator('#ep133-global-progress-label')).toContainText('VERIFY');
-  await expect(page.locator('[data-slot="50"] [title="WRITTEN"]')).toHaveCount(0);
-  await page.evaluate(()=>window.__fakeEp.releaseHeldGet());
+  await expect.poll(()=>page.evaluate(()=>window.__uploadHeldSnapshot!==null)).toBe(true);
+  const snapshot=await page.evaluate(()=>window.__uploadHeldSnapshot);
+  expect(snapshot.held).toBe(true);expect(snapshot.heldMs).toBeLessThan(2000);
+  expect(puts(snapshot.partial)).toHaveLength(1);expect(gets(snapshot.partial).map(id)).toEqual([50]);
+  expect(snapshot.progressVisible).toBe(true);expect(snapshot.phase).toContain('VERIFY');expect(snapshot.written).toBe(0);
   await expect(page.locator('#ep133-global-progress')).toBeHidden();
   await expect(page.locator('[data-slot="51"]')).toHaveAttribute('draggable','true');
   const log=await requests(page);
@@ -112,6 +133,34 @@ test('Upload holds VERIFY until PCM GET completes, then starts the next file',as
   expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(50))).toEqual(pcm);
   expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(51))).toEqual(pcm);
   expect(log.some(r=>r.sub===6)).toBe(false);
+});
+
+test('Upload held beyond FILE deadline locks Recovery and ignores a late GET response',async({page})=>{
+  await open(page);
+  await page.evaluate(()=>window.__fakeEp.holdNextGet(50));
+  await drop(page,2);
+  await expect.poll(()=>page.evaluate(()=>window.__fakeEp.hasHeldGet)).toBe(true);
+  // Deliberately do not release until the real transport timeout and safety
+  // lock have occurred. A late reply must not reopen that expired operation.
+  await expect(page.locator('#ep133-status')).toContainText('SAFETY LOCK');
+  await expect(page.locator('#ep133-global-progress')).toBeHidden();
+  await page.evaluate(async()=>{
+    window.__fakeEp.releaseHeldGet();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  await expect(page.locator('#ep133-status')).toContainText('SAFETY LOCK');
+  const log=await requests(page);
+  expect(puts(log)).toHaveLength(1);expect(gets(log).map(id)).toEqual([50]);
+  expect(log.some(r=>r.sub===6)).toBe(false);
+  expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(50))).toEqual(pcm);
+  expect(await page.evaluate(()=>window.__fakeEp.sampleBytes(51))).toBeNull();
+  await expect(page.locator('[data-slot="50"] [title="WRITTEN"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="50"] [title="UNVERIFIED"]')).toHaveCount(1);
+  const recovery=await page.evaluate(async()=>{
+    const{listSampleRecoveryTransactions}=await import('/js/ep133/filesystem.js?v=20261001-1');
+    return(await listSampleRecoveryTransactions()).filter(t=>t.operation==='upload').map(t=>({status:t.status,affected:t.recoveryDetail?.affectedSlots}));
+  });
+  expect(recovery).toContainEqual({status:'requires-recovery',affected:[50]});
 });
 
 for(const fault of ['corruptNextGet','truncateNextGet','rejectNextGet']){

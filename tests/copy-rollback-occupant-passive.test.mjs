@@ -34,7 +34,9 @@ test(`COPY failure (${alteredSource?'source change':'read error'}, target event 
     async getFileInfo(id){
       return {...item(id,'wire'),fileName:observeReplacement==='wrong-wire'?'unexpected-wire':'passive-copy'};
     },
-    async uploadSampleToSlot({destinationId,onCreated}){
+    async uploadSampleToSlot({destinationId,onCreated,canDispatchObservedSamplePutInit}){
+      // This fixture models the actual native send boundary; no pre-send own ADD.
+      assert.equal(canDispatchObservedSamplePutInit(),true);
       intents.push(['put',destinationId]);
       onCreated(destinationId);
       if(destinationId===10&&observeReplacement==='pre-proof-update')

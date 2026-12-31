@@ -64,8 +64,8 @@ export function createSampleRenameController({
   });
   const captureRenameIntent=slot=>{
     const sessionToken=captureBatchSession();
+    if(hasPendingReplacement(Number(slot?.id),sessionToken))throw new Error('Sample slot changed; wait for the replacement to finish loading.');
     const canonical=requireRenameAuthority(slot?.id);
-    if(hasPendingReplacement(canonical.id,sessionToken))throw new Error('Sample slot changed; wait for the replacement to finish loading.');
     if(slot?.file?.path&&slot.file.path!==canonical.file.path)
       throw new Error('Sample slot changed before Rename editing began.');
     const expected={sessionToken,slotId:canonical.id,nodeId:canonical.nodeId,revision:occupancyRevision(canonical.id),...fingerprint(canonical)};
@@ -78,7 +78,6 @@ export function createSampleRenameController({
     const expected=intents.get(intent===undefined?captureRenameIntent(slot):intent);
     if(!expected||expected.slotId!==Number(slot?.id))throw new Error('Sample slot changed before Rename.');
     const {sessionToken,slotId}=expected;
-    const canonical=requireRenameAuthority(slotId);
     const assertIntendedOccupant=phase=>{
       assertBatchSession(sessionToken);
       if(hasPendingReplacement(slotId,sessionToken)||occupancyRevision(slotId)!==expected.revision)
@@ -89,7 +88,7 @@ export function createSampleRenameController({
         throw new Error('Sample slot changed '+phase+'.');
       return live;
     };
-    assertIntendedOccupant('before Rename');
+    const canonical=assertIntendedOccupant('before Rename');
     const name=normalizeFileName?.(value);
     if(!name)return null;
     const canDispatch=()=>{

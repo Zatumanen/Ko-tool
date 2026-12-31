@@ -1,3 +1,4 @@
+import{createSampleWriteOrigin}from './sampleWriteOrigin.js?v=20261001-1';
 import{verifySamplePcm}from './samplePcmVerification.js?v=20261001-1';
 import{
   TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,
@@ -15,7 +16,8 @@ const reportedSampleCrc=value=>{
 export function createSampleCopyController({
   sampleStore,
   getSoundsParentId,getSoundsMetadata,getActiveDeviceProfile,
-  isConnected,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,
+  isConnected,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,getDeviceRuntimeSnapshot,
+  hasPendingIdentity=()=>false,
   setMutating,setGlobalProgress,hideGlobalProgress,
   assertSlotsEmpty,refreshSoundsRuntimeMetadata,
   getFile,getFileMetadata,listDirectory,
@@ -25,6 +27,7 @@ export function createSampleCopyController({
   prepareSampleLocalMetadata,renderDeviceStats,
   deleteFile,readDevice,markDeviceUnsafe,logTechnical
 }={}){
+  const originGuard=createSampleWriteOrigin({captureBatchSession,assertBatchSession,getSoundsParentId,isConnected,getDeviceRuntimeSnapshot});
   const runCopyTransaction=operation=>typeof withFileTransaction==='function'
     ?withFileTransaction('sample copy transaction',operation,{strict:true})
     :operation({getFile,getFileMetadata,uploadSampleToSlot,getFileInfo,deleteFile,listDirectory});
@@ -66,14 +69,16 @@ export function createSampleCopyController({
     }
   };
   const copyTransfer=async(plan,sourceById,sources)=>{
-    const sessionToken=captureBatchSession();
+    const origin=originGuard.capture(),sessionToken=origin.session;
     if((sources||[]).some(item=>item.node?.isReadable!==true))
       throw new Error('One or more source samples cannot be read.');
 
-    const soundsParentId=Number(getSoundsParentId())||0;
+    const soundsParentId=origin.parentId;
     const profile=getActiveDeviceProfile();
     const created=[],verifiedCopies=new Map(),expectedAdds=new Map();
-    const revisions=new Map(plan.map(({targetId})=>[targetId,occupancyRevision(targetId)]));
+    const revisions=new Map(plan.flatMap(({sourceId,targetId})=>[[sourceId,occupancyRevision(sourceId)],[targetId,occupancyRevision(targetId)]]));
+    if(plan.some(({sourceId,targetId})=>hasPendingIdentity(sourceId)||hasPendingIdentity(targetId)))
+      throw new Error('Wait for sample identity reconciliation before COPY.');
     const finishAddExpectation=id=>{
       if(activeAddExpectations.get(id)===expectedAdds.get(id))activeAddExpectations.delete(id);
       expectedAdds.delete(id);
@@ -84,8 +89,11 @@ export function createSampleCopyController({
 
     setMutating(true);
     try{
-      return await runCopyTransaction(async fileOps=>{
+      const result=await runCopyTransaction(async fileOps=>{
+        const lease=originGuard.captureLease();
+        const assertOriginalLease=()=>{originGuard.assertOrigin(origin);originGuard.assertLease(lease);};
         try{
+      assertOriginalLease();
       await assertSlotsEmpty(plan.map(pair=>pair.targetId),fileOps);
 
       for(let index=0;index<plan.length;index++){
@@ -94,6 +102,12 @@ export function createSampleCopyController({
         const source=sourceById.get(pair.sourceId);
         const target=sampleStore.getSlot(pair.targetId);
         if(!source||!target)throw new Error('Invalid transfer plan.');
+        const assertSourceCurrent=()=>{
+          assertOriginalLease();
+          if(hasPendingIdentity(pair.sourceId)||occupancyRevision(pair.sourceId)!==revisions.get(pair.sourceId))
+            throw new CopySourceChanged('COPY source sample changed before upload; select the sample again.');
+        };
+        assertSourceCurrent();
 
         const operationLabel='COPYING';
         sampleStore.setOperation(target.id,{
@@ -114,7 +128,7 @@ export function createSampleCopyController({
         if(!bytes.byteLength)throw new Error('The device returned an empty sample.');
 
         const sourceMetadata=await fileOps.getFileMetadata(source.nodeId||source.id);
-        assertBatchSession(sessionToken);
+        assertSourceCurrent();
         // Destination PCM equality cannot detect that the dragged source was replaced while waiting.
         const intendedCrc=source.verification?.file==='verified'&&source.verification?.metadata==='verified'
           ?reportedSampleCrc(source.meta?.crc):null;
@@ -134,16 +148,30 @@ export function createSampleCopyController({
 
         const revision=revisions.get(target.id);
         const assertTargetCurrent=()=>{
-          assertBatchSession(sessionToken);
+          assertOriginalLease();
           if(occupancyRevision(target.id)!==revision)
             throw new Error('COPY destination changed before the copy could be verified. Last observed event: '+lastChange.get(target.id)+'.');
         };
         const metadataUpdate=waitForMetadataUpdate(soundsParentId);
-        assertTargetCurrent();
-        const add={name:transferName,parentId:soundsParentId,size:bytes.byteLength,seen:false};
-        expectedAdds.set(target.id,add);
-        activeAddExpectations.set(target.id,add);
-        const fileId=await fileOps.uploadSampleToSlot({
+        assertSourceCurrent();assertTargetCurrent();
+        let dispatchVeto=null,dispatchStarted=false;
+        const canDispatchObservedSamplePutInit=()=>{
+          try{
+            assertSourceCurrent();assertTargetCurrent();
+            if(dispatchStarted||hasPendingIdentity(target.id)||sampleStore.getSlot(target.id)?.file)
+              throw new Error('COPY destination changed before FILE_PUT INIT was sent.');
+            // Own ADDED is possible only once the native INIT is actually about to send.
+            const add={name:transferName,parentId:soundsParentId,size:bytes.byteLength,seen:false};
+            expectedAdds.set(target.id,add);activeAddExpectations.set(target.id,add);dispatchStarted=true;
+            return true;
+          }catch(error){dispatchVeto=error;return false;}
+        };
+        const canDispatchObservedProperty=()=>{
+          try{assertTargetCurrent();return true;}catch(error){dispatchVeto=error;return false;}
+        };
+        let fileId;
+        try{fileId=await fileOps.uploadSampleToSlot({
+          canDispatchObservedSamplePutInit,canDispatchObservedProperty,
           data:bytes,
           filename:transferName,
           // Device metadata already contains an extensionless EP sample name.
@@ -159,6 +187,7 @@ export function createSampleCopyController({
             if(!created.includes(createdId))created.push(createdId);
           },
           onProgress:(done,total)=>{
+            assertTargetCurrent();
             const local=total?done/total:0;
             const rowProgress=Math.round(local*100);
             sampleStore.setOperation(target.id,{
@@ -168,9 +197,9 @@ export function createSampleCopyController({
             });
             setGlobalProgress('COPY',((index+.35+local*.55)/plan.length)*100);
           }
-        });
+        });}catch(error){throw dispatchVeto||error;}
 
-        assertBatchSession(sessionToken);
+        assertTargetCurrent();
         await syncMetadataAfterMutation(soundsParentId,metadataUpdate,fileOps);
 
         if(Number(fileId)!==Number(target.id))
@@ -190,7 +219,7 @@ export function createSampleCopyController({
         setGlobalProgress('VERIFY',((index+.9)/plan.length)*100);
         try{
           await verifySamplePcm(fileOps,fileId,bytes,{
-            assertSession:()=>assertBatchSession(sessionToken),
+            assertSession:assertTargetCurrent,
             onProgress:(done,total)=>{
               const local=total?done/total:0;
               setGlobalProgress('VERIFY',((index+.9+local*.05)/plan.length)*100);
@@ -220,17 +249,12 @@ export function createSampleCopyController({
         if(Number(info.parentId)===soundsParentId&&Number(info.fileSize)===bytes.byteLength&&info.fileName===transferName)
           verifiedCopies.set(fileId,{revision,bytes,fileName:transferName,name:localMetadata?.name});
 
-        sampleStore.setOperation(target.id,{
-          status:'complete',
-          label:'COPIED',
-          progress:100
-        });
+        // Destination verified under the lease; UI success waits for durable journal completion.
+        sampleStore.setOperation(target.id,{status:'verifying',label:'VERIFYING',progress:100});
         setGlobalProgress('COPY',((index+.95)/plan.length)*100);
       }
 
       renderDeviceStats(getSoundsMetadata(),sampleStore.countOccupied());
-      for(const id of created)sampleStore.clearOperation(id);
-      setGlobalProgress('COPY',100);
       return{targetIds:plan.map(pair=>pair.targetId)};
         }catch(error){
       finishAllAddExpectations();
@@ -245,7 +269,7 @@ export function createSampleCopyController({
           try{
             const copy=verifiedCopies.get(id);
             const assertSameOccupant=()=>{
-              assertBatchSession(sessionToken);
+              assertOriginalLease();
               if(!copy||occupancyRevision(id)!==copy.revision)
                 throw new Error('COPY destination changed or was never verified.');
             };
@@ -269,7 +293,7 @@ export function createSampleCopyController({
             }});
             await syncMetadataAfterMutation(soundsParentId,rollbackMetadataUpdate,fileOps);
             const assertRollbackDirectory=()=>{
-              assertBatchSession(sessionToken);
+              assertOriginalLease();
               if(!soundsParentId||Number(getSoundsParentId())!==soundsParentId)
                 throw new Error('COPY cleanup could not verify the current /sounds directory.');
             };
@@ -306,6 +330,23 @@ export function createSampleCopyController({
       throw error;
         }
       });
+      // FILE operation and journal have succeeded for the verified original
+      // copies. A later observed replacement is not ours to roll back, and must
+      // not be selected or advertised as the current successful copy.
+      try{
+        originGuard.assertOrigin(origin);
+        if(plan.some(({targetId})=>occupancyRevision(targetId)!==revisions.get(targetId)))
+          throw new Error('COPY destination state changed after verified write and before completion. Review the current library; no automatic cleanup was attempted.');
+      }catch(error){
+        if(getDeviceSessionToken()===sessionToken){sampleStore.clearOperations();needsResync=true;}
+        throw error;
+      }
+      for(const id of result.targetIds){
+        sampleStore.setOperation(id,{status:'complete',label:'COPIED',progress:100});
+        sampleStore.clearOperation(id);
+      }
+      setGlobalProgress('COPY',100);
+      return result;
     }catch(error){
       if(needsResync&&isConnected()&&getDeviceSessionToken()===sessionToken){
         try{await readDevice();}
@@ -319,5 +360,5 @@ export function createSampleCopyController({
     }
   };
 
-  return{copyTransfer,assertSampleFitsAvailableMemory,observeFileEvent};
+  return{copyTransfer,assertSampleFitsAvailableMemory,observeFileEvent,observeRuntime:originGuard.observeRuntime};
 }

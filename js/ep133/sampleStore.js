@@ -268,6 +268,21 @@ export function createSampleStore(){
     emit('metadata-invalidated',{nodeId:id});
   };
 
+  // An accepted external structural notification retires the displayed
+  // occupant's authority until INFO/metadata reconciliation completes.
+  // Keep the slot occupied: it is not a free upload or transfer target.
+  const retireIdentity=nodeId=>{
+    const id=Number(nodeId),slot=slots[id-1];
+    if(!slot?.file)return;
+    forgetMetadata(slot);
+    slot.meta=null;
+    slot.verification.metadata='unknown';
+    if(slot.verification.file!=='unverified')slot.verification.file='unknown';
+    slot.node={...slot.node,isReadable:false,isWritable:false,isDeletable:false,isMovable:false,isPlayable:false};
+    projectSlot(id);
+    emit('identity-retired',{nodeId:id});
+  };
+
   const getCachedMetadata=slot=>{
     const cached=cachedForSlot(slot);
     return cached?cloneObject(cached.metadata):null;
@@ -401,7 +416,7 @@ export function createSampleStore(){
     getSoundsParentId,setSoundsParentId,getSoundsMetadata,setSoundsMetadata,mergeSoundsMetadata,
     getSoundFormats,getSoundTabs,
     replaceFiles,resetInventory,upsertFile,removeFile,
-    setMetadata,mergeMetadata,invalidateMetadata,
+    setMetadata,mergeMetadata,invalidateMetadata,retireIdentity,
     setOperation,clearOperation,clearOperations,
     setVerification,setState,moveLocal,clear
   };
