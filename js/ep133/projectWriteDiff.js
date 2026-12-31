@@ -1,4 +1,14 @@
+import{crc32Hex}from './projectRecovery.js?v=20261001-1';
 import{parseProjectArchive}from './projectArchive.js?v=20261001-1';
+
+// Bind an authoring draft to the exact archive from which it was opened.
+// Import/Restore intentionally replace a destination and do not capture this token.
+export function captureProjectEditSource(result){
+  const archive=result?.model?.sourceArchive;
+  if(!(archive instanceof Uint8Array)||!archive.length||!Number.isInteger(result.nodeId)||result.nodeId<=0||
+     !/^\d{2}$/.test(result.project))throw new Error('Refresh the saved project before editing.');
+  return Object.freeze({project:result.project,fileId:result.nodeId,size:archive.byteLength,crc32:crc32Hex(archive)});
+}
 
 const toBytes=input=>input instanceof Uint8Array?input:new Uint8Array(input||[]);
 const bytesEqual=(a,b)=>{

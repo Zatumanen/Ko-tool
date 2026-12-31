@@ -175,8 +175,14 @@ export function createProjectFilesystem({
     return{project,data,deviceInfo,profile};
   };
 
+  const staleEditorSource=()=>new Error('Project changed on device since editing began. No changes were written. Close the editor, refresh the project and reapply your edits.');
+  const assertEditorArchive=(editSource,project,destinationFid,bytes)=>{
+    if(editSource.project!==project||editSource.fileId!==destinationFid||
+       editSource.size!==bytes.byteLength||!crcEqual(editSource.crc32,crc32Hex(bytes)))throw staleEditorSource();
+  };
+
   const resolveProjectWritePreflight=async({
-    project,data,profile,requireInactive=false,expectedActiveProjectFid=null,plannedSampleSlots=[]
+    project,data,profile,requireInactive=false,expectedActiveProjectFid=null,plannedSampleSlots=[],editSource=null
   }={})=>{
     await initRead();
     const root=await listDirectory(0,'/');
@@ -197,6 +203,7 @@ export function createProjectFilesystem({
     const destination=projects.find(item=>item.fileName===`/projects/${project}`&&item.fileType==='folder');
     if(!destination)throw new Error(`EP-series project ${project} is not available.`);
     const backup=await getFile(destination.nodeId);
+    if(editSource!=null)assertEditorArchive(editSource,project,destination.nodeId,backup.data);
     if(profile.projectAuthoring)validateProjectArchive(backup.data,{profile});
     else parseProjectArchive(backup.data);
     let activeProjectBeforeWrite=null;
@@ -283,7 +290,7 @@ export function createProjectFilesystem({
     },'project reload'),'project reload',{mode:'mutation'});
 
   const previewProjectArchiveWrite=async(file,{
-    requireInactive=false,expectedActiveProjectFid=null,plannedSampleSlots=[],assertSession=null
+    requireInactive=false,expectedActiveProjectFid=null,plannedSampleSlots=[],editSource=null,assertSession=null
   }={})=>runFileOperation(async()=>{
     assertSession?.();
     assertProjectRuntimeSettled('project write preview');
@@ -291,7 +298,7 @@ export function createProjectFilesystem({
     assertSession?.();
     const preflight=await resolveProjectWritePreflight({
       project:prepared.project,data:prepared.data,profile:prepared.profile,
-      requireInactive,expectedActiveProjectFid,plannedSampleSlots
+      requireInactive,expectedActiveProjectFid,plannedSampleSlots,editSource
     });
     assertSession?.();
     const originalCrc32=crc32Hex(preflight.backup.data);
@@ -323,14 +330,14 @@ export function createProjectFilesystem({
   const uploadProjectArchive=async(file,{
     onProgress,timeout=15000,cycleReload=true,performReload=true,onBackup,
     requireInactive=false,expectedActiveProjectFid=null,
-    expectedOriginalCrc32=null,expectedCandidateCrc32=null,assertSession=null
+    expectedOriginalCrc32=null,expectedCandidateCrc32=null,editSource=null,assertSession=null
   }={})=>runFileOperation(()=>withStrictFirmwareDebugGuard(async()=>{
     assertSession?.();
     assertProjectRuntimeSettled('project write');
     const prepared=await readProjectWriteCandidate(file);
     const{project,data,deviceInfo,profile}=prepared;
     const preflight=await resolveProjectWritePreflight({
-      project,data,profile,requireInactive,expectedActiveProjectFid
+      project,data,profile,requireInactive,expectedActiveProjectFid,editSource
     });
     const{
       parent,destination,backup,sampleDependencies,activeProjectBeforeWrite,diff
@@ -407,7 +414,26 @@ export function createProjectFilesystem({
         bytes:data.byteLength,
         destinationFid:destination.nodeId
       });
-      assertSession?.(); // Last authorization check after async journaling, before FILE PUT.
+      // A local checkpoint can wait on IndexedDB. Re-read only for authoring
+      // drafts, under the same FILE lease; Restore has a separate contract.
+      assertSession?.();
+      if(editSource!=null){
+        const currentParent=await resolveProjectsDirectory();
+        assertSession?.();
+        if(currentParent.nodeId!==parent.nodeId)throw staleEditorSource();
+        const currentProjects=await listDirectory(currentParent.nodeId,'/projects');
+        assertSession?.();
+        const entry=currentProjects.find(item=>item.fileName===`/projects/${project}`&&item.fileType==='folder');
+        if(!entry||entry.nodeId!==editSource.fileId)throw staleEditorSource();
+        const current=await getFile(entry.nodeId);
+        assertSession?.();
+        assertEditorArchive(editSource,project,entry.nodeId,current.data);
+        assertProjectWriteActiveGuard({
+          destinationFid:entry.nodeId,activeProjectFid:await getActiveNode(currentParent.nodeId),
+          requireInactive,expectedActiveProjectFid
+        });
+      }
+      assertSession?.(); // Last session check before dispatch; FILE has no compare-and-swap.
       mutationAttempted=true;
       await putFile({
         data,filename:project,parentId:parent.nodeId,destinationId:destination.nodeId,

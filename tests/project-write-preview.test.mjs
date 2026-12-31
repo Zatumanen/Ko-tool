@@ -1,5 +1,6 @@
 import test from'node:test';
 import assert from'node:assert/strict';
+import{createMemoryProjectRecoveryStore}from'../js/ep133/projectRecovery.js';
 import{createProjectFilesystem}from'../js/ep133/projectFilesystem.js';
 import{patchProjectArchiveMembers}from'../js/ep133/projectArchive.js';
 
@@ -35,16 +36,18 @@ const projectFile=data=>({
   async arrayBuffer(){return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);}
 });
 
-const harness=({onProjectRead=()=>{}}={})=>{
+const harness=({onProjectRead=()=>{},atCheckpoint=null}={})=>{
   let current=tar(1);
   let putCalls=0,checkpointSaves=0;
-  const recoveryStore={
-    async saveCheckpoint(){checkpointSaves++;},
-    async updateCheckpoint(){return null;},
-    async getCheckpoint(){return null;},
-    async listCheckpoints(){return[];},
-    async deleteCheckpoint(){}
-  };
+  let sourceFid=3002,activeFid=3001,lastCheckpointId;
+  const memory=createMemoryProjectRecoveryStore();
+  const recoveryStore={...memory,async saveCheckpoint(checkpoint){
+    checkpointSaves++;lastCheckpointId=checkpoint.id;
+    await memory.saveCheckpoint(checkpoint);
+    if(atCheckpoint==='archive')current=tar(3);
+    if(atCheckpoint==='target')sourceFid=3003;
+    if(atCheckpoint==='activate')activeFid=3002;
+  }};
   const filesystem=createProjectFilesystem({
     runFileOperation:operation=>operation(),
     withStrictFirmwareDebugGuard:operation=>operation(),
@@ -59,24 +62,25 @@ const harness=({onProjectRead=()=>{}}={})=>{
       if(nodeId===1000)return[];
       if(nodeId===2000)return[
         {nodeId:3001,fileName:'/projects/01',fileType:'folder',fileSize:current.byteLength},
-        {nodeId:3002,fileName:'/projects/02',fileType:'folder',fileSize:current.byteLength}
+        {nodeId:sourceFid,fileName:'/projects/02',fileType:'folder',fileSize:current.byteLength}
       ];
       return[];
     },
     async listDeviceFiles(){return[];},
     async getFile(nodeId){
-      if(nodeId!==3002)throw new Error('unexpected getFile '+nodeId);
+      if(nodeId!==sourceFid)throw new Error('unexpected getFile '+nodeId);
       onProjectRead();
       return{name:'02',size:current.byteLength,data:current.slice()};
     },
-    async putFile(){putCalls++;},
-    async getFileMetadata(nodeId){return nodeId===2000?{active:3001}:{active:null};},
+    async putFile({data}){putCalls++;current=data.slice();},
+    async getFileMetadata(nodeId){return nodeId===2000?{active:activeFid}:{active:null};},
     async setFileMetadata(){},
     recoveryStore
   });
   return{
     filesystem,
     setCurrent:data=>{current=data.slice();},
+    current:()=>current.slice(),lastCheckpoint:()=>memory.getCheckpoint(lastCheckpointId),
     stats:()=>({putCalls,checkpointSaves})
   };
 };
@@ -138,3 +142,37 @@ test('project Restore writer refuses changed approved session after its queued p
   assert.deepEqual(h.stats(),{putCalls:0,checkpointSaves:0},
     'stale Restore must create no checkpoint or send FILE PUT');
 });
+
+test('editor source must still identify the same project and archive both before and after preview',async()=>{
+  const h=harness(),file=projectFile(tar(2));
+  const baseline=await h.filesystem.previewProjectArchiveWrite(file,{requireInactive:true});
+  const editSource={project:baseline.project,fileId:baseline.fileId,
+    size:baseline.original.size,crc32:baseline.original.crc32};
+  for(const stale of [{...editSource,fileId:baseline.fileId+1},{...editSource,project:'03'},
+      {...editSource,size:baseline.original.size-1},{...editSource,crc32:'different'}]){
+    await assert.rejects(h.filesystem.previewProjectArchiveWrite(file,{requireInactive:true,editSource:stale}),
+      /project changed on device since editing began/i);
+    await assert.rejects(h.filesystem.uploadProjectArchive(file,{requireInactive:true,editSource:stale,
+      expectedOriginalCrc32:baseline.original.crc32,expectedCandidateCrc32:baseline.candidate.crc32}),
+      /project changed on device since editing began/i);
+    assert.deepEqual(h.stats(),{putCalls:0,checkpointSaves:0});
+  }
+  const matching=await h.filesystem.previewProjectArchiveWrite(file,{requireInactive:true,editSource});
+  assert.equal(matching.original.crc32,baseline.original.crc32);
+});
+
+for(const atCheckpoint of ['archive','target','activate']){
+  test('editor refuses a changed '+atCheckpoint+' after checkpoint without writing or rolling back',async()=>{
+    const h=harness({atCheckpoint}),file=projectFile(tar(2));
+    const baseline=await h.filesystem.previewProjectArchiveWrite(file,{requireInactive:true});
+    const editSource={project:baseline.project,fileId:baseline.fileId,
+      size:baseline.original.size,crc32:baseline.original.crc32};
+    await assert.rejects(h.filesystem.uploadProjectArchive(file,{
+      requireInactive:true,performReload:false,editSource,
+      expectedOriginalCrc32:baseline.original.crc32,expectedCandidateCrc32:baseline.candidate.crc32
+    }),/project changed on device since editing began|currently active/i);
+    assert.deepEqual(h.stats(),{putCalls:0,checkpointSaves:1});
+    assert.deepEqual(h.current(),tar(atCheckpoint==='archive'?3:1));
+    assert.equal((await h.lastCheckpoint()).status,'aborted');
+  });
+}

@@ -2,7 +2,7 @@ import{
   SEQUENCER_GRID_TICKS,SEQUENCER_GRID_STEPS,
   getProjectSequencerAvailability,createProjectSequencerSession,summarizeSequencerPattern
 }from '../projectSequencerUi.js?v=20261001-1';
-import{formatProjectWriteDiffPreview}from '../projectWriteDiff.js?v=20261001-1';
+import{captureProjectEditSource,formatProjectWriteDiffPreview}from '../projectWriteDiff.js?v=20261001-1';
 
 const GROUPS=['A','B','C','D'];
 const FADER_PARAMS=['LVL','PTC','TIM','LPF','HPF','FX','ATK','REL','PAN','TUNE','VEL','MOD'];
@@ -38,6 +38,7 @@ export function createProjectSequencerController({
     typeof captureBatchSession!=='function'||typeof assertBatchSession!=='function')
     throw new TypeError('Sequencer UI dependencies are incomplete.');
 
+  let openedEdit=null;
   let result=null;
   let session=null;
   let selectedPattern=null;
@@ -273,6 +274,7 @@ export function createProjectSequencerController({
   };
 
   const setProject=next=>{
+    openedEdit=null;
     result=next||null;
     session=null;selectedPattern=null;page=0;
     updateAvailability();
@@ -283,6 +285,7 @@ export function createProjectSequencerController({
   const open=()=>{
     const availability=updateAvailability();
     if(!availability.enabled)throw new Error(availability.reason+'.');
+    openedEdit={source:captureProjectEditSource(result),session:captureBatchSession()};
     session=createProjectSequencerSession(result);
     selectedPattern=session.listPatterns()[0]?.id||null;
     page=0;
@@ -296,6 +299,7 @@ export function createProjectSequencerController({
   };
   const close=()=>{
     if(busy)return;
+    openedEdit=null;
     dialog.hidden=true;session=null;selectedPattern=null;page=0;
   };
 
@@ -377,14 +381,18 @@ export function createProjectSequencerController({
     if(!built.changed)return;
     setBusy(true);setGlobalProgress('SEQUENCER PREVIEW',10);
     try{
-      const originSession=captureBatchSession();
-      const assertSession=()=>assertBatchSession(originSession);
+      const edit=openedEdit;
+      const assertSession=()=>{
+        assertBatchSession(edit?.session);
+        if(!edit||openedEdit!==edit)throw new Error('Project editor selection changed; write cancelled.');
+      };
+      assertSession();
       const project=result.project;
       if(typeof uploadProjectArchive.preview!=='function')
         throw new Error('Project write diff preview is unavailable.');
       const file=projectFile(project,built.archive);
       assertSession();
-      const preview=await uploadProjectArchive.preview(file,{requireInactive:true,assertSession});
+      const preview=await uploadProjectArchive.preview(file,{requireInactive:true,editSource:edit.source,assertSession});
       assertSession();
       setGlobalProgress('SEQUENCER DIFF',24);
       const ok=await confirmAction(
@@ -396,7 +404,7 @@ export function createProjectSequencerController({
       setGlobalProgress('SEQUENCER WRITE',42);
       await uploadProjectArchive(file,{
         requireInactive:true,
-        performReload:false,assertSession,
+        performReload:false,editSource:edit.source,assertSession,
         expectedOriginalCrc32:preview.original.crc32,
         expectedCandidateCrc32:preview.candidate.crc32
       });
