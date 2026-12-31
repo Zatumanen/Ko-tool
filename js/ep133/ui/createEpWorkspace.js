@@ -113,9 +113,13 @@ export function createEpWorkspace({
   };
   const reportError=(message,error)=>{
     logTechnical(message,error);
-    // A persisted sample blocker prevents normal bootstrap and project reads.
-    // Keep Recovery reachable instead of covering its button with a retry dialog.
-    if(runtimeSnapshot?.status==='recovery-required'&&runtimeSnapshot.recovery?.transaction?.source==='sample'&&
+    // An unresolved journal or a failed local recovery scan intentionally
+    // prevents normal bootstrap and project reads. Keep local Recovery
+    // reachable instead of covering it with a misleading retry dialog.
+    const recoveryReadBlocked=runtimeSnapshot?.status==='recovery-required'||
+      (runtimeSnapshot?.status==='blocked'&&runtimeSnapshot.recovery?.hydrated===false&&
+        String(runtimeSnapshot.safety?.reason||'').startsWith('Local recovery scan failed'));
+    if(recoveryReadBlocked&&
       (message==='COULD NOT READ EP SAMPLE LIBRARY.'||message==='COULD NOT READ PROJECTS.')){
       setLibraryStaleAfterCopy(true);
       return;
@@ -133,9 +137,20 @@ export function createEpWorkspace({
     getDeviceProfile:getEpDeviceProfile
   });
   let libraryStaleAfterCopy=false;
-  const copyStaleStatus=()=>runtimeSnapshot?.status==='recovery-required'
-    ?'SAMPLE LIBRARY STALE · RECOVERY REQUIRED · PROJECTS → RECOVERY → VERIFY DEVICE STATE'
-    :'SAMPLE LIBRARY STALE · RECONNECT TO REFRESH';
+  const copyStaleStatus=()=>{
+    if(runtimeSnapshot?.status==='blocked'&&runtimeSnapshot.recovery?.hydrated===false&&
+      String(runtimeSnapshot.safety?.reason||'').startsWith('Local recovery scan failed'))
+      return 'SAMPLE LIBRARY STALE · KEEP JOURNALS · WRITES BLOCKED · PROJECTS → RECOVERY';
+    if(runtimeSnapshot?.status==='recovery-required'){
+      if(runtimeSnapshot.recovery?.hydrated===true&&runtimeSnapshot.connection?.device?.recoveryProofAvailable===true&&
+        runtimeSnapshot.recovery?.transaction?.source==='sample')
+        return 'SAMPLE LIBRARY STALE · RECOVERY REQUIRED · PROJECTS → RECOVERY → VERIFY DEVICE STATE';
+      if(runtimeSnapshot.recovery?.transaction?.source==='project')
+        return 'SAMPLE LIBRARY STALE · KEEP CHECKPOINT · PROJECTS → RECOVERY';
+      return 'SAMPLE LIBRARY STALE · KEEP JOURNALS · WRITES BLOCKED · PROJECTS → RECOVERY';
+    }
+    return 'SAMPLE LIBRARY STALE · RECONNECT TO REFRESH';
+  };
   const setStatus=text=>deviceView.setStatus(libraryStaleAfterCopy?copyStaleStatus():text);
   const setLibraryStaleAfterCopy=value=>{
     const enteringStale=value&&!libraryStaleAfterCopy;
@@ -194,7 +209,7 @@ export function createEpWorkspace({
       runtimeReady()&&!legacyConnectionUnsafe);
   };
   const updateMutationAvailability=()=>{
-    memory?.setMutationsEnabled?.(!!(runtimeReady()&&synchronized&&!metadataHydrating&&!mutating));
+    memory?.setMutationsEnabled?.(!!(runtimeReady()&&runtimeSnapshot?.connection?.device?.recoveryProofAvailable===true&&synchronized&&!metadataHydrating&&!mutating));
     updatePadReadAvailability();
   };
   const setMutating=value=>{

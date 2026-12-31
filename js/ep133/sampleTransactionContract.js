@@ -1,4 +1,5 @@
 import{assertSampleSlot}from './coreContracts.js?v=20261008-1';
+export const BACKUP_SAMPLE_RESTORE_LABEL='backup sample restore';
 export const SAMPLE_TRANSACTION_PHASES=Object.freeze(['PRECHECK','MUTATE','RECOVERY','FINALIZE']);
 export const SAMPLE_TRANSACTION_EVENT_STATUS=Object.freeze(['started','completed','failed']);
 export const SAMPLE_TRANSACTION_OUTCOMES=Object.freeze(['succeeded','failed','rolled-back','requires-recovery','acknowledged']);

@@ -1,24 +1,13 @@
 import{hashDeviceIdentity}from './projectRecovery.js?v=20261001-1';
+import{assertRecoveryIdentityMatch}from './recoveryIdentityProof.js';
 import{
   collectSampleTransactionEvidence,classifySampleTransactionResidualState
 }from './sampleTransactionContract.js?v=20261008-1';
 
-const firmwareOf=device=>String(device?.metadata?.os_version||device?.metadata?.sw_version||device?.firmware||'');
-
 export function assertSampleRecoveryDevice(transaction,device){
   if(!device)throw new Error('Connect the EP-series device before verifying sample recovery.');
-  const expected=transaction?.device||{};
-  if(!expected.identityHash)throw new Error('Sample recovery journal device identity is missing. Verification is unavailable; recovery remains unresolved.');
-  const identityHash=hashDeviceIdentity(device);
-  const sku=String(device?.sku||'').toUpperCase();
-  const firmware=firmwareOf(device);
-  if(expected.identityHash&&String(expected.identityHash)!==identityHash)
-    throw new Error('Sample recovery belongs to a different EP-series device.');
-  if(expected.sku&&String(expected.sku).toUpperCase()!==sku)
-    throw new Error('Sample recovery SKU does not match the connected EP-series device.');
-  if(expected.firmware&&String(expected.firmware)!==firmware)
-    throw new Error('Sample recovery firmware does not match the connected EP-series device.');
-  return Object.freeze({identityHash,sku,firmware});
+  const proof=assertRecoveryIdentityMatch(transaction?.device,device,'Sample recovery journal');
+  return Object.freeze({identityHash:hashDeviceIdentity(device),sku:proof.sku,firmware:proof.firmware});
 }
 
 export function getSampleRecoveryAffectedSlots(transaction){

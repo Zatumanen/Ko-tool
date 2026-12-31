@@ -1,3 +1,5 @@
+import{proofDevice}from './helpers/recovery-proof.mjs';
+const fixtureDevice=await proofDevice({sku:'TE032AS002',metadata:{serialNumber:'raw-secret',os_version:'2.5.1'}});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createMemorySampleRecoveryStore}from '../js/ep133/sampleRecovery.js';
@@ -7,7 +9,7 @@ test('sample journal sanitizes nested binary and serial fields from event detail
   const store=createMemorySampleRecoveryStore();
   const journal=createSampleTransactionJournal({
     recoveryStore:store,
-    getConnectedDeviceInfo:()=>({sku:'TE032AS002',metadata:{serialNumber:'raw-secret'}})
+    getConnectedDeviceInfo:()=>fixtureDevice
   });
   const tx=await journal.begin({operation:'upload',detail:{nested:{serial:'hidden',data:new Uint8Array([9,8,7])}}});
   await journal.completePhase(tx.id,'PRECHECK',{nested:{serialNumber:'hidden-2',bytes:new Uint8Array([1])}});

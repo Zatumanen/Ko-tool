@@ -339,7 +339,7 @@
     emitLater(debugFrame('err e2e strict mutation'),0);
     return true;
   };
-  let greetBaseSku=sku;
+  let greetBaseSku=sku,greetSerial=serial;
   let ignoreNextMetadataSet=false,rejectNextMetadataSet=false;
   const onRequest=request=>{
     requestCount++;
@@ -350,7 +350,7 @@
       raw:[...(request.raw||[])]
     });
     if(request.command===GREET){
-      emitLater(response(request,enc.encode(`base_sku:${greetBaseSku};os_version:${osVersion};serial:${serial};`)));return;
+      emitLater(response(request,enc.encode(`base_sku:${greetBaseSku};os_version:${osVersion};serial:${greetSerial};`)));return;
     }
     if(request.command!==FILE){emitLater(response(request));return;}
     if(maybeDebug(request)){emitLater(response(request),5);return;}
@@ -528,6 +528,7 @@
     releasePlayback:()=>{const reply=heldPlayback;heldPlayback=null;reply?.();},
     setSampleTabs:(value,{announce=false}={})=>{sampleTabs=value;if(announce)emitMetadata(1000);},
     setGreetBaseSku:value=>{greetBaseSku=value;},
+    setGreetSerial:value=>{greetSerial=value;},
     addForeignMidiInput(){foreignInput=new Input();foreignInput.id='foreign-private-port';access.inputs.set(foreignInput.id,foreignInput);},
     emitMidi:(data,timeStamp=performance.now())=>input.emit(Uint8Array.from(data),timeStamp),
     emitForeignMidi:(data,timeStamp=performance.now())=>foreignInput?.emit(Uint8Array.from(data),timeStamp),

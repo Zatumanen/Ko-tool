@@ -1,3 +1,4 @@
+import{BACKUP_SAMPLE_RESTORE_LABEL}from '../sampleTransactionContract.js?v=20261008-1';
 import{
   createEpBackupBundle,readEpBackupBundleFile,buildBundleProjectRestorePlan
 }from '../backupBundle.js?v=20261001-1';
@@ -8,6 +9,8 @@ import{stageOfficialPakRestoreReadOnly}from '../officialPakRestoreStaging.js?v=2
 import{buildOfficialPakPreviewPlan}from '../officialPakPreviewPlan.js?v=20261114-1';
 import{preflightProjectSampleDependencies,validateProjectArchive}from '../projectArchive.js?v=20261001-1';
 import{crc32Hex,isDeletableProjectRecovery}from '../projectRecovery.js?v=20261001-1';
+import{classifyRecoveryDevice}from '../recoveryIdentityProof.js';
+import{unresolvedProject}from '../recoveryJournalStatus.js';
 
 import{
   TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,
@@ -24,6 +27,12 @@ const safeProject=value=>{
   return project;
 };
 const pad=value=>String(value).padStart(3,'0');
+const disputedProjectStatus=record=>unresolvedProject(record)&&
+  !['requires-recovery','rollback-failed','candidate-written'].includes(String(record?.status||''));
+const projectRecoveryDisplayStatus=record=>disputedProjectStatus(record)
+  ?'RECOVERY REQUIRED':String(record?.status||'unknown').toUpperCase();
+const projectCheckpointRestorable=(record,binding)=>binding==='matched'&&!disputedProjectStatus(record)&&
+  ['requires-recovery','rollback-failed','verified','rolled-back','candidate-written'].includes(String(record?.status||''));
 class BackupCancelledError extends Error{
   constructor(){super('Backup cancelled by user');this.name='BackupCancelledError';}
 }
@@ -88,7 +97,6 @@ export function createBackupRestoreController({
   prepareSampleTransferMetadata,
   readDevice=async()=>{},
   refreshProjects=async()=>{},
-  markDeviceUnsafe=()=>{},
   confirmAction=async()=>true,
   setStatus=()=>{},setGlobalProgress=()=>{},hideGlobalProgress=()=>{},
   reportError=()=>{},saveBlob=defaultSaveBlob
@@ -821,14 +829,14 @@ export function createBackupRestoreController({
     }
   };
 
-  const restoreSamples=async(plan,sessionToken)=>{
+  const restoreSamples=async(plan,sessionToken,approvedPlan)=>{
     assertBatchSession(sessionToken);
     if(!plan.restore.length)return[];
     const profile=getActiveDeviceProfile();
     if(!profile?.sampleTransfers)throw new Error('Sample restore is not hardware-verified for this device firmware.');
-    const created=[];
+    const possibleSlots=new Set();
     try{
-      await withFileTransaction('backup sample restore',async fileOps=>{
+      const operation=async fileOps=>{
         assertBatchSession(sessionToken);
         const root=await fileOps.listDirectory(0,'/');
         const sounds=root.find(item=>item.fileName==='/sounds'&&item.fileType==='folder');
@@ -846,7 +854,8 @@ export function createBackupRestoreController({
             allowedPlayModes:profile.playModes,
             allowedBarValues:profile.sampleBars?.writeValues
           });
-          let createdId=null;
+          // PUT may complete even when its reply is lost. Slot IDs are not proof of ownership.
+          possibleSlots.add(item.slot);
           const fileId=await fileOps.uploadSampleToSlot({
             data:sample.data,
             filename:sample.name||('sample-'+pad(item.slot)),
@@ -860,13 +869,12 @@ export function createBackupRestoreController({
             allowedBarValues:profile.sampleBars?.writeValues,
             barWriteMode:profile.sampleBars?.authoring?'verified':'omit',
             onCreated:id=>{
-              createdId=Number(id)||item.slot;
-              if(!created.includes(createdId))created.push(createdId);
+              const reported=Number(id);
+              if(Number.isInteger(reported)&&reported>0)possibleSlots.add(reported);
             }
           });
           assertBatchSession(sessionToken);
           if(Number(fileId)!==item.slot)throw new Error('Sample restore wrote an unexpected slot.');
-          if(!created.includes(createdId||item.slot))created.push(createdId||item.slot);
           const readback=await fileOps.getFile(item.slot);
           if(crc32Hex(readback.data)!==String(sample.crc32))
             throw new Error('Sample restore readback checksum mismatch for '+pad(item.slot)+'.');
@@ -877,33 +885,18 @@ export function createBackupRestoreController({
               throw new Error('Sample restore metadata mismatch for '+pad(item.slot)+' '+key+'.');
           }
         }
-      },{strict:true});
-      return created;
+      };
+      // Attach only the originating Restore approval; the general FILE transaction API stays unchanged.
+      Object.defineProperty(operation,'assertRestoreSession',{value:()=>assertBatchSession(sessionToken)});
+      await withFileTransaction(BACKUP_SAMPLE_RESTORE_LABEL,operation,{strict:true});
+      return [...possibleSlots];
     }catch(error){
-      if(created.length){
-        try{
-          assertBatchSession(sessionToken); // Never roll back on a replacement EP.
-          await withFileTransaction('backup sample restore rollback',async fileOps=>{
-            assertBatchSession(sessionToken);
-            for(const slot of [...created].reverse()){
-              assertBatchSession(sessionToken);
-              await fileOps.deleteFile(slot);
-            }
-            const root=await fileOps.listDirectory(0,'/');
-            const sounds=root.find(item=>item.fileName==='/sounds'&&item.fileType==='folder');
-            const remaining=sounds?await fileOps.listDirectory(sounds.nodeId,'/sounds'):[];
-            const occupied=new Set(remaining.map(item=>Number(item.nodeId)));
-            const failed=created.filter(slot=>occupied.has(slot));
-            if(failed.length)throw new Error('Rollback left sample slot(s): '+failed.map(pad).join(', '));
-          },{strict:true});
-        }catch(rollbackError){
-          // Do not mark a replacement device unsafe for a prior device's rollback.
-          try{assertBatchSession(sessionToken);markDeviceUnsafe('Sample restore rollback failed: '+String(rollbackError?.message||rollbackError));}
-          catch{}
-          error.rollbackError=rollbackError;
-        }
-      }
-      throw error;
+      if(!possibleSlots.size)throw error;
+      // Preserve current occupants, even on the same EP. Do not retry or clean up by slot number.
+      const slots=[...possibleSlots].map(pad).join(', ');
+      const reason='Sample restore interrupted. Check slot(s) '+slots+' on the original EP; no automatic deletion or retry.';
+      if(restorePlan===approvedPlan)invalidateRestorePreflight();
+      throw new Error(String(error?.message||error)+' '+reason,{cause:error});
     }
   };
 
@@ -939,7 +932,7 @@ export function createBackupRestoreController({
           requireInactive:true,plannedSampleSlots:latest.restore.map(item=>item.slot),assertSession
         }):null;
         assertSession();
-        const addedSamples=await restoreSamples(latest,sessionToken);
+        const addedSamples=await restoreSamples(latest,sessionToken,approvedPlan);
         try{
           assertSession();
           setDialogProgress('RESTORE PROJECT P'+project,78);
@@ -1000,7 +993,7 @@ export function createBackupRestoreController({
       '<button type="button" class="ep-recovery-row'+(record.id===selectedRecoveryId?' selected':'')+
       '" data-recovery-id="'+escapeHtml(record.id)+'">'+
       '<span>P'+escapeHtml(record.project?.number||'??')+'</span>'+
-      '<b>'+escapeHtml(String(record.status||'unknown').toUpperCase())+'</b>'+
+      '<b>'+escapeHtml(projectRecoveryDisplayStatus(record))+'</b>'+
       '<small>'+escapeHtml(String(record.updatedAt||record.createdAt||'').replace('T',' ').slice(0,19))+'</small></button>'
     ).join('');
     recoveryList.querySelectorAll('[data-recovery-id]').forEach(button=>{
@@ -1020,21 +1013,26 @@ export function createBackupRestoreController({
       return;
     }
     const journal=Array.isArray(record.journal)?record.journal:[];
+    const binding=classifyRecoveryDevice(record.device,getConnectedDeviceInfo());
     recoveryDetail.innerHTML=[
       '<div class="ep-recovery-head"><strong>P',escapeHtml(record.project?.number||'??'),'</strong><b>',
-      escapeHtml(String(record.status||'unknown').toUpperCase()),'</b></div>',
+      escapeHtml(projectRecoveryDisplayStatus(record)),'</b></div>',
       '<div class="ep-backup-plan-row"><span>TRANSACTION</span><b>',escapeHtml(String(record.transactionStatus||'pending').toUpperCase()),'</b></div>',
       '<div class="ep-backup-plan-row"><span>CURRENT PHASE</span><b>',escapeHtml(record.currentPhase||'—'),'</b></div>',
       '<div class="ep-backup-plan-row"><span>FAILURE PHASE</span><b>',escapeHtml(record.failurePhase||'—'),'</b></div>',
       '<div class="ep-backup-plan-row"><span>ORIGINAL CRC32</span><b>',escapeHtml(record.original?.crc32||'—'),'</b></div>',
+      binding==='matched'?'':'<div class="ep-backup-empty">LOCAL CHECKPOINT · DEVICE IDENTITY NOT PROVEN FOR RESTORE. ORIGINAL TAR CAN STILL BE DOWNLOADED.</div>',
+      unresolvedProject(record)&&(disputedProjectStatus(record)||binding!=='matched')
+        ?'<div class="ep-backup-empty">RECOVERY REQUIRED · '+
+          (disputedProjectStatus(record)?'STORED STATUS DOES NOT PROVE COMPLETION. ':'')+
+          'KEEP THE CHECKPOINT AND REQUEST MANUAL RECOVERY REVIEW. DO NOT RETRY WRITES.</div>':'',
       '<div class="ep-recovery-journal">',
       journal.map(event=>'<div><span>'+event.sequence+'</span><b>'+escapeHtml(event.phase)+'</b><em>'+escapeHtml(event.status)+'</em></div>').join('')||
         '<div class="ep-backup-empty">NO JOURNAL EVENTS</div>',
       '</div>'
     ].join('');
-    const restorable=['requires-recovery','rollback-failed','verified','rolled-back','candidate-written'].includes(String(record.status||''));
     const deletable=isDeletableProjectRecovery(record);
-    setBaseDisabled(recoveryRestoreButton,!restorable);
+    setBaseDisabled(recoveryRestoreButton,!projectCheckpointRestorable(record,binding));
     setBaseDisabled(recoveryDownloadButton,!record.original?.data);
     setBaseDisabled(recoveryDeleteButton,!deletable);
   };
@@ -1057,7 +1055,7 @@ export function createBackupRestoreController({
     };
     const record=await getProjectRecoveryCheckpoint(checkpointId);
     assertIntent();
-    if(!record)return;
+    if(!projectCheckpointRestorable(record,classifyRecoveryDevice(record?.device,getConnectedDeviceInfo())))return;
     const ok=await confirmAction(
       'Restore original P'+record.project?.number+' from this recovery checkpoint? A new recovery checkpoint will be created before writing.'
     );

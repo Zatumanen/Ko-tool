@@ -145,6 +145,7 @@ export function createMyEpWorkspaceState({
       }),
       coordinator:Object.freeze({
         state:coordinatorState||'idle',
+        recoveryIdentityReadOnly:connected&&input?.connection?.device?.recoveryProofAvailable!==true,
         recoveryScanFailed:connected&&safetyStatus==='blocked'&&input?.recovery?.hydrated===false&&String(input?.safety?.reason||'').startsWith('Local recovery scan failed'),
         active:normalizeActiveOperation(input?.operation?.active,operationPhase),
         externalInterference:normalizeExternalInterference(input?.externalInterference)

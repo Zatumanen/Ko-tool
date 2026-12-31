@@ -89,6 +89,7 @@ export function createFakeEpMidi({
   baseSku=sku,
   osVersion='2.5.1',
   serial='FAKE-EP-0001',
+  greetRawBytes=null,
   identityCode=null,
   onRequest=null
 }={}){
@@ -116,7 +117,7 @@ export function createFakeEpMidi({
 
   const handleRequest=async request=>{
     if(request.command===TE_SYSEX_GREET){
-      const payload=new TextEncoder().encode(
+      const payload=greetRawBytes?new Uint8Array(greetRawBytes):new TextEncoder().encode(
         `base_sku:${baseSku};os_version:${osVersion};serial:${serial};`
       );
       emitLater(responseFrame(request,{identityCode:resolvedIdentityCode,payload}));

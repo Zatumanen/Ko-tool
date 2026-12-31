@@ -1,11 +1,15 @@
 import{assertSampleSlot,assertSampleTransactionStatus}from './coreContracts.js?v=20261008-1';
 import{hashDeviceIdentity}from './projectRecovery.js?v=20261001-1';
+import{copyRecoveryIdentityProof}from './recoveryIdentityProof.js';
+import{unresolvedSample}from './recoveryJournalStatus.js';
 
 const DB_NAME='speeduppercut-sample-recovery';
 const DB_VERSION=1;
 const STORE_NAME='transactions';
 const MAX_RESOLVED_TRANSACTIONS=32;
 const RESOLVED_STATUSES=new Set(['succeeded','failed','rolled-back']);
+const canPruneResolved=record=>RESOLVED_STATUSES.has(record?.status)&&!unresolvedSample(record);
+const unresolvedDeletionError=()=>new Error('Unresolved recovery transactions cannot be deleted.');
 
 const safeTimestamp=value=>{
   const time=value instanceof Date?value:new Date(value||Date.now());
@@ -55,9 +59,10 @@ export function createSampleRecoveryTransaction({
   const sku=String(device?.sku||'').toUpperCase();
   const firmware=String(device?.metadata?.os_version||device?.metadata?.sw_version||'');
   const identityHash=hashDeviceIdentity(device||{});
+  const identityProof=copyRecoveryIdentityProof(device);
   const timestamp=safeTimestamp(createdAt);
   const normalizedSlots=(Array.isArray(slots)?slots:[]).map(normalizeSlot).filter(Boolean);
-  const id=['sample-transaction',identityHash,normalizedOperation,timestamp].join(':');
+  const id=['sample-transaction',identityProof?.bindingDigest||identityHash,normalizedOperation,timestamp].join(':');
   return Object.freeze({
     id,
     status:'pending',
@@ -66,7 +71,7 @@ export function createSampleRecoveryTransaction({
     label:String(label||normalizedOperation).slice(0,200),
     createdAt:timestamp,
     updatedAt:timestamp,
-    device:Object.freeze({sku,firmware,identityHash}),
+    device:Object.freeze({sku,firmware,identityHash,...(identityProof?{identityProof}:{})}),
     slots:Object.freeze(normalizedSlots.map(slot=>Object.freeze({...slot}))),
     detail:detail==null?null:sanitizeValue(detail),
     currentPhase:null,
@@ -84,7 +89,7 @@ const assertTransactionPatch=patch=>{
 
 const cloneTransaction=transaction=>transaction?{
   ...transaction,
-  device:{...(transaction.device||{})},
+  device:{...(transaction.device||{}),...(transaction.device?.identityProof&&typeof transaction.device.identityProof==='object'?{identityProof:structuredClone(transaction.device.identityProof)}:{})},
   slots:Array.isArray(transaction.slots)?transaction.slots.map(slot=>({...slot})):[],
   detail:transaction.detail&&typeof transaction.detail==='object'
     ?JSON.parse(JSON.stringify(transaction.detail)):transaction.detail??null,
@@ -108,7 +113,7 @@ const createRecordStore=({persistent=false}={})=>{
       records.set(saved.id,saved);
       return cloneTransaction(saved);
     },
-    async updateTransaction(id,patch={}){
+    async updateTransaction(id,patch={}, {assertBeforePersist}={}){
       assertTransactionPatch(patch);
       const key=String(id||'');
       const current=records.get(key);
@@ -118,6 +123,7 @@ const createRecordStore=({persistent=false}={})=>{
         id:current.id,device:current.device,slots:current.slots,
         updatedAt:safeTimestamp(patch.updatedAt||new Date())
       };
+      assertBeforePersist?.();
       records.set(key,next);
       return cloneTransaction(next);
     },
@@ -126,7 +132,11 @@ const createRecordStore=({persistent=false}={})=>{
       return[...records.values()].map(cloneTransaction)
         .sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
     },
-    async deleteTransaction(id){return records.delete(String(id||''));}
+    async deleteTransaction(id){
+      const key=String(id||''),record=records.get(key);
+      if(unresolvedSample(record))throw unresolvedDeletionError();
+      return records.delete(key);
+    }
   };
   return Object.freeze(api);
 };
@@ -166,12 +176,31 @@ export function createBrowserSampleRecoveryStore({
     return dbPromise;
   };
 
-  const put=async transaction=>{
+  const put=async(transaction,{assertBeforePersist,subscribeInvalidation}={})=>{
     const db=await openDb();
+    assertBeforePersist?.(); // Recheck after the last storage await, before scheduling the write.
     const tx=db.transaction(STORE_NAME,'readwrite');
-    tx.objectStore(STORE_NAME).put(cloneTransaction(transaction));
-    await transactionDone(tx);
-    return cloneTransaction(transaction);
+    const completion=transactionDone(tx);
+    let invalidated,unsubscribe=()=>{};
+    try{
+      if(subscribeInvalidation){
+        unsubscribe=subscribeInvalidation(error=>{
+          if(invalidated)return;
+          invalidated=error;
+          // An admitted review may still be pending in IndexedDB. Abort if possible.
+          // If commit already started/completed, abort can fail; never roll back a later writer.
+          try{tx.abort();}catch{}
+        });
+        assertBeforePersist?.();
+      }
+      tx.objectStore(STORE_NAME).put(cloneTransaction(transaction));
+      await completion;
+      return cloneTransaction(transaction);
+    }catch(error){
+      try{tx.abort();}catch{}
+      await completion.catch(()=>{}); // Consume abort before returning an actual rejection.
+      throw invalidated||error;
+    }finally{unsubscribe();}
   };
 
   const get=async id=>{
@@ -196,24 +225,37 @@ export function createBrowserSampleRecoveryStore({
     });
   };
 
-  const remove=async id=>{
+  const remove=async(id,{prune=false}={})=>{
     const db=await openDb();
-    const tx=db.transaction(STORE_NAME,'readwrite');
-    tx.objectStore(STORE_NAME).delete(String(id||''));
-    await transactionDone(tx);
-    return true;
+    const tx=db.transaction(STORE_NAME,'readwrite'),completion=transactionDone(tx);
+    const store=tx.objectStore(STORE_NAME),key=String(id||'');
+    let removed=false,denied=false;
+    const request=store.get(key);
+    request.addEventListener('success',()=>{
+      const record=request.result;
+      if(!record)return;
+      if(prune?!canPruneResolved(record):unresolvedSample(record)){
+        denied=!prune;
+        return;
+      }
+      store.delete(key);
+      removed=true;
+    },{once:true});
+    await completion;
+    if(denied)throw unresolvedDeletionError();
+    return removed;
   };
 
   const pruneResolved=async()=>{
-    const resolved=(await list()).filter(item=>RESOLVED_STATUSES.has(item.status));
+    const resolved=(await list()).filter(canPruneResolved);
     const keep=Math.max(0,Number(maxResolved)||0);
-    for(const item of resolved.slice(keep))await remove(item.id);
+    for(const item of resolved.slice(keep))await remove(item.id,{prune:true});
   };
 
   return Object.freeze({
     persistent:true,
     async saveTransaction(transaction){return put({...cloneTransaction(transaction),status:'pending',transactionStatus:'pending'});},
-    async updateTransaction(id,patch={}){
+    async updateTransaction(id,patch={}, {assertBeforePersist,subscribeInvalidation}={}){
       assertTransactionPatch(patch);
       const current=await get(id);
       if(!current)throw new Error('Sample recovery transaction was not found: '+String(id||''));
@@ -222,8 +264,13 @@ export function createBrowserSampleRecoveryStore({
         id:current.id,device:current.device,slots:current.slots,
         updatedAt:safeTimestamp(patch.updatedAt||new Date())
       };
-      const saved=await put(next);
-      if(RESOLVED_STATUSES.has(saved.status))await pruneResolved();
+      const saved=await put(next,{assertBeforePersist,subscribeInvalidation});
+      if(canPruneResolved(saved)){
+        // An already committed explicit review belongs to its original lease.
+        // Do not start extra journal pruning if that lease was invalidated meanwhile.
+        try{assertBeforePersist?.();}catch{return saved;}
+        await pruneResolved();
+      }
       return saved;
     },
     getTransaction:get,

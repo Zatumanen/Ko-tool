@@ -1,14 +1,16 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createDeviceRuntimeState}from '../js/ep133/deviceRuntimeState.js';
 import{DEVICE_OPERATION_PHASE,createDeviceOperationCoordinator}from '../js/ep133/deviceOperationCoordinator.js';
 
-const device={sku:'TE032AS001',firmware:'2.5.1',deviceKey:'ep-test',identityVerified:true};
+const identity=runtimeIdentity(await proofDevice({sku:'TE032AS001',metadata:{serial:'SYNTHETIC-COORDINATOR',os_version:'2.5.1'}}));
+const device={sku:'TE032AS001',firmware:'2.5.1',deviceKey:'ep-test',identityVerified:true,recoveryProofAvailable:true};
 const readyRuntime=()=>{
   const runtime=createDeviceRuntimeState({now:()=>100});
   runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
   runtime.dispatch({type:'CONNECT_STARTED'});
-  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:0,device});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:0,device,recoveryIdentity:identity});
   runtime.dispatch({type:'RECOVERY_SCAN_COMPLETED',connectionEpoch:0});
   return runtime;
 };

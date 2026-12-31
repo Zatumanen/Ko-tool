@@ -1,6 +1,7 @@
 import{assertSampleTransactionStatus}from './coreContracts.js?v=20261008-1';
 import{createSampleRecoveryTransaction}from './sampleRecovery.js?v=20261001-1';
 import{serializeEpError}from './errors.js?v=20261001-1';
+import{requireLiveRecoveryIdentityProof}from './recoveryIdentityProof.js';
 import{
   SAMPLE_TRANSACTION_PHASES,SAMPLE_TRANSACTION_EVENT_STATUS,
   assessSampleTransactionRecovery,sampleOperationFromLabel
@@ -69,8 +70,10 @@ export function createSampleTransactionJournal({
   return Object.freeze({
     persistent:!!recoveryStore.persistent,
     async begin({operation,label='',slots=[],detail=null}={}){
+      const device=getConnectedDeviceInfo();
+      requireLiveRecoveryIdentityProof(device);
       const checkpoint=createSampleRecoveryTransaction({
-        device:getConnectedDeviceInfo()||{},operation,label,slots,detail,createdAt:now()
+        device,operation,label,slots,detail,createdAt:now()
       });
       const saved=await recoveryStore.saveTransaction(checkpoint);
       await append(saved.id,'PRECHECK','started',{detail:{label:saved.label,persistent:!!recoveryStore.persistent}});
@@ -107,7 +110,7 @@ export function createSampleTransactionJournal({
   });
 }
 
-export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensurePrecheckComplete}={}){
+export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensurePrecheckComplete,assertRestoreSession}={}){
   if(!fileOps||typeof fileOps!=='object')throw new TypeError('Sample journal fileOps are required.');
   if(!journal||!transactionId)return Object.freeze({...fileOps});
   let precheckComplete=false;
@@ -158,7 +161,9 @@ export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensu
     const detail={action:'upload',destinationId:Number(args?.destinationId)||null,createdId:null};
     await journal.beginPhase(transactionId,'MUTATE',detail);
     try{
+      assertRestoreSession?.(); // Journal awaits must never rebind an approved Restore to another session.
       const result=await fileOps.uploadSampleToSlot(nextArgs);
+      assertRestoreSession?.();
       const fileId=Number(result)||createdId||Number(args?.destinationId)||null;
       await journal.completePhase(transactionId,'MUTATE',{...detail,createdId,fileId});
       return result;

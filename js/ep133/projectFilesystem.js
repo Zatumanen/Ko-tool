@@ -7,8 +7,10 @@ import{
 }from './projectProfile.js?v=20261001-1';
 import{readProjectModel}from './projectReader.js?v=20261001-1';
 import{createProjectRuntimeGate}from './projectRuntime.js?v=20261001-1';
-import{createProjectRecoveryCheckpoint,crc32Hex,hashDeviceIdentity}from './projectRecovery.js?v=20261001-1';
+import{createProjectRecoveryCheckpoint,crc32Hex}from './projectRecovery.js?v=20261001-1';
+import{requireLiveRecoveryIdentityProof,readLiveRecoveryIdentityProof,assertRecoveryIdentityMatch}from './recoveryIdentityProof.js';
 import{createProjectTransactionJournal}from './projectTransactionJournal.js?v=20261001-1';
+import{getDeviceRuntimeSnapshot}from './deviceRuntime.js';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const positiveActive=value=>{
@@ -327,15 +329,37 @@ export function createProjectFilesystem({
     });
   });
 
+  // A live proof is issued only for a GREET connection; even a same-unit
+  // reconnect has a new issued object. Bind its owner's generation and (in
+  // the writer) the active FILE lease as well. This does not widen transport.
+  const captureProjectOrigin=(proof,{withLease=false}={})=>{
+    const opening=getDeviceRuntimeSnapshot();
+    return ()=>{
+      const current=getDeviceRuntimeSnapshot();
+      if(readLiveRecoveryIdentityProof(getConnectedDeviceInfo())!==proof||
+        (opening.connection.status==='connected'&&(
+          current.connection.status!=='connected'||current.connection.epoch!==opening.connection.epoch||
+          current.ownership.status!=='owned'||current.ownership.generation!==opening.ownership.generation||
+          (withLease&&(current.operation.generation!==opening.operation.generation||
+            current.operation.active?.id!==opening.operation.active?.id)))))
+        throw new Error('Project recovery identity or origin session changed; verify again on the original EP.');
+    };
+  };
+
   const uploadProjectArchive=async(file,{
     onProgress,timeout=15000,cycleReload=true,performReload=true,onBackup,
     requireInactive=false,expectedActiveProjectFid=null,
     expectedOriginalCrc32=null,expectedCandidateCrc32=null,editSource=null,assertSession=null
   }={})=>runFileOperation(()=>withStrictFirmwareDebugGuard(async()=>{
     assertSession?.();
+    const openingProof=requireLiveRecoveryIdentityProof(getConnectedDeviceInfo());
+    const assertOrigin=captureProjectOrigin(openingProof,{withLease:true});
+    const assertWriteSession=()=>{assertSession?.();assertOrigin();};
+    assertWriteSession();
     assertProjectRuntimeSettled('project write');
     const prepared=await readProjectWriteCandidate(file);
     const{project,data,deviceInfo,profile}=prepared;
+    assertWriteSession();
     const preflight=await resolveProjectWritePreflight({
       project,data,profile,requireInactive,expectedActiveProjectFid,editSource
     });
@@ -343,7 +367,7 @@ export function createProjectFilesystem({
       parent,destination,backup,sampleDependencies,activeProjectBeforeWrite,diff
     }=preflight;
 
-    assertSession?.(); // Revalidate after queued FILE preflight, before a recovery checkpoint.
+    assertWriteSession(); // Revalidate after queued FILE preflight, before a recovery checkpoint.
     const candidateCrc32=crc32Hex(data);
     const originalCrc32=crc32Hex(backup.data);
     if(expectedCandidateCrc32!=null&&!crcEqual(candidateCrc32,expectedCandidateCrc32))
@@ -355,6 +379,7 @@ export function createProjectFilesystem({
       ?await captureProjectActivation(destination.nodeId,parent.nodeId)
       :{activeProject:null,activeGroup:null,activePad:null,groupRootId:null};
 
+    assertWriteSession();
     const recoveryCheckpoint=createProjectRecoveryCheckpoint({
       device:deviceInfo,
       projectNumber:project,
@@ -386,7 +411,7 @@ export function createProjectFilesystem({
     let candidateWritten=false;
     let phase='CHECKPOINT';
     const isSessionCurrent=()=>{
-      try{assertSession?.();return true;}
+      try{assertWriteSession();return true;}
       catch{return false;}
     };
     const requireRecovery=async error=>{
@@ -416,24 +441,26 @@ export function createProjectFilesystem({
       });
       // A local checkpoint can wait on IndexedDB. Re-read only for authoring
       // drafts, under the same FILE lease; Restore has a separate contract.
-      assertSession?.();
+      assertWriteSession();
       if(editSource!=null){
         const currentParent=await resolveProjectsDirectory();
-        assertSession?.();
+        assertWriteSession();
         if(currentParent.nodeId!==parent.nodeId)throw staleEditorSource();
         const currentProjects=await listDirectory(currentParent.nodeId,'/projects');
-        assertSession?.();
+        assertWriteSession();
         const entry=currentProjects.find(item=>item.fileName===`/projects/${project}`&&item.fileType==='folder');
         if(!entry||entry.nodeId!==editSource.fileId)throw staleEditorSource();
         const current=await getFile(entry.nodeId);
-        assertSession?.();
+        assertWriteSession();
         assertEditorArchive(editSource,project,entry.nodeId,current.data);
+        const currentActiveFid=await getActiveNode(currentParent.nodeId);
+        assertWriteSession();
         assertProjectWriteActiveGuard({
-          destinationFid:entry.nodeId,activeProjectFid:await getActiveNode(currentParent.nodeId),
+          destinationFid:entry.nodeId,activeProjectFid:currentActiveFid,
           requireInactive,expectedActiveProjectFid
         });
       }
-      assertSession?.(); // Last session check before dispatch; FILE has no compare-and-swap.
+      assertWriteSession(); // Last session check before dispatch; FILE has no compare-and-swap.
       mutationAttempted=true;
       await putFile({
         data,filename:project,parentId:parent.nodeId,destinationId:destination.nodeId,
@@ -441,7 +468,7 @@ export function createProjectFilesystem({
       });
       candidateWritten=true;
       await updateRecoveryCheckpoint(recoveryCheckpoint.id,{status:'candidate-written'});
-      assertSession?.();
+      assertWriteSession();
       await initFileSystem();
       await transactionJournal.completePhase(recoveryCheckpoint.id,'WRITE',{bytes:data.byteLength});
 
@@ -449,9 +476,9 @@ export function createProjectFilesystem({
       await transactionJournal.beginPhase(recoveryCheckpoint.id,'READBACK',{
         destinationFid:destination.nodeId
       });
-      assertSession?.();
+      assertWriteSession();
       const readback=await getFile(destination.nodeId);
-      assertSession?.();
+      assertWriteSession();
       if(profile.projectAuthoring)validateProjectArchive(readback.data,{profile});
       else parseProjectArchive(readback.data);
       const readbackCrc32=crc32Hex(readback.data);
@@ -471,7 +498,7 @@ export function createProjectFilesystem({
         await transactionJournal.beginPhase(recoveryCheckpoint.id,'RELOAD',{
           cycle:cycleReload
         });
-        assertSession?.();
+        assertWriteSession();
         reload=await reloadProject(destination.nodeId,parent.nodeId,{
           cycle:cycleReload,
           activeGroup:activation.activeGroup,
@@ -488,7 +515,7 @@ export function createProjectFilesystem({
 
       phase='VERIFY';
       await transactionJournal.beginPhase(recoveryCheckpoint.id,'VERIFY');
-      assertSession?.();
+      assertWriteSession();
       const activationVerified=reload
         ?Number(reload.activeProjectFid)===Number(destination.nodeId)
         :null;
@@ -544,16 +571,16 @@ export function createProjectFilesystem({
         await transactionJournal.beginPhase(recoveryCheckpoint.id,'ROLLBACK',{
           failedPhase:phase
         });
-        assertSession?.();
+        assertWriteSession();
         await putFile({
           data:backup.data,filename:project,parentId:parent.nodeId,destinationId:destination.nodeId,
           metadata:null,timeout,isDirectory:true
         });
-        assertSession?.();
+        assertWriteSession();
         await initFileSystem();
-        assertSession?.();
+        assertWriteSession();
         const restored=await getFile(destination.nodeId);
-        assertSession?.();
+        assertWriteSession();
         compareProjectArchiveMembers(backup.data,restored.data);
         if(profile.projectReloadVerified&&performReload)await reloadProject(
           destination.nodeId,parent.nodeId,{
@@ -614,17 +641,14 @@ export function createProjectFilesystem({
     const status=String(checkpoint.status||'');
     if(!['requires-recovery','rollback-failed','verified','rolled-back','candidate-written'].includes(status))
       throw new Error('Project recovery checkpoint cannot be restored from status '+status+'.');
+    const openingProof=assertRecoveryIdentityMatch(checkpoint.device,getConnectedDeviceInfo(),'Recovery checkpoint');
+    const assertOrigin=captureProjectOrigin(openingProof);
     const assertRecoverySession=()=>{
       options.assertSession?.();
       const info=getConnectedDeviceInfo();
       if(!info)throw new Error('EP-series device is not connected.');
-      const serial=info.metadata?.serialNumber||info.metadata?.serial;
-      if(typeof serial!=='string'||!serial.trim())throw new Error('EP physical identity is unavailable for checkpoint restore.');
-      if(String(checkpoint.device?.identityHash||'')!==hashDeviceIdentity(info))
-        throw new Error('Recovery checkpoint belongs to a different EP device.');
-      const firmware=String(info.metadata?.os_version||info.metadata?.sw_version||'');
-      if(String(checkpoint.device?.firmware||'')!==firmware)
-        throw new Error('Recovery checkpoint firmware does not match the connected EP firmware.');
+      assertRecoveryIdentityMatch(checkpoint.device,info,'Recovery checkpoint');
+      assertOrigin();
     };
     assertRecoverySession();
     const original=checkpoint.original?.data instanceof Uint8Array
@@ -649,8 +673,9 @@ export function createProjectFilesystem({
       assertSession:assertRecoverySession,
       recoverySourceCheckpointId:checkpoint.id
     });
+    assertRecoverySession();
     const restoredCheckpoint=await recoveryStore.updateCheckpoint(checkpoint.id,{
-      status:'restored',
+      status:'restored',transactionStatus:'succeeded',
       restoredAt:new Date().toISOString()
     });
     let sameSession=true;

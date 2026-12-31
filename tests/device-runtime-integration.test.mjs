@@ -36,5 +36,6 @@ test('runtime device summary is sanitized and never copies raw serial metadata',
   assert.match(declaration,/firmware:/);
   assert.match(declaration,/deviceKey:/);
   assert.match(declaration,/identityVerified:true/);
-  assert.doesNotMatch(declaration,/serial|metadata:/i);
+  assert.match(declaration,/recoveryProofAvailable:!!readLiveRecoveryIdentityProof\(device\)/);
+  assert.doesNotMatch(declaration,/serial|metadata:|unitDigest|bindingDigest/i);
 });

@@ -1,4 +1,6 @@
 import{assertWireFid,assertProjectRecoveryStatus,assertProjectTransactionStatus}from './coreContracts.js?v=20261008-1';
+import{copyRecoveryIdentityProof}from './recoveryIdentityProof.js';
+import{unresolvedProject}from './recoveryJournalStatus.js';
 const DB_NAME='speeduppercut-project-recovery';
 const DB_VERSION=1;
 const STORE_NAME='checkpoints';
@@ -62,17 +64,18 @@ export function createProjectRecoveryCheckpoint({
   const sku=String(device?.sku||'').toUpperCase();
   const firmware=String(device?.metadata?.os_version||device?.metadata?.sw_version||'');
   const deviceIdentityHash=hashDeviceIdentity(device);
+  const identityProof=copyRecoveryIdentityProof(device);
   const timestamp=safeTimestamp(createdAt);
   const originalCrc32=crc32Hex(original);
   const candidateCrc32=crc32Hex(proposed);
-  const id=['project-write',deviceIdentityHash,project,timestamp,candidateCrc32,checkpointIdSuffix()].join(':');
+  const id=['project-write',identityProof?.bindingDigest||deviceIdentityHash,project,timestamp,candidateCrc32,checkpointIdSuffix()].join(':');
   return Object.freeze({
     id,
     status:'pending',
     operation:String(operation||'project-write'),
     createdAt:timestamp,
     updatedAt:timestamp,
-    device:Object.freeze({sku,firmware,identityHash:deviceIdentityHash}),
+    device:Object.freeze({sku,firmware,identityHash:deviceIdentityHash,...(identityProof?{identityProof}:{})}),
     project:Object.freeze({
       number:project,
       destinationFid:Number(destinationFid)||null,
@@ -105,7 +108,7 @@ const assertCheckpointPatch=patch=>{
 
 const cloneCheckpoint=checkpoint=>checkpoint?{
   ...checkpoint,
-  device:{...(checkpoint.device||{})},
+  device:{...(checkpoint.device||{}),...(checkpoint.device?.identityProof&&typeof checkpoint.device.identityProof==='object'?{identityProof:structuredClone(checkpoint.device.identityProof)}:{})},
   project:{...(checkpoint.project||{})},
   activation:checkpoint.activation?{...checkpoint.activation}:null,
   original:{
@@ -121,7 +124,8 @@ const cloneCheckpoint=checkpoint=>checkpoint?{
     :[]
 }:null;
 
-export const isDeletableProjectRecovery=record=>['verified','rolled-back','aborted'].includes(record?.status);
+export const isDeletableProjectRecovery=record=>['verified','rolled-back','aborted'].includes(record?.status)&&!unresolvedProject(record);
+const canPruneVerified=record=>record?.status==='verified'&&!unresolvedProject(record);
 const unresolvedDeletionError=()=>new Error('Unresolved recovery checkpoints cannot be deleted.');
 
 const makeUnavailableStore=()=>Object.freeze({
@@ -207,7 +211,7 @@ export function createBrowserProjectRecoveryStore({
     request.addEventListener('success',()=>{
       const record=request.result;
       if(!record)return;
-      if(prune?record.status!=='verified':!isDeletableProjectRecovery(record)){
+      if(prune?!canPruneVerified(record):!isDeletableProjectRecovery(record)){
         denied=!prune;
         return;
       }
@@ -220,7 +224,7 @@ export function createBrowserProjectRecoveryStore({
   };
 
   const pruneVerified=async()=>{
-    const records=(await list()).filter(item=>item.status==='verified');
+    const records=(await list()).filter(canPruneVerified);
     for(const record of records.slice(Math.max(0,Number(maxVerified)||0)))await remove(record.id,{prune:true});
   };
 
@@ -246,7 +250,7 @@ export function createBrowserProjectRecoveryStore({
         updatedAt:safeTimestamp(patch.updatedAt||new Date())
       };
       const saved=await put(next);
-      if(saved.status==='verified')await pruneVerified();
+      if(canPruneVerified(saved))await pruneVerified();
       return saved;
     },
     getCheckpoint:get,

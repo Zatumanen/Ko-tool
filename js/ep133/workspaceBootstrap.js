@@ -76,6 +76,7 @@ function formatOperation(state){
   if(coordinator.active){
     return{label:upper(coordinator.active.phase)+' · '+upper(coordinator.active.label),tone:'busy'};
   }
+  if(coordinator.recoveryIdentityReadOnly)return{label:'FILE · READ ONLY · RECOVERY IDENTITY UNAVAILABLE',tone:'warning'};
   if(state.projectRuntime.settling){
     return{label:'PROJECT SETTLING · '+Math.ceil(state.projectRuntime.remainingMs/1000)+'S',tone:'busy'};
   }

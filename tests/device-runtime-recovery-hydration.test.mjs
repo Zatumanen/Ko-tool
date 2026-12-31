@@ -1,20 +1,21 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createDeviceRuntimeState}from '../js/ep133/deviceRuntimeState.js';
 import{hashDeviceIdentity}from '../js/ep133/projectRecovery.js';
 import{syncDeviceRuntimeRecovery}from '../js/ep133/deviceRecoveryRuntimeBridge.js';
 
-const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serialNumber:'HYDRATE-DEVICE'}};
-const otherDevice={sku:'TE032AS001',metadata:{os_version:'2.5.1',serialNumber:'OTHER-DEVICE'}};
+const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serialNumber:'HYDRATE-DEVICE'}});
+const otherDevice=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serialNumber:'OTHER-DEVICE'}});
 const persistedDevice=value=>({
-  identityHash:hashDeviceIdentity(value),sku:value.sku,firmware:value.metadata.os_version
+  identityHash:hashDeviceIdentity(value),sku:value.sku,firmware:value.metadata.os_version,identityProof:{...value.recoveryIdentityProof}
 });
 const readyRuntime=()=>{
   const runtime=createDeviceRuntimeState();
   runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
   runtime.dispatch({
     type:'DEVICE_CONNECTED',connectionEpoch:1,
-    device:{sku:device.sku,firmware:device.metadata.os_version,deviceKey:'midi-port',identityVerified:true}
+    device:{sku:device.sku,firmware:device.metadata.os_version,deviceKey:'midi-port',identityVerified:true,recoveryProofAvailable:true},recoveryIdentity:runtimeIdentity(device)
   });
   return runtime;
 };
@@ -144,4 +145,16 @@ test('hydration never copies raw serial data into runtime recovery state',async(
   }]});
   assert.equal(JSON.stringify(runtime.getSnapshot()).includes('HYDRATE-DEVICE'),false);
   assert.equal(JSON.stringify(runtime.getSnapshot()).includes('DO-NOT-COPY'),false);
+});
+
+
+test('a live proof in scan input cannot substitute for an unbound runtime connection summary',async()=>{
+  const runtime=createDeviceRuntimeState();
+  runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:1,
+    device:{sku:device.sku,firmware:device.metadata.os_version,deviceKey:'midi-port',identityVerified:true,recoveryProofAvailable:true}});
+  await assert.rejects(sync(runtime,{samples:[{id:'current',status:'requires-recovery',device:persistedDevice(device)}]}),/identity/);
+  assert.equal(runtime.getSnapshot().recovery.transaction,null);
+  assert.equal(runtime.getSnapshot().recovery.hydrated,false);
+  assert.throws(()=>runtime.assertCanStartFileOperation({mode:'mutation'}));
 });
