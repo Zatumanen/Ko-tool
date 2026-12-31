@@ -60,10 +60,13 @@ test('serial permission denial sends no command and releases cleanly',async()=>{
 });
 
 function serialFake({reply,holdWrite=false,probe=profile,allowReplInterrupt=false,initialBytes='>>> ',splitPromptTail=false,onWrite}={}){
- const commands=[];let controller,closed=0;
+ const commands=[],promptTailTimers=new Set();let controller,closed=0;
  const port={
   getInfo:()=>({usbVendorId:0x2367,usbProductId:0x0620}),open:async()=>{if(initialBytes)controller.enqueue(new TextEncoder().encode(initialBytes));},close:async()=>{closed++;},
-  readable:new ReadableStream({start(c){controller=c;}}),
+  readable:new ReadableStream({start(c){controller=c;},cancel(){
+   // A closed USB stream must not deliver the fake's pending tail afterwards.
+   for(const timer of promptTailTimers)clearTimeout(timer);promptTailTimers.clear();
+  }}),
   writable:new WritableStream({write(bytes){
    const cmd=new TextDecoder().decode(bytes).trim();commands.push(cmd);
    onWrite?.(cmd);
@@ -74,7 +77,10 @@ function serialFake({reply,holdWrite=false,probe=profile,allowReplInterrupt=fals
     const upfront=splitPromptTail?text.slice(0,-1):text;
     const bytes=new TextEncoder().encode(upfront);
     for(let i=0;i<bytes.length;i+=3)controller.enqueue(bytes.slice(i,i+3));
-    if(splitPromptTail)setTimeout(()=>controller.enqueue(new TextEncoder().encode(' ')),8);
+    if(splitPromptTail){
+     const timer=setTimeout(()=>{promptTailTimers.delete(timer);controller.enqueue(new TextEncoder().encode(' '));},8);
+     promptTailTimers.add(timer);
+    }
    }
    if(holdWrite)return new Promise(()=>{});
   }})
@@ -109,13 +115,66 @@ test('without Ctrl+C consent no REPL bytes are sent unless a clean prompt arrive
  assert.deepEqual(h.commands,[]);
  assert.equal(h.closed,1);
 });
-test('partial REPL prompt tail is not mistaken for unsolicited device output',async()=>{
- const h=serialFake({splitPromptTail:true});
- await h.adapter.connect();
- assert.equal((await h.adapter.readState()).slot,0);
- await new Promise(resolve=>setTimeout(resolve,20));
- assert.equal(h.closed,0);
- await h.adapter.disconnect();
+// The 8 ms synthetic USB tail and 25 ms deadline are logical test timings.
+// A scheduling pause before the fake registers its tail can consume the whole
+// deadline under parallel Node tests. Advance time only after the actual
+// stream/microtask reactions have run; don't relax the production deadline.
+const serialTurn=()=>new Promise(resolve=>setImmediate(resolve));
+const advanceSerialClock=async(t,ms)=>{t.mock.timers.tick(ms);await serialTurn();};
+
+test('partial REPL prompt tail is not mistaken for unsolicited device output',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:1000});
+ const h=serialFake({splitPromptTail:true}),errors=[];
+ h.adapter.onDisconnect(error=>errors.push(error.message));
+ try{
+  const connection=h.adapter.connect();connection.catch(()=>{});
+  await serialTurn();assert.equal(h.commands.length,1);
+  // At 50 ms from the bare prompt, the next command must still be waiting.
+  // Pacing is measured from the complete prompt at 8 ms, not bare >>> at 0.
+  for(let n=1;n<=3;n++){
+   await advanceSerialClock(t,8);
+   if(n<3){
+    await advanceSerialClock(t,42);assert.equal(h.commands.length,n,'bare prompt must not complete the command');
+    await advanceSerialClock(t,8);assert.equal(h.commands.length,n+1);
+   }
+  }
+  assert.equal((await connection).firmwareVerified,true);
+  const reading=h.adapter.readState();reading.catch(()=>{});
+  await serialTurn();await advanceSerialClock(t,50);
+  assert.equal(h.commands.length,4);
+  for(let n=4;n<=6;n++){
+   await advanceSerialClock(t,8);
+   if(n<6){
+    await advanceSerialClock(t,42);assert.equal(h.commands.length,n);
+    await advanceSerialClock(t,8);assert.equal(h.commands.length,n+1);
+   }
+  }
+  assert.equal((await reading).slot,0);
+  await advanceSerialClock(t,20);
+  assert.deepEqual(errors,[]);
+  assert.equal(h.closed,0);
+ }finally{await h.adapter.disconnect();}
+});
+
+test('a prompt tail scheduled beyond the real serial deadline aborts instead of completing the command',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:1000});
+ // The command starts its 25 ms deadline before writer.write. Simulate a
+ // scheduling pause before the fake registers the ordinary 8 ms prompt tail.
+ const h=serialFake({splitPromptTail:true,onWrite:()=>t.mock.timers.tick(20)}),errors=[];
+ h.adapter.onDisconnect(error=>errors.push(error.message));
+ try{
+  let settled=false;
+  const connection=h.adapter.connect();connection.then(()=>{settled=true;},()=>{settled=true;});
+  const rejected=assert.rejects(connection,/Serial response timeout/);
+  await serialTurn();assert.equal(Date.now(),1020);assert.equal(h.commands.length,1);
+  await advanceSerialClock(t,4);assert.equal(settled,false);assert.equal(h.closed,0);
+  await advanceSerialClock(t,1);await rejected;
+  assert.equal(Date.now(),1025);assert.equal(h.closed,1);
+  // The fake tail was due at 28 ms, after the 25 ms transport timeout. Its
+  // cancelled reader must not receive a late packet or start a retry.
+  await advanceSerialClock(t,3);assert.equal(h.commands.length,1);
+  assert.deepEqual(errors,['Serial response timeout']);
+ }finally{await h.adapter.disconnect();}
 });
 test('serial default evidence gate stops even device selection',async()=>{
  let requested=false;const adapter=createSerialTransport({serial:{requestPort:async()=>{requested=true;}}});
