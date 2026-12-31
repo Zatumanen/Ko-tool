@@ -3,7 +3,7 @@ import{
   createVerifiedProjectEditorDraft,buildVerifiedProjectEditorCandidate,
   summarizeVerifiedProjectChanges
 }from '../projectEditor.js?v=20261001-1';
-import{formatProjectWriteDiffPreview}from '../projectWriteDiff.js?v=20261001-1';
+import{captureProjectEditSource,formatProjectWriteDiffPreview}from '../projectWriteDiff.js?v=20261001-1';
 
 const GROUPS=['a','b','c','d'];
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({
@@ -48,6 +48,7 @@ export function createVerifiedProjectEditorController({
     typeof captureBatchSession!=='function'||typeof assertBatchSession!=='function')
     throw new TypeError('Verified Project Editor dependencies are incomplete.');
 
+  let openedEdit=null;
   let result=null,draft=null,candidate=null,busy=false,selectedPadIndex=0;
 
   const setBusy=value=>{
@@ -186,6 +187,7 @@ export function createVerifiedProjectEditorController({
   };
 
   const setProject=next=>{
+    openedEdit=null;
     result=next||null;
     draft=null;candidate=null;selectedPadIndex=0;
     updateOpenButton();
@@ -196,6 +198,7 @@ export function createVerifiedProjectEditorController({
   const open=()=>{
     const availability=updateOpenButton();
     if(!availability.enabled)throw new Error(availability.reason+'.');
+    openedEdit={source:captureProjectEditSource(result),session:captureBatchSession()};
     draft=createVerifiedProjectEditorDraft(result);
     candidate=null;selectedPadIndex=0;
     dialog.dataset.editorProjectNumber=draft.project;
@@ -208,6 +211,7 @@ export function createVerifiedProjectEditorController({
   };
   const close=()=>{
     if(busy)return;
+    openedEdit=null;
     dialog.hidden=true;
     draft=null;candidate=null;
   };
@@ -236,8 +240,12 @@ export function createVerifiedProjectEditorController({
     if(!candidate?.changed)return;
     setBusy(true);setGlobalProgress('PROJECT EDIT PREVIEW',10);
     try{
-      const originSession=captureBatchSession();
-      const assertSession=()=>assertBatchSession(originSession);
+      const edit=openedEdit;
+      const assertSession=()=>{
+        assertBatchSession(edit?.session);
+        if(!edit||openedEdit!==edit)throw new Error('Project editor selection changed; write cancelled.');
+      };
+      assertSession();
       const project=draft.project;
       const latest=buildVerifiedProjectEditorCandidate(result,draft);
       if(!latest.changed)throw new Error('Project editor has no changes to write.');
@@ -245,7 +253,7 @@ export function createVerifiedProjectEditorController({
         throw new Error('Project write diff preview is unavailable.');
       const file=makeProjectFile(project,latest.archive);
       assertSession();
-      const preview=await uploadProjectArchive.preview(file,{requireInactive:true,assertSession});
+      const preview=await uploadProjectArchive.preview(file,{requireInactive:true,editSource:edit.source,assertSession});
       assertSession();
       const summary=summarizeVerifiedProjectChanges(latest.changes);
       setGlobalProgress('PROJECT EDIT DIFF',24);
@@ -259,7 +267,7 @@ export function createVerifiedProjectEditorController({
       setGlobalProgress('PROJECT EDIT WRITE',40);
       const saved=await uploadProjectArchive(file,{
         requireInactive:true,
-        performReload:false,assertSession,
+        performReload:false,editSource:edit.source,assertSession,
         expectedOriginalCrc32:preview.original.crc32,
         expectedCandidateCrc32:preview.candidate.crc32
       });

@@ -537,21 +537,28 @@
         "js/ep133/workspaceBootstrap.js",
         "tests/device-runtime-recovery-scan-failure.test.mjs",
         "tests/sample-recovery-verifier.test.mjs",
-        "tests/e2e/sample-recovery.spec.mjs"
+        "tests/e2e/sample-recovery.spec.mjs",
+        "js/ep133/projectFilesystem.js",
+        "js/ep133/projectWriteDiff.js",
+        "js/ep133/ui/projectEditorController.js",
+        "tests/project-write-preview.test.mjs",
+        "tests/e2e/project-write-diff-preview.spec.mjs"
       ],
-      "verification": "restricted legacy editor, not standalone Sequencer; real recovery HIL pending.",
+      "verification": "restricted legacy editor, not standalone Sequencer; real recovery HIL pending. Both restricted My EP editors require the initial project archive identity (session, FID, size, CRC) at preview, write preflight and after checkpoint persistence. Conflict retains the draft and refuses PUT. Synthetic verification only; physical concurrent-device atomicity is not established.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "edcf7a1f2bae9d2b33cf9cfade562bf8bb064914",
+        "baseSha": "bbbfcf9a55a67ec6df7ccb41295b8bc69db78090",
         "tests": [
           "tests/whole-device-backup-completeness.test.mjs",
           "tests/e2e/backup-dialog-progress.spec.mjs",
           "tests/device-runtime-recovery-scan-failure.test.mjs",
           "tests/sample-recovery-verifier.test.mjs",
-          "tests/e2e/sample-recovery.spec.mjs"
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/project-write-preview.test.mjs",
+          "tests/e2e/project-write-diff-preview.spec.mjs"
         ],
-        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Hide obsolete progress on idle mode changes while retaining active state. Browser regression in tests/e2e/backup-dialog-progress.spec.mjs."
+        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Hide obsolete progress on idle mode changes while retaining active state. Browser regression in tests/e2e/backup-dialog-progress.spec.mjs. P0: changed saved archive before preview through both My EP editors; local mock previously verified the stale candidate. Also RED at V1 for same-FID archive changes, destination FID replacement and active project change during checkpoint persistence. V2 rejects these before PUT, preserving newer archive and cancelling any unwritten checkpoint. Retains previous preview-to-write checks and draft. Tests use Fake EP and generated archives only; no physical atomicity or HIL claim."
       }
     },
     {
@@ -592,21 +599,24 @@
         "js/ep133/workspaceBootstrap.js",
         "tests/device-runtime-recovery-scan-failure.test.mjs",
         "tests/sample-recovery-verifier.test.mjs",
-        "tests/e2e/sample-recovery.spec.mjs"
+        "tests/e2e/sample-recovery.spec.mjs",
+        "tests/e2e/project-write-diff-preview.spec.mjs"
       ],
-      "verification": "Legacy TAR and ZIP bound local reads. Checkpoint Restore binds project, device and epoch to approval and retains the recovery record on session loss without a stale rollback. Physical Restore and interruption acceptance are pending.",
+      "verification": "Legacy TAR and ZIP bound local reads. Checkpoint Restore binds project, device and epoch to approval and retains the recovery record on session loss without a stale rollback. Physical Restore and interruption acceptance are pending. The shared writer performs an initial-source recheck only when restricted editor paths provide their original snapshot identity; legacy restore retains its existing preview-to-write contract.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/215",
       "evidenceUpdate": {
-        "baseSha": "edcf7a1f2bae9d2b33cf9cfade562bf8bb064914",
+        "baseSha": "bbbfcf9a55a67ec6df7ccb41295b8bc69db78090",
         "tests": [
           "tests/whole-device-backup-completeness.test.mjs",
           "tests/e2e/backup-dialog-progress.spec.mjs",
           "tests/device-runtime-recovery-scan-failure.test.mjs",
           "tests/sample-recovery-verifier.test.mjs",
-          "tests/e2e/sample-recovery.spec.mjs"
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/project-write-preview.test.mjs",
+          "tests/e2e/project-write-diff-preview.spec.mjs"
         ],
-        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Hide obsolete progress on idle mode changes while retaining active state. Browser regression in tests/e2e/backup-dialog-progress.spec.mjs."
+        "note": "Whole-device ZIP or PAK stops at the fresh root listing if a valid /sounds inventory folder is missing; absence is not treated as confirmed empty. Tested genuine empty ZIP and project-only TAR remain supported. Fake EP and local save fixtures only; no new protocol/write/restore permissions, no claim of physical backup completeness. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Hide obsolete progress on idle mode changes while retaining active state. Browser regression in tests/e2e/backup-dialog-progress.spec.mjs. P0 shared writer regression: initial-source and final pre-PUT rechecks apply only to the two restricted editor paths. Normal archive upload/Restore retains its existing guards; session-safe checkpoint and project-write tests run on the synthetic transport. No new physical restore, write permission, rollback authority or HIL claim."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },

@@ -57,3 +57,34 @@ test('Verified Project Editor shows live TAR diff before PUT and cancellation is
   await expect(page.locator('#ep133-status')).toContainText('PROJECT P02 · VERIFIED EDIT SAVED',{timeout:15000});
   expect(await projectPutsSince(page,beforeApproved)).toBe(1);
 });
+
+for(const editor of ['editor','sequencer']){
+  test(editor+': a changed source refuses confirmation and retains the unsaved draft',async({page})=>{
+    await installFake(page);
+    await openMyEp(page);
+    await page.locator('#ep133-view-projects').click();
+    await expect(page.locator('.ep-project-row')).toHaveCount(2);
+    await page.locator('[data-project="02"]').click();
+    const isEditor=editor==='editor';
+    await page.locator(isEditor?'#ep133-project-edit':'#ep133-project-sequencer').click();
+    const dialog=page.locator(isEditor?'#ep133-project-editor-dialog':'#ep133-sequencer-dialog');
+    const save=page.locator(isEditor?'#ep133-project-editor-save':'#ep133-seq-save');
+    const draft=dialog.locator(isEditor?'[data-editor-bpm]':'[data-step="1"][data-pad="2"]');
+    if(isEditor)await draft.fill('132');
+    else await draft.click();
+    await expect(save).toBeEnabled();
+
+    // Simulate a later saved change while the local editor holds its original snapshot.
+    const start=await page.evaluate(()=>{
+      window.__fakeEp.changeProjectBpm(2,146);
+      return window.__fakeEp.requestLog.length;
+    });
+    await save.click();
+    await expect(page.locator('#error-message')).toContainText('Project changed on device since editing began');
+    await expect(page.locator('#ep133-confirm-dialog')).toBeHidden();
+    await expect(dialog).toBeVisible();
+    if(isEditor)await expect(draft).toHaveValue('132');
+    else await expect(draft).toHaveClass(/active/);
+    expect(await projectPutsSince(page,start)).toBe(0);
+  });
+}
