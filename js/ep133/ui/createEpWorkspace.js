@@ -154,6 +154,9 @@ export function createEpWorkspace({
   let legacyConnectionUnsafe=false;
   let activeDeviceProfile=deviceView.getActiveProfile();
   let propertiesController=null;
+  let sampleDeleteController=null;
+  let sampleMoveController=null;
+  let sampleUploadController=null,sampleCopyController=null;
   let padReadController=null;
   let memory=null;
   let runtimeSnapshot=getDeviceRuntimeSnapshot();
@@ -204,6 +207,10 @@ export function createEpWorkspace({
   };
   const unsubscribeRuntime=onDeviceRuntimeChange(snapshot=>{
     runtimeSnapshot=snapshot;
+    sampleDeleteController?.observeRuntime(snapshot);
+    sampleMoveController?.observeRuntime(snapshot);
+    sampleUploadController?.observeRuntime(snapshot);
+    sampleCopyController?.observeRuntime(snapshot);
     if(libraryStaleAfterCopy)setStatus('');
     updateIdentityStatusAvailability();
     try{diagnostics.logRuntime(snapshot);}catch{/* Observer only. */}
@@ -375,12 +382,13 @@ export function createEpWorkspace({
     if(!synchronized)return Promise.reject(new Error('Sample library is still reading.'));
     return sampleReadController.audition(slot);
   };
-  const sampleDeleteController=createSampleDeleteController({
+  sampleDeleteController=createSampleDeleteController({
     sampleStore,getSoundsParentId:()=>sampleStore.getSoundsParentId(),
     getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),isConnected,
     isSynchronized:()=>synchronized,
     hasPendingPropertyWrites:()=>propertiesController.hasPendingWrites(),
-    confirmAction,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,
+    hasPendingIdentity:id=>fileEventController.hasPendingIdentity(id),
+    confirmAction,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,getDeviceRuntimeSnapshot,
     setMutating,setGlobalProgress,hideGlobalProgress,getFileInfo,getFileMetadata,deleteFile,
     waitForMetadataUpdate,syncMetadataAfterMutation,assertSlotsDeleted,renderDeviceStats,
     readDevice:()=>readDevice(),logTechnical
@@ -389,13 +397,13 @@ export function createEpWorkspace({
   // guarded FILE delete transaction; do not overlap playback and mutation.
   const deleteSamples=async targets=>{
     if(!targets?.length||!isConnected()||!synchronized)return false;
-    const sessionToken=captureBatchSession();
+    const intent=sampleDeleteController.captureDeleteIntent(targets);
+    if(!intent)return false;
     await stopCurrentPreview();
-    assertBatchSession(sessionToken);
-    return sampleDeleteController.deleteSamples(targets);
+    return sampleDeleteController.deleteSamples(targets,intent);
   };
   const fileEventController=createFileEventController({
-    isConnected,sampleStore,getSoundsParentId:()=>sampleStore.getSoundsParentId(),
+    isConnected,getDeviceSessionToken,sampleStore,getSoundsParentId:()=>sampleStore.getSoundsParentId(),
     getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),
     getCurrentPropertySlotId:()=>propertiesController.getCurrentSlotId(),
     withFileTransaction,getFileInfo,getFileMetadata,fileItemFromInfo,applySoundsMetadata,
@@ -416,13 +424,14 @@ export function createEpWorkspace({
     return latest&&typeof latest==='object'
       ?applySoundsMetadata(latest,{complete:true}):sampleStore.getSoundsMetadata();
   };
-  const sampleUploadController=createSampleUploadController({
+  sampleUploadController=createSampleUploadController({
     sampleStore,getMemory:()=>memory,getSoundsParentId:()=>sampleStore.getSoundsParentId(),
     getSoundFormats:()=>sampleStore.getSoundFormats(),getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),
     setSoundsMetadata:value=>sampleStore.setSoundsMetadata(value),getActiveDeviceProfile:()=>activeDeviceProfile,
     isConnected,isSynchronized:()=>synchronized,isDeviceUnsafe:()=>runtimeUnsafe()||legacyConnectionUnsafe,
     captureBatchSession,assertBatchSession,getDeviceSessionToken,markDeviceUnsafe,setMutating,setGlobalProgress,hideGlobalProgress,
     getDeviceConnectionEpoch:()=>getDeviceRuntimeSnapshot().connection.epoch,
+    getDeviceRuntimeSnapshot,hasPendingIdentity:id=>fileEventController.hasPendingIdentity(id),
     withFileTransaction,assertSlotsEmpty,refreshSoundsRuntimeMetadata,
     uploadSampleToSlot,prepareSampleLocalMetadata,normalizeFileName,fileItemFromInfo,getFileInfo,getFileMetadata,getFile,
     renderDeviceStats,markUploadPending,clearUploadPending,waitForMetadataUpdate,deleteFile,
@@ -438,16 +447,17 @@ export function createEpWorkspace({
     )
   });
   const uploadFilesToSlot=(slot,files)=>sampleUploadController.uploadFilesToSlot(slot,files);
-  const sampleMoveController=createSampleMoveController({
+  sampleMoveController=createSampleMoveController({
     sampleStore,getSoundsParentId:()=>sampleStore.getSoundsParentId(),getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),
     fileItemFromInfo,remapCurrentPropertySlot:(oldId,newId)=>propertiesController.remapCurrentSlot(oldId,newId),
-    renderDeviceStats,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,
-    isConnected,setMutating,setGlobalProgress,hideGlobalProgress,markDeviceUnsafe,verifyNativeProjectSlotMove,suppressNativeMoveEvent,clearNativeMoveSuppression,
+    renderDeviceStats,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,getDeviceRuntimeSnapshot,
+    hasPendingIdentity:id=>fileEventController.hasPendingIdentity(id),isConnected,setMutating,setGlobalProgress,hideGlobalProgress,markDeviceUnsafe,verifyNativeProjectSlotMove,suppressNativeMoveEvent,clearNativeMoveSuppression,
     moveFile,readDevice:()=>readDevice(),logTechnical
   });
-  const sampleCopyController=createSampleCopyController({
+  sampleCopyController=createSampleCopyController({
     sampleStore,getSoundsParentId:()=>sampleStore.getSoundsParentId(),getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),
     getActiveDeviceProfile:()=>activeDeviceProfile,isConnected,withFileTransaction,captureBatchSession,assertBatchSession,getDeviceSessionToken,
+    getDeviceRuntimeSnapshot,hasPendingIdentity:id=>fileEventController.hasPendingIdentity(id),
     setMutating,setGlobalProgress,hideGlobalProgress,assertSlotsEmpty,refreshSoundsRuntimeMetadata,
     getFile,getFileMetadata,prepareSampleTransferMetadata,createTransferFileName,uploadSampleToSlot,
     waitForMetadataUpdate,syncMetadataAfterMutation,getFileInfo,fileItemFromInfo,prepareSampleLocalMetadata,
@@ -456,7 +466,8 @@ export function createEpWorkspace({
   const sampleTransferCoordinator=createSampleTransferCoordinator({
     sampleStore,getActiveDeviceProfile:()=>activeDeviceProfile,isConnected,isSynchronized:()=>synchronized,
     getSoundsParentId:()=>sampleStore.getSoundsParentId(),hasPendingPropertyWrites:()=>propertiesController.hasPendingWrites(),
-    moveTransfer:(plan,sourceById)=>sampleMoveController.nativeMoveTransfer(plan,sourceById),
+    hasPendingIdentity:id=>fileEventController.hasPendingIdentity(id),
+    moveTransfer:(plan,sourceById,authority)=>sampleMoveController.nativeMoveTransfer(plan,sourceById,authority),
     copyTransfer:(plan,sourceById,sources)=>sampleCopyController.copyTransfer(plan,sourceById,sources)
   });
   const transactionalTransfer=(sources,dropSlot,options)=>sampleTransferCoordinator.transfer(sources,dropSlot,options);
@@ -470,7 +481,7 @@ export function createEpWorkspace({
     onDownloadMany:selectedSlots=>{requireLibraryReady();return sampleReadController.downloadMany(selectedSlots);},
     canRename:()=>getRenameProfile()?.advancedSampleMetadataWrites===true,onTransfer:transactionalTransfer,
     onDrop:async(slot,event)=>uploadFilesToSlot(slot,getDroppedFiles(event)),onContext:(slot,event)=>openProperties(slot,event),
-    onDragStart:closeProperties,onUserError:(message,error)=>reportError(message,error)
+    onDragStart:closeProperties,getDeviceSession:getDeviceSessionToken,onUserError:(message,error)=>reportError(message,error)
   });
   sampleStore.bindMemory(memory);
   updateMutationAvailability();
@@ -483,9 +494,13 @@ export function createEpWorkspace({
     setSoundsMetadata:value=>sampleStore.setSoundsMetadata(value),updateMutationAvailability,closeProperties,
     setGlobalProgress,hideGlobalProgress,getGlobalProgressRevision,renderDeviceStats,setStatus,reportError,logTechnical
   });
-  const readDevice=()=>{
+  const readDevice=async()=>{
     setLibraryStaleAfterCopy(false);
-    return sampleLibrarySync.readDevice();
+    const reading=sampleLibrarySync.readDevice();
+    const checkpoint=fileEventController.captureInventoryReconciliation();
+    const result=await reading;
+    if(result)fileEventController.completeInventoryReconciliation(checkpoint);
+    return result;
   };
   const resyncAfterCopy=()=>{
     // The failed strict COPY has already journaled any residual writes.
@@ -525,6 +540,9 @@ export function createEpWorkspace({
   onFileEvent(event=>{
     backupRestoreController.observeFileEvent(event);
     sampleCopyController.observeFileEvent(event);
+    sampleMoveController.observeFileEvent(event);
+    sampleUploadController.observeFileEvent(event);
+    sampleDeleteController.observeFileEvent(event);
     sampleRenameController.observeFileEvent(event);
     void fileEventController.handleFileEvent(event);
     devicePadSelectionController.handleFileEvent(event);

@@ -218,7 +218,7 @@ export async function uploadSampleToSlotWithTransport({
   file,data,filename,parentId,destinationId,metadata={},expectedPcmCrc32,
   allowedPlayModes=null,allowAdvancedMetadata=true,allowedBarValues=null,barWriteMode='preserve',
   filenameIsPrepared=false,metadataNameIsPrepared=false,
-  onProgress,onCreated
+  onProgress,onCreated,canDispatchObservedSamplePutInit,canDispatchObservedProperty,onUnexpectedSamplePutId
 },{
   putFile,setFileMetadata,initFileSystem
 }={}){
@@ -246,10 +246,12 @@ export async function uploadSampleToSlotWithTransport({
     allowedPlayModes,allowAdvancedMetadata,allowedBarValues,barWriteMode,nameIsPrepared:true
   });
   const fileId=await putFile({
-    data:bytes,filename:wireName,parentId,destinationId,metadata:createMetadata,onProgress
+    data:bytes,filename:wireName,parentId,destinationId,metadata:createMetadata,onProgress,
+    ...(canDispatchObservedSamplePutInit===undefined?{}:{canDispatchObservedSamplePutInit,canDispatchObservedSamplePutData:canDispatchObservedProperty,onUnexpectedSamplePutId})
   });
   onCreated?.(fileId);
-  if(Object.keys(writableMetadata).length)await setFileMetadata(fileId,writableMetadata);
+  if(Object.keys(writableMetadata).length)await setFileMetadata(fileId,writableMetadata,
+    ...(canDispatchObservedProperty===undefined?[]:[{canDispatchObservedProperty}]));
   await initFileSystem();
   return fileId;
 }

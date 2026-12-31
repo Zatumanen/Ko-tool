@@ -503,11 +503,14 @@ test('My EP cache-busting chain keeps deep EP modules on the same release token'
   assert.equal(workspace.includes("./sampleUploadController.js?v="+token),true);
   assert.equal(samplePropertiesController.includes("../sampleProperties.js?v="+token),true);
   assert.equal(sampleReadController.includes("../audio.js?v="+token),true);
-  assert.doesNotMatch(sampleDeleteController,/from [\'\"]/);
+  assert.equal(sampleDeleteController.includes('../constants.js?v='+token),true);
+  assert.equal(sampleDeleteController.includes('../deviceCapabilities.js?v='+token),true);
+  assert.equal((sampleDeleteController.match(/from [\'\"]/g)||[]).length,2);
   assert.equal(sampleUploadController.includes("../audio.js?v="+token),true);
   assert.equal(workspace.includes("./devicePadSelectionController.js?v="+token),true);
   assert.equal(sampleUploadController.includes("./fileModel.js?v="+token),false);
-  assert.doesNotMatch(sampleMoveController,/from [\'\"]/);
+  assert.equal(sampleMoveController.includes('../constants.js?v='+token),true);
+  assert.equal((sampleMoveController.match(/from [\'\"]/g)||[]).length,1);
   for(const controller of [sampleCopyController,sampleUploadController])
     assert.equal(controller.includes('./samplePcmVerification.js?v='+token),true);
   assert.doesNotMatch(await read('js/ep133/ui/samplePcmVerification.js'),/from [\'\"]/);
@@ -885,7 +888,7 @@ test('EP sample layer validates metadata before injected PUT metadata SET FILE_I
   ]);
   const validation=sample.indexOf('const writableMetadata=prepareSampleWritableMetadata');
   const put=sample.indexOf('const fileId=await putFile(',validation);
-  const metadata=sample.indexOf('await setFileMetadata(fileId,writableMetadata)',put);
+  const metadata=sample.indexOf('await setFileMetadata(fileId,writableMetadata',put);
   const init=sample.indexOf('await initFileSystem()',metadata);
   assert.ok(validation>=0&&put>validation&&metadata>put&&init>metadata);
   assert.doesNotMatch(sample,/requestFile|requestRead|fileScheduler|runFileOperation/);
@@ -921,7 +924,7 @@ test('My EP native MOVE never falls back to copy-delete or PCM readback',async()
   const transfer=await fs.readFile(new URL('../js/ep133/ui/sampleTransferCoordinator.js',import.meta.url),'utf8');
   const move=await fs.readFile(new URL('../js/ep133/ui/sampleMoveController.js',import.meta.url),'utf8');
   assert.match(transfer,/if\(copy\)return copyTransfer\(plan,sourceById,canonicalSources\)/);
-  assert.match(transfer,/return moveTransfer\(plan,sourceById\)/);
+  assert.match(transfer,/return moveTransfer\(plan,sourceById,\{hasPendingIdentity\}\)/);
   assert.doesNotMatch(transfer,/getFile\(/);
   assert.doesNotMatch(transfer,/deleteFile\(/);
   assert.match(move,/await fileOps\.getFile\(snapshot\.nodeId\)/);
@@ -1020,7 +1023,9 @@ test('EP sample reorder uses one native FILE_MOVE transaction and resolves the a
   const fs=await import('node:fs/promises');
   const move=await fs.readFile(new URL('../js/ep133/ui/sampleMoveController.js',import.meta.url),'utf8');
   const transfer=await fs.readFile(new URL('../js/ep133/ui/sampleTransferCoordinator.js',import.meta.url),'utf8');
-  assert.match(move,/await fileOps\.moveFile\(sourceNodeId,soundsParentId,target\.id,\{verifyCrc:true,expectedSourceCrc\}\)/);
+  assert.match(move,/await fileOps\.moveFile\(sourceNodeId,soundsParentId,target\.id,\{\s*verifyCrc:true,expectedSourceCrc,expectedObservedSourceCrc:expected\.originalCrc,\s*canDispatchObservedMove:sourceCrc=>\{/);
+  assert.match(move,/canDispatchObservedMove:sourceCrc=>\{[\s\S]*?assertPair\(\)/);
+  assert.match(move,/assertPlanRevisions\(\);assertLease\(\)/);
   assert.match(move,/verifyNativeProjectSlotMove\(snapshot\.data,readback\.data/);
   assert.match(move,/markDeviceUnsafe\(reason\)/);
   assert.match(move,/if\(moved\.crcVerified!==true\)/);
@@ -1029,7 +1034,7 @@ test('EP sample reorder uses one native FILE_MOVE transaction and resolves the a
   assert.match(move,/await fileOps\.getFile\(snapshot\.nodeId\)/);
   assert.doesNotMatch(move,/getFile\(sourceNodeId\)/);
   assert.doesNotMatch(move,/getFileMetadata\(/);
-  assert.match(transfer,/return moveTransfer\(plan,sourceById\)/);
+  assert.match(transfer,/return moveTransfer\(plan,sourceById,\{hasPendingIdentity\}\)/);
   assert.doesNotMatch(transfer,/NATIVE FILE_MOVE FAILED/);
 });
 
@@ -1037,12 +1042,16 @@ test('My EP suppresses its own FILE_MOVED event and reconciles external moves in
   const fs=await import('node:fs/promises');
   const source=await fs.readFile(new URL('../js/ep133/ui/fileEvents.js',import.meta.url),'utf8');
   const move=await fs.readFile(new URL('../js/ep133/ui/sampleMoveController.js',import.meta.url),'utf8');
-  assert.match(source,/const pendingNativeMoveEvents=new Set\(\)/);
-  assert.match(source,/pendingNativeMoveEvents\.has\(key\)\)return/);
+  assert.match(source,/const pendingNativeMoveEvents=new Map\(\)/);
+  assert.match(source,/marker\.session===getDeviceSessionToken\(\)/);
+  assert.match(source,/if\(pendingNativeMoveEvents\.get\(key\)===marker\)pendingNativeMoveEvents\.delete\(key\)/);
+  assert.match(source,/observation=observeNodes\(\[oldId,newId\]\)[\s\S]*if\(suppressionFor\(pendingNativeMoveEvents,key\)\)return/);
   assert.match(source,/withFileTransaction\('FILE event reconciliation',operation\)/);
   assert.match(source,/const info=await fileOps\.getFileInfo\(newId\)/);
-  assert.match(source,/metadata=await fileOps\.getFileMetadata\(newId\)/);
-  assert.match(source,/event\.type===TE_SYSEX_FILE_EVENT_FILE_MOVED[\s\S]*await syncMovedFile\(payload\)/);
+  assert.match(source,/metadata=await readIdentityMetadata\(newId,observation,fileOps\)/);
+  assert.match(source,/metadata=await fileOps\.getFileMetadata\(nodeId\)/);
+  assert.match(source,/if\(!destinationCurrent\(\)\)\{retireSource\(\);return;\}/);
+  assert.match(source,/event\.type===TE_SYSEX_FILE_EVENT_FILE_MOVED[\s\S]*await syncMovedFile\(payload,observation\)/);
   const movedBlock=source.match(/if\(event\.type===TE_SYSEX_FILE_EVENT_FILE_MOVED\)\{[\s\S]*?\n      \}/)?.[0]||'';
   assert.doesNotMatch(movedBlock,/readDevice\(/);
   assert.match(move,/suppressNativeMoveEvent\(sourceNodeId,target\.id\)/);
@@ -1081,7 +1090,9 @@ test('EP native FILE_MOVE mirrors TE timeout recovery and resolves FILE_INFO aft
   const start=source.indexOf('async function moveFileUnlocked');
   const end=source.indexOf('export async function moveFile',start);
   const block=source.slice(start,end);
-  assert.match(block,/\{timeout=2000,verifyCrc=false,expectedSourceCrc=null\}=\{\}/);
+  assert.match(block,/\{timeout=2000,verifyCrc=false,expectedSourceCrc=null,expectedObservedSourceCrc=null,canDispatchObservedMove\}=\{\}/);
+  assert.match(block,/observedCrc!==null&&sourceCrc!==observedCrc/);
+  assert.match(block,/requestObservedSampleMove\(payload,timeout,\(\)=>typeof canDispatchObservedMove==='function'&&canDispatchObservedMove\(sourceCrc\)===true\)/);
   assert.match(block,/if\(!isRequestTimeoutError\(error\)\)throw error/);
   assert.match(block,/timedOut=true/);
   assert.match(block,/await initFileSystemUnlocked\(\)/);
@@ -2064,7 +2075,11 @@ test('EP FILE_PUT init timeout fails closed before streaming pages',async()=>{
   const start=source.indexOf('async function putFileUnlocked');
   const end=source.indexOf('export async function putFile',start);
   const block=source.slice(start,end);
-  assert.match(block,/init=await requestFile\(TE_SYSEX_FILE,buildFilePutInitPayload/);
+  assert.match(block,/const payload=buildFilePutInitPayload/);
+  assert.match(block,/await requestFile\(TE_SYSEX_FILE,payload,timeout\)/);
+  assert.match(block,/await requestObservedSamplePutInit\(payload,timeout,canDispatchObservedSamplePutInit,canDispatchObservedSamplePutData\)/);
+  assert.match(block,/init\.sendObservedSamplePutData\(payload,timeout\)/);
+  assert.match(block,/await sendData\(buildFilePutDataPayload\(eofPage,new Uint8Array\(0\)\)\)/);
   assert.match(block,/if\(isRequestTimeoutError\(error\)\)markDeviceUnsafe\('FILE_PUT init timed out after request dispatch; device write state is unknown:/);
   assert.ok(block.indexOf('markDeviceUnsafe')<block.indexOf('streamOpened=true'));
 });
@@ -2122,7 +2137,8 @@ test('sample mutation controllers reserve strict FILE transaction leases',async(
   assert.match(moves,/withFileTransaction\('sample move transaction',operation,\{strict:true\}\)/);
   assert.match(copies,/withFileTransaction\('sample copy transaction',operation,\{strict:true\}\)/);
   assert.match(uploads,/fileOps\.uploadSampleToSlot\(/);
-  assert.match(uploads,/fileOps\.deleteFile\(/);
+  assert.doesNotMatch(uploads,/fileOps\.deleteFile\(/,'direct upload must retain unverified slots, never blindly DELETE');
+  assert.match(uploads,/canDispatchObservedSamplePutInit/);
   assert.match(deletes,/fileOps\.deleteFile\(/);
   assert.match(moves,/fileOps\.moveFile\(/);
   assert.match(copies,/fileOps\.getFile\(/);
@@ -2137,8 +2153,9 @@ test('own upload FILE_ADDED events do not insert readback traffic into the activ
   const fs=await import('node:fs/promises');
   const events=await fs.readFile(new URL('../js/ep133/ui/fileEvents.js',import.meta.url),'utf8');
   const uploads=await fs.readFile(new URL('../js/ep133/ui/sampleUploadController.js',import.meta.url),'utf8');
-  assert.match(events,/const pendingUploadEvents=new Set\(\)/);
-  assert.match(events,/if\(pendingUploadEvents\.has\(Number\(payload\.nodeId\)\)\)return/);
+  assert.match(events,/const pendingUploadEvents=new Map\(\)/);
+  assert.match(events,/pendingUploadEvents\.set\(Number\(nodeId\),\{session:getDeviceSessionToken\(\)\}\)/);
+  assert.match(events,/observation=observeNodes\(\[nodeId\]\)[\s\S]*if\(suppressionFor\(pendingUploadEvents,nodeId\)\)return/);
   assert.match(uploads,/markUploadPending\(target\.id\)/);
   assert.match(uploads,/clearUploadPending\(item\.slot\.id\)/);
 });
@@ -2200,7 +2217,7 @@ test('My EP confirms one multi-delete and deletes selected samples sequentially 
   assert.match(source,/DELETE '\+canonicalTargets\.length\+' SELECTED SAMPLES\?/);
   assert.match(source,/if\(!await confirmAction\(message\)\)return false/);
   assert.match(source,/await runDeleteTransaction\(async fileOps=>\{/);
-  assert.match(source,/for\(let index=0;index<canonicalTargets\.length;index\+\+\)[\s\S]*await fileOps\.deleteFile\(slot\.nodeId\|\|slot\.id\)/);
+  assert.match(source,/for\(let index=0;index<canonicalTargets\.length;index\+\+\)[\s\S]*await fileOps\.deleteFile\(slot\.nodeId\|\|slot\.id,\{canDispatchObservedCopyRollback:\(\)=>\{/);
   assert.match(source,/await assertSlotsDeleted\(canonicalTargets\.map\(slot=>slot\.id\),fileOps\)/);
 });
 
@@ -2816,7 +2833,7 @@ test('sample COPY transaction uses only lease-bound FILE operations until it exi
   const source=await fs.readFile(new URL('../js/ep133/ui/sampleCopyController.js',import.meta.url),'utf8');
   const start=source.indexOf('const copyTransfer=async');
   const block=source.slice(start);
-  assert.match(block,/return await runCopyTransaction\(async fileOps=>\{/);
+  assert.match(block,/const result=await runCopyTransaction\(async fileOps=>\{/);
   assert.match(block,/await fileOps\.getFile\(/);
   assert.match(block,/await fileOps\.getFileMetadata\(/);
   assert.match(block,/await fileOps\.uploadSampleToSlot\(/);
@@ -2838,9 +2855,17 @@ test('native MOVE locks on ambiguity without implicit retry/resync; COPY resyncs
   assert.match(move,/markDeviceUnsafe\(reason\)/);
   assert.doesNotMatch(move,/await readDevice\(\)/);
   assert.doesNotMatch(move,/restored=await fileOps\.moveFile\(/);
-  const transactionEnd=copy.search(/\}(?:,plan)?\);\n    \}catch\(error\)\{/);
+  const transactionStart=copy.indexOf('const result=await runCopyTransaction(async fileOps=>{');
+  const transactionEnd=copy.indexOf('\n      });\n      // FILE operation and journal have succeeded',transactionStart);
+  const originCheck=copy.indexOf('originGuard.assertOrigin(origin);',transactionEnd);
+  const revisionCheck=copy.indexOf('if(plan.some(({targetId})=>occupancyRevision(targetId)!==revisions.get(targetId)))',transactionEnd);
+  const copiedBadge=copy.indexOf("sampleStore.setOperation(id,{status:'complete',label:'COPIED'",revisionCheck);
+  const returnToSelection=copy.indexOf('return result;',copiedBadge);
   const resync=copy.indexOf('await readDevice()');
-  assert.ok(transactionEnd>=0&&resync>transactionEnd);
+  assert.ok(transactionStart>=0&&transactionEnd>transactionStart&&originCheck>transactionEnd&&
+    revisionCheck>originCheck&&copiedBadge>revisionCheck&&returnToSelection>copiedBadge&&resync>returnToSelection);
+  const memory=await fs.readFile(new URL('../js/ep133/sampleMemory.js',import.meta.url),'utf8');
+  assert.match(memory,/const result=await onTransfer[\s\S]*?if\(ids.length&&intent.generation===dragGeneration&&intent.session===getDeviceSession\(\)\)setSelection/);
 });
 
 

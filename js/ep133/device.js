@@ -1,6 +1,7 @@
 import{IDENTITY_SYSEX,TE_SYSEX_GREET,TE_SYSEX_FILE,TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_LIST,TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_METADATA_SET,TE_SYSEX_FILE_METADATA_GET,TE_SYSEX_FILE_METADATA_SET_PAGED,TE_SYSEX_FILE_METADATA_SET_PAGED_TYPE_INIT,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_INFO,TE_SYSEX_FILE_MOVED,TE_SYSEX_FILE_EVENT_METADATA_UPDATED,TE_SYSEX_FILE_EVENT_FILE_ADDED,TE_SYSEX_FILE_EVENT_FILE_UPDATED,TE_SYSEX_FILE_EVENT_FILE_DELETED,TE_SYSEX_FILE_EVENT_FILE_MOVED,STATUS_OK}from './constants.js';
 import{parseIdentityResponse,isSupportedEpSku,isDiscoverableEpIdentitySku,buildTeSysex,parseTeSysex}from './sysex.js';
 import{metadataStringToObject,parseNullTerminatedString}from './packing.js';
+import{isObservedSamplePutInitPayload,isObservedSamplePutDataPayload,readU16,readU32}from './fileProtocol.js?v=20261001-1';
 import{assertDeviceIdentity,assertFileMetadata}from './coreContracts.js?v=20261008-1';
 import{assessEpFirmwareCompatibility}from './deviceCompatibilityMatrix.js?v=20261008-1';
 import{dispatchDeviceRuntimeEvent,getDeviceRuntimeSnapshot,onDeviceRuntimeChange}from './deviceRuntime.js';
@@ -447,11 +448,52 @@ export function requestObservedPropertyMetadata(payload,timeout,canDispatchObser
   return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedProperty,
     'Sample in this slot changed before the property write was sent.');
 }
+// The controller may veto only the native sample PUT INIT, not arbitrary FILE traffic.
+export async function requestObservedSamplePutInit(payload,timeout,canDispatchObservedSamplePutInit,canDispatchObservedSamplePutData){
+  if(!isObservedSamplePutInitPayload(payload)||typeof canDispatchObservedSamplePutInit!=='function'||typeof canDispatchObservedSamplePutData!=='function')
+    throw new Error('Observed sample upload guard requires a sample FILE_PUT INIT request and continuation authority.');
+  // The caller's typed array can change while the native queue awaits. Admit
+  // and send an immutable byte snapshot, never re-read its mutable header.
+  const admitted=payload.slice();
+  const epoch=connectionEpoch,requestedId=readU16(admitted,3),total=readU32(admitted,7);
+  const init=await requestFileWithGuard(TE_SYSEX_FILE,admitted,timeout,canDispatchObservedSamplePutInit,
+    'Sample destination changed before FILE_PUT INIT was sent.');
+  // Supply an operation-scoped continuation, not a publicly callable raw DATA
+  // helper. It cannot authorize a different INIT, FID, epoch or page sequence.
+  if(init.rawData.length<2||readU16(init.rawData,0)!==requestedId)return init;
+  let open=true,pendingPage=false,page=0,remaining=total;
+  const sendObservedSamplePutData=async(bytes,pageTimeout)=>{
+    const count=bytes?.length-4;
+    if(!open||pendingPage||epoch!==connectionEpoch||!isObservedSamplePutDataPayload(bytes)||
+      readU16(bytes,2)!==page||count>remaining||(count===0&&remaining!==0)){
+      open=false;throw new Error('Observed sample FILE_PUT continuation is no longer valid.');
+    }
+    const admittedPage=bytes.slice();
+    pendingPage=true;
+    try{
+      const reply=await requestFileWithGuard(TE_SYSEX_FILE,admittedPage,pageTimeout,
+        ()=>open&&epoch===connectionEpoch&&canDispatchObservedSamplePutData()===true,
+        'Sample destination changed before FILE_PUT DATA or EOF was sent.');
+      remaining-=count;page++;
+      if(count===0)open=false;
+      return reply;
+    }catch(error){open=false;throw error;}
+    finally{pendingPage=false;}
+  };
+  return{...init,sendObservedSamplePutData};
+}
 export function requestObservedCopyRollbackDelete(payload,timeout,canDispatchObservedCopyRollback){
   if(payload?.[0]!==TE_SYSEX_FILE_DELETE||payload.length!==3||typeof canDispatchObservedCopyRollback!=='function')
     return Promise.reject(new Error('Observed COPY rollback guard requires an exact FILE_DELETE request.'));
   return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedCopyRollback,
     'Copy rollback target changed before DELETE was sent.');
+}
+
+export function requestObservedSampleMove(payload,timeout,canDispatchObservedMove){
+  if(payload?.[0]!==TE_SYSEX_FILE_MOVED||payload.length!==7||typeof canDispatchObservedMove!=='function')
+    return Promise.reject(new Error('Observed sample MOVE guard requires an exact FILE_MOVE request.'));
+  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,canDispatchObservedMove,
+    'Sample MOVE source, destination or authority changed before dispatch.');
 }
 
 export function getMidiPorts(){return{input,output};}

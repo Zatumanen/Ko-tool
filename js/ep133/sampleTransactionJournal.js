@@ -145,9 +145,12 @@ export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensu
 
   const wrapped={...fileOps};
   if(typeof fileOps.uploadSampleToSlot==='function')wrapped.uploadSampleToSlot=async args=>{
-    let createdId=null;
+    let createdId=null,unexpectedPutIdObserved=false,unexpectedPutId=null;
     const originalOnCreated=args?.onCreated;
-    const nextArgs={...args,onCreated:id=>{
+    const nextArgs={...args,onUnexpectedSamplePutId:id=>{
+      unexpectedPutIdObserved=true;unexpectedPutId=id;
+      args?.onUnexpectedSamplePutId?.(id);
+    },onCreated:id=>{
       createdId=Number(id)||Number(args?.destinationId)||null;
       originalOnCreated?.(id);
     }};
@@ -160,7 +163,8 @@ export function createJournaledSampleFileOps({fileOps,journal,transactionId,ensu
       await journal.completePhase(transactionId,'MUTATE',{...detail,createdId,fileId});
       return result;
     }catch(error){
-      await journal.failPhase(transactionId,'MUTATE',error,{...detail,createdId});
+      await journal.failPhase(transactionId,'MUTATE',error,{...detail,createdId,
+        ...(unexpectedPutIdObserved?{unexpectedPutId}:{})});
       throw error;
     }
   };

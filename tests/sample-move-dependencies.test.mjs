@@ -19,7 +19,7 @@ const projectTar=(slot,length)=>{
 const harness=({sku='TE032AS001',firmware='2.5.1',failure=null,
   withoutTransaction=false,crcVerified=true,afterRead=()=>{},referenced=[7,12]}={})=>{
   const sampleStore=createSampleStore(),events=[];
-  const entry=id=>({nodeId:id,fileName:'/sounds/sample'+id,fileType:'file',fileSize:64});
+  const entry=id=>({nodeId:id,fileName:'/sounds/sample'+id,fileType:'file',fileSize:64,isReadable:true,isMovable:true});
   sampleStore.replaceFiles([7,10,12].map(entry));
   for(const id of [7,10,12])sampleStore.setMetadata(id,{name:'sample'+id,crc:id*1001});
   let session='session-a';
@@ -46,6 +46,7 @@ const harness=({sku='TE032AS001',firmware='2.5.1',failure=null,
       return{data:archives.get(id)};
     },
     async moveFile(sourceId,parentId,targetId,options){
+      assert.equal(options.canDispatchObservedMove(sourceId*1001),true);
       events.push(['move',sourceId,targetId,options]);
       if(failure==='second-move-fails'&&sourceId===12)throw new Error('Second MOVE request failed');
       // Firmware simulation is scoped to the observed EP-133 2.5.1 behavior.

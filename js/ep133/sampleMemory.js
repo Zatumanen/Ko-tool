@@ -121,6 +121,7 @@ export function createSampleMemory({
   canRename=()=>false,
   onContext,
   onDragStart,
+  getDeviceSession=()=>null,
   onUserError
 }){
   let slots=createSampleSlots([]);
@@ -137,11 +138,15 @@ export function createSampleMemory({
   let renamePending=false;
   let mutationsEnabled=false;
   let dragSourceId=0;
+  let dragIntent=null;
+  let dragGesture=null;
+  let dragGeneration=0;
+  const slotDragType='application/x-speeduppercut-slot';
   let dragSourceRow=null;
   let parkedDragSource=null;
   let hoveredTabTimer=null;
   let optionHeld=false;
-  let copyAtDragStart=false;
+  let hoveredTabButton=null;
   let suppressClick=false;
   let pendingNameClickTimer=null;
   let searchCursorId=null;
@@ -228,6 +233,14 @@ export function createSampleMemory({
     const additive=!!(event?.ctrlKey||event?.metaKey);
     const extend=!!event?.shiftKey;
     if(extend&&selectionAnchor){
+      if(query()){
+        const matches=searchResults();
+        const from=matches.findIndex(item=>item.id===selectionAnchor);
+        const to=matches.findIndex(item=>item.id===slot.id);
+        if(from<0||to<0)setSelection([slot.id],slot.id,{preview:false});
+        else setSelection(matches.slice(Math.min(from,to),Math.max(from,to)+1).map(item=>item.id),slot.id,{preview:false,anchor:false});
+        return;
+      }
       const start=Math.min(selectionAnchor,slot.id),end=Math.max(selectionAnchor,slot.id);
       setSelection(Array.from({length:end-start+1},(_,i)=>start+i),slot.id,{preview:false,anchor:false});
       return;
@@ -275,6 +288,8 @@ export function createSampleMemory({
 
   const clearTabHover=()=>{
     if(hoveredTabTimer!==null){clearTimeout(hoveredTabTimer);hoveredTabTimer=null;}
+    hoveredTabButton?.classList.remove('drag-switch-pending');
+    hoveredTabButton=null;
     tabsEl?.querySelectorAll('.drag-switch-pending').forEach(tab=>tab.classList.remove('drag-switch-pending'));
   };
   const releaseDragParking=()=>{
@@ -293,6 +308,17 @@ export function createSampleMemory({
     document.body.appendChild(parking);
     parkedDragSource=parking;
   };
+  const clearDragDecorations=()=>{
+    clearTabHover();
+    listEl.querySelectorAll('.ep133-sample-row.dragging').forEach(item=>item.classList.remove('dragging'));
+    listEl.querySelectorAll('.ep133-sample-row.dragover').forEach(item=>{
+      item.classList.remove('dragover','drag-blocked');
+      delete item.dataset.transferAction;
+      delete item.dataset.transferLabel;
+    });
+    dragSourceId=0;
+    releaseDragParking();
+  };
   const renderTabs=()=>{
     if(!tabsEl)return;
     tabsEl.style.setProperty('--ep-tab-count',String(Math.max(1,sampleTabs.length)));
@@ -302,32 +328,37 @@ export function createSampleMemory({
     tabsEl.querySelectorAll('[data-tab]').forEach(button=>{
       // A tab is a navigation waypoint, NEVER a transfer destination.
       button.addEventListener('dragenter',event=>{
-        if(!dragSourceId||!mutationsEnabled||query())return;
+        const intent=dragIntent;
+        if(!intent||!mutationsEnabled||query())return;
         event.preventDefault();
         clearTabHover();
         const next=Number(button.dataset.tab);
         if(next===activeTab)return;
         button.classList.add('drag-switch-pending');
-        hoveredTabTimer=setTimeout(()=>{
+        hoveredTabButton=button;
+        const timer=setTimeout(()=>{
+          if(hoveredTabTimer!==timer||dragIntent!==intent)return;
           hoveredTabTimer=null;
-          if(!dragSourceId||!mutationsEnabled)return;
+          hoveredTabButton=null;
+          if(!mutationsEnabled)return;
           parkDragSource();
           activeTab=next;
           renderTabs();
           render();
         },220);
+        hoveredTabTimer=timer;
       });
       button.addEventListener('dragover',event=>{
-        if(!dragSourceId||!mutationsEnabled||query())return;
+        if(!dragIntent||!mutationsEnabled||query())return;
         event.preventDefault();
         if(event.dataTransfer)event.dataTransfer.dropEffect='none';
       });
       button.addEventListener('dragleave',event=>{
         if(event.relatedTarget&&button.contains(event.relatedTarget))return;
-        if(button.classList.contains('drag-switch-pending'))clearTabHover();
+        if(hoveredTabButton===button)clearTabHover();
       });
       button.addEventListener('drop',event=>{
-        if(!dragSourceId)return;
+        if(!dragIntent||event.dataTransfer?.getData(slotDragType)!==dragIntent.token)return;
         event.preventDefault();event.stopPropagation();
         clearTabHover();
       });
@@ -548,7 +579,9 @@ export function createSampleMemory({
       });
 
       row.addEventListener('dragstart',event=>{
-        if(!mutationsEnabled||!slot.file){event.preventDefault();return;}
+        if(!mutationsEnabled||!slot.file||slots[slot.id-1]!==slot){event.preventDefault();return;}
+        // A superseded gesture cannot retain hover/parking state into the next one.
+        if(dragGesture)clearDragDecorations();
         cancelPendingNameClick();
         if(!selectedIds.has(slot.id)){
           selectedIds=new Set([slot.id]);
@@ -560,34 +593,39 @@ export function createSampleMemory({
         dragSourceRow=row;
         // Chrome on macOS may omit Alt from drop events after Option-drag.
         // Preserve the copy intent captured before the native drag began.
-        copyAtDragStart=optionHeld||event.altKey||event.ctrlKey||event.metaKey;
+        const copyAtStart=!!(optionHeld||event.altKey||event.ctrlKey||event.metaKey);
         suppressClick=true;
         onDragStart?.();
         const files=selectedFiles();
+        dragGesture=dragIntent=Object.freeze({
+          generation:++dragGeneration,token:globalThis.crypto.randomUUID(),session:getDeviceSession(),
+          sourceRow:row,startDataTransfer:event.dataTransfer,copyAtStart,
+          sources:files.map(item=>({slot:item,name:item.meta?.name,crc:item.meta?.crc}))
+        });
         event.dataTransfer.effectAllowed='copyMove';
-        event.dataTransfer.setData('application/x-speeduppercut-slot',String(slot.id));
+        event.dataTransfer.setData(slotDragType,dragIntent.token);
         event.dataTransfer.setData('text/plain',String(slot.id));
         for(const item of files)listEl.querySelector('[data-slot="'+item.id+'"]')?.classList.add('dragging');
       });
-      row.addEventListener('dragend',()=>{
-        clearTabHover();
-        listEl.querySelectorAll('.ep133-sample-row.dragging').forEach(item=>item.classList.remove('dragging'));
-        listEl.querySelectorAll('.ep133-sample-row.dragover').forEach(item=>{
-          item.classList.remove('dragover','drag-blocked');
-          delete item.dataset.transferAction;
-          delete item.dataset.transferLabel;
-        });
-        dragSourceId=0;
-        releaseDragParking();
+      row.addEventListener('dragend',event=>{
+        const gesture=dragGesture;
+        if(!gesture||gesture.sourceRow!==row)return;
+        const token=event.dataTransfer?.getData(slotDragType);
+        // Native dragend can expose a protected store (no token) on the
+        // original row. Synthetic events must match the token or store.
+        if(token?token!==gesture.token:!event.isTrusted&&event.dataTransfer!==gesture.startDataTransfer)return;
+        dragGesture=null;
+        dragIntent=null;
+        clearDragDecorations();
         render();
-        setTimeout(()=>{suppressClick=false;copyAtDragStart=false;},0);
+        setTimeout(()=>{if(dragGeneration===gesture.generation)suppressClick=false;},0);
       });
       row.addEventListener('dragover',event=>{
         event.preventDefault();
-        const internal=dragSourceId||Number(event.dataTransfer?.getData('application/x-speeduppercut-slot')||0);
+        const internal=dragIntent&&dragSourceId;
         if(internal){
-          const copy=!!(optionHeld||copyAtDragStart||event.altKey||event.ctrlKey||event.metaKey);
-          const sources=selectedFiles().length&&selectedIds.has(internal)?selectedFiles():[slots[internal-1]].filter(Boolean);
+          const copy=!!(optionHeld||dragIntent.copyAtStart||event.altKey||event.ctrlKey||event.metaKey);
+          const sources=dragIntent.sources.map(entry=>entry.slot);
           const plan=planSampleTransferTargets(slots,sources.map(item=>item.id),internal,slot.id);
           const valid=plan.length===sources.length&&sources.length>0;
           const action=valid?(copy?'copy':'move'):'blocked';
@@ -616,20 +654,30 @@ export function createSampleMemory({
         delete row.dataset.transferAction;
         delete row.dataset.transferLabel;
         if(!mutationsEnabled)return;
-        const sourceId=dragSourceId||Number(event.dataTransfer?.getData('application/x-speeduppercut-slot')||event.dataTransfer?.getData('text/plain')||0);
-        const source=sourceId?slots[sourceId-1]:null;
-        if(source?.file){
-          const sources=selectedFiles().length&&selectedIds.has(source.id)?selectedFiles():[source];
+        const payload=event.dataTransfer?.getData(slotDragType);
+        if(payload){
+          // A slot number (even from another tab) is not a gesture. Consume
+          // only this library's current drag, bound to its original occupants.
+          const intent=dragIntent;
+          if(!intent||payload!==intent.token)return;
+          dragIntent=null;
+          if(intent.session!==getDeviceSession()||intent.sources.some(({slot:original,name,crc})=>
+            slots[original.id-1]!==original||original.meta?.name!==name||original.meta?.crc!==crc))return;
+          const source=slots[dragSourceId-1];
+          const sources=intent.sources.map(entry=>entry.slot);
+          if(!source?.file||!sources.includes(source))return;
           // Never silently turn an Option-drag into a destructive move.
-          const copy=!!(optionHeld||copyAtDragStart||event.altKey||event.ctrlKey||event.metaKey||hoveredAction==='copy');
+          const copy=!!(optionHeld||intent.copyAtStart||event.altKey||event.ctrlKey||event.metaKey||hoveredAction==='copy');
           if(hoveredAction==='blocked'||(!copy&&sources.some(item=>item.id===slot.id)))return;
           try{
             const result=await onTransfer?.(sources,slot,{copy,draggedId:source.id});
             const ids=Array.isArray(result?.targetIds)?result.targetIds:[];
-            if(ids.length)setSelection(ids,ids[0],{preview:false});
+            if(ids.length&&intent.generation===dragGeneration&&intent.session===getDeviceSession())setSelection(ids,ids[0],{preview:false});
           }catch(error){onUserError?.(copy?'COULD NOT COPY SAMPLE.':'COULD NOT MOVE SAMPLE.',error);}
           return;
         }
+        const dt=event.dataTransfer;
+        if(!dt?.files?.length&&!dt?.getData('application/x-speeduppercut-result')&&!dt?.getData('application/x-speeduppercut-results'))return;
         try{await onDrop?.(slot,event);}catch(error){onUserError?.('COULD NOT UPLOAD SAMPLE.',error);}
       });
     });
@@ -722,6 +770,7 @@ export function createSampleMemory({
 
   const projection={
     setSlots(next){
+      dragIntent=null;
       cancelPendingNameClick();
       slots=Array.isArray(next)&&next.length?next:createSampleSlots([]);
       selectedId=null;selectedIds=new Set();selectionAnchor=null;previewingId=null;searchCursorId=null;
@@ -803,7 +852,7 @@ export function createSampleMemory({
       renderTabs();render();
       if(followSelection)scrollSelectedIntoView();
     },
-    setMutationsEnabled(enabled){mutationsEnabled=!!enabled;render();},
+    setMutationsEnabled(enabled){mutationsEnabled=!!enabled;if(!mutationsEnabled)dragIntent=null;render();},
     setPreviewing(id){previewingId=Number(id)||null;render();},
     refresh(){render();},
     selectSlots(ids,{activeId=null,preview=false,navigate=true}={}){setSelection(ids,activeId??ids?.[0],{preview,navigate});},

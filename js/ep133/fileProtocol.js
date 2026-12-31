@@ -182,6 +182,21 @@ export function buildFilePutInitPayload(
   return p;
 }
 
+// The observed UI sample guard is only for nonempty sample-file PUT INIT.
+// Keep raw flag interpretation at the existing FILE protocol boundary.
+export function isObservedSamplePutInitPayload(payload){
+  if(!(payload instanceof Uint8Array)||payload.length<12)return false;
+  const id=readU16(payload,3),parent=readU16(payload,5);
+  return payload[0]===TE_SYSEX_FILE_PUT&&payload[1]===TE_SYSEX_FILE_PUT_TYPE_INIT&&
+    payload[2]===(TE_SYSEX_FILE_FILE_TYPE_FILE|TE_SYSEX_FILE_CAPABILITY_READ)&&
+    id>=1&&id<=999&&parent>0&&readU32(payload,7)>0&&payload.indexOf(0,11)>11;
+}
+
+export function isObservedSamplePutDataPayload(payload){
+  return payload instanceof Uint8Array&&payload.length>=4&&
+    payload[0]===TE_SYSEX_FILE_PUT&&payload[1]===TE_SYSEX_FILE_PUT_TYPE_DATA;
+}
+
 export function validateFilePutPage(page){
   if(!Number.isInteger(page)||page<0||page>0xffff)
     throw new Error('EP-series FILE_PUT page limit exceeded.');

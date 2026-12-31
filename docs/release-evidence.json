@@ -140,14 +140,25 @@
         "tests/e2e/sample-download-inflight-update.spec.mjs",
         "tests/ep133-target-sample-rate.test.mjs",
         "tests/e2e/ep-target-sample-rate.spec.mjs",
-        "tests/device-transport.behavior.test.mjs"
+        "tests/device-transport.behavior.test.mjs",
+        "js/ep133/ui/sampleTransferCoordinator.js",
+        "js/ep133/ui/sampleMoveController.js",
+        "js/ep133/ui/sampleDeleteController.js",
+        "js/ep133/ui/sampleUploadController.js",
+        "js/ep133/ui/sampleWriteOrigin.js",
+        "tests/sample-library-gesture-intent.test.mjs",
+        "tests/sample-file-event-freshness.test.mjs",
+        "tests/e2e/sample-file-event-freshness.spec.mjs",
+        "tests/sample-delete-pending-reconciliation.test.mjs",
+        "tests/sample-move-dispatch-fence.test.mjs",
+        "tests/sample-put-dispatch-origin.test.mjs"
       ],
-      "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence.",
+      "verification": "Verified GREET model agreement and origin-epoch FILE admission in synthetic cases. Device permissions are scoped by exact firmware evidence. Local My EP candidate fences visible selection and drag intents by gesture/session and retires observed slot identities until authoritative reconciliation; no new HIL or Recovery acceptance.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/209",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "edcf7a1f2bae9d2b33cf9cfade562bf8bb064914",
+        "baseSha": "388e3404ce61a049c8f3ca95f88491be571bb494",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -169,9 +180,16 @@
           "tests/sample-upload-pcm-readback.test.mjs",
           "tests/e2e/ep-target-sample-rate.spec.mjs",
           "tests/device-transport.behavior.test.mjs",
-          "tests/e2e/waveform-editor.spec.mjs"
+          "tests/e2e/waveform-editor.spec.mjs",
+          "tests/sample-library-gesture-intent.test.mjs",
+          "tests/sample-file-event-freshness.test.mjs",
+          "tests/e2e/sample-file-event-freshness.spec.mjs",
+          "tests/sample-delete-pending-reconciliation.test.mjs",
+          "tests/e2e/sample-bank-drag-refresh.spec.mjs",
+          "tests/sample-move-dispatch-fence.test.mjs",
+          "tests/sample-put-dispatch-origin.test.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Hide obsolete progress on idle mode changes while retaining active state. Browser regression in tests/e2e/backup-dialog-progress.spec.mjs."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. UX-01: isolate Waveform keyboard actions and restore the invoking control. Confirm failed Apply alerts stay accessible and no My EP selection change. Hide obsolete progress on idle mode changes while retaining active state. Browser regression in tests/e2e/backup-dialog-progress.spec.mjs. Prior evidence base edcf7a1f2bae9d2b33cf9cfade562bf8bb064914 is retained above and remains historical. 31 December 2026 local aggregate 5a88cf28f4237bd1f9e2bdc206d03c939311b2b8 (base 388e3404ce61a049c8f3ca95f88491be571bb494, not merged or published; hosted exact-head CI pending): Search range selection and bulk actions use visible intended occupants; stale, external or superseded drag events cannot transfer a different occupant or change Option-copy into MOVE. Accepted external structural FILE events retire affected source and destination identity/rights immediately, including same-fingerprint replacement, until authoritative reconciliation. Failed reconciliation stays pending. Own exact MOVE notifications remain scoped to dispatched operation; raw observation precedes asynchronous refresh. No new firmware authorization; existing historical SCOPED evidence only. Combined local Node22 1432/1432 PASS; targeted Chromium source 13/13 and two additional out-of-repository grouped Fake EP diagnostics PASS. This is synthetic software evidence only; release remains NO-GO, no gate or HIL promotion."
       }
     },
     {
@@ -250,13 +268,20 @@
         "tests/e2e/my-ep-download-save-authority.spec.mjs",
         "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
         "tests/device-transport.behavior.test.mjs",
-        "tests/sample-import-converted-smpl.test.mjs"
+        "tests/sample-import-converted-smpl.test.mjs",
+        "js/ep133/fileProtocol.js",
+        "js/ep133/ui/sampleWriteOrigin.js",
+        "js/ep133/sampleTransactionContract.js",
+        "js/ep133/ui/sampleTransferCoordinator.js",
+        "tests/sample-put-dispatch-origin.test.mjs",
+        "tests/sample-put-continuation.test.mjs",
+        "tests/ep133-ui-helpers.test.mjs"
       ],
-      "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted.",
+      "verification": "invalid RIFF and partial PCM frames fail before PUT; physical readback not newly accepted. Local candidate fences approved empty UPLOAD destination through queued PUT INIT and each DATA/EOF, retains uncertain content for Recovery, verifies PCM before success; hardware remains pending.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/208",
       "evidenceUpdate": {
-        "baseSha": "a2d2b3a2edbf9831b634db054925f31917566b6e",
+        "baseSha": "388e3404ce61a049c8f3ca95f88491be571bb494",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -279,9 +304,13 @@
           "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
           "tests/sample-upload-pcm-readback.test.mjs",
           "tests/device-transport.behavior.test.mjs",
-          "tests/sample-import-converted-smpl.test.mjs"
+          "tests/sample-import-converted-smpl.test.mjs",
+          "tests/sample-put-dispatch-origin.test.mjs",
+          "tests/sample-put-continuation.test.mjs",
+          "tests/ep133-ui-helpers.test.mjs",
+          "tests/e2e/sample-upload-pcm-readback.spec.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. Standard WAV SMPL inclusive source loop must be inside input PCM, and rate-translated endpoint must not exceed actual converted PCM last frame; omit collapsed/invalid pair. Root, audio conversion decisions, PCM and existing TNGE metadata policy unchanged. Synthetic bundled SRC and Chromium; actual device loop playback not confirmed."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. Same-rate mono PCM16 WAV uses existing parser for standard sampler fields when no TNGE is present, verifies inclusive loop bounds, and leaves source PCM unchanged. Separate tests cover descriptor fallback through bundled WASM. No device write or physical acceptance is inferred. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. Standard WAV SMPL inclusive source loop must be inside input PCM, and rate-translated endpoint must not exceed actual converted PCM last frame; omit collapsed/invalid pair. Root, audio conversion decisions, PCM and existing TNGE metadata policy unchanged. Synthetic bundled SRC and Chromium; actual device loop playback not confirmed. Prior evidence base a2d2b3a2edbf9831b634db054925f31917566b6e is retained above and remains historical. 31 December 2026 local aggregate 5a88cf28f4237bd1f9e2bdc206d03c939311b2b8 (base 388e3404ce61a049c8f3ca95f88491be571bb494, not merged or published; hosted exact-head CI pending): Confirmed synthetic stale destination and ownership races before INIT and between DATA/EOF, unexpected or malformed ACK FID, and direct UPLOAD unsafe compensation were reproduced; scoped last-send authority, immutable sequential continuation, exact ACK/byte admission and durable unexpected FID evidence deny later writes. Successful PUT followed by failed verification retains uncertain slot for Recovery, with no blind DELETE/automatic retry or next PUT. Same prepared PCM, metadata and source-rate decisions preserved. Held-GET test now snapshots partial request counts, visible VERIFY and absence of WRITTEN in-page before releasing; intentional late control locks and preserves first PCM, no next PUT or DELETE. This corrects synthetic fixture timing, not a production timeout or identified physical defect. Combined local Node22 1432/1432 PASS; targeted Chromium source 13/13 and two additional out-of-repository grouped Fake EP diagnostics PASS. This is synthetic software evidence only; release remains NO-GO, no gate or HIL promotion."
       },
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409"
     },
@@ -326,13 +355,22 @@
         "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
         "tests/ep133-target-sample-rate.test.mjs",
         "tests/sample-upload-pcm-readback.test.mjs",
-        "tests/e2e/ep-target-sample-rate.spec.mjs"
+        "tests/e2e/ep-target-sample-rate.spec.mjs",
+        "js/ep133/device.js",
+        "js/ep133/fileTransport.js",
+        "js/ep133/sampleStore.js",
+        "js/ep133/ui/fileEvents.js",
+        "js/ep133/ui/sampleTransferCoordinator.js",
+        "tests/sample-move-dispatch-fence.test.mjs",
+        "tests/sample-move-dependencies.test.mjs",
+        "tests/sample-library-gesture-intent.test.mjs",
+        "tests/sample-file-event-freshness.test.mjs"
       ],
-      "verification": "latest dependency/rollback behavior needs scoped HIL.",
+      "verification": "latest dependency/rollback behavior needs scoped HIL. Local candidate binds native MOVE to observed source/destination revisions and live FILE lease at dispatch; malformed CRC fails closed, no implicit reverse or retry. Scoped physical acceptance open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "69c69c58264582d3cf97be311b12784be8c1b66b",
+        "baseSha": "388e3404ce61a049c8f3ca95f88491be571bb494",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -347,9 +385,15 @@
           "tests/e2e/my-ep-download-reconnect-label.spec.mjs",
           "tests/ep133-target-sample-rate.test.mjs",
           "tests/sample-upload-pcm-readback.test.mjs",
-          "tests/e2e/ep-target-sample-rate.spec.mjs"
+          "tests/e2e/ep-target-sample-rate.spec.mjs",
+          "tests/sample-move-dispatch-fence.test.mjs",
+          "tests/sample-move-dependencies.test.mjs",
+          "tests/sample-library-gesture-intent.test.mjs",
+          "tests/sample-file-event-freshness.test.mjs",
+          "tests/e2e/sample-move-dependencies.spec.mjs",
+          "tests/e2e/sample-bank-drag-refresh.spec.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Prior evidence base 69c69c58264582d3cf97be311b12784be8c1b66b is retained above and remains historical. 31 December 2026 local aggregate 5a88cf28f4237bd1f9e2bdc206d03c939311b2b8 (base 388e3404ce61a049c8f3ca95f88491be571bb494, not merged or published; hosted exact-head CI pending): Synthetic native FILE_INIT source replacement/target addition, queued send, lost/reacquired owner and same-fingerprint changes previously reached MOVE. Current last-send veto, endpoint pending state and source identity/CRC require originally selected source and still-empty intended destination. Fresh source and destination CRC accept uint32 numbers/decimal strings only, including genuine zero; invalid source produces zero MOVE, invalid destination after a dispatched MOVE remains durably uncertain, no reverse/DELETE. Existing exact firmware project dependencies and readback remain. Recovery CRC proof/legacy identity work is separate and not resolved by this candidate. Combined local Node22 1432/1432 PASS; targeted Chromium source 13/13 and two additional out-of-repository grouped Fake EP diagnostics PASS. This is synthetic software evidence only; release remains NO-GO, no gate or HIL promotion."
       }
     },
     {
@@ -408,13 +452,22 @@
         "tests/ep133-target-sample-rate.test.mjs",
         "tests/sample-upload-pcm-readback.test.mjs",
         "tests/e2e/ep-target-sample-rate.spec.mjs",
-        "tests/device-transport.behavior.test.mjs"
+        "tests/device-transport.behavior.test.mjs",
+        "js/ep133/fileProtocol.js",
+        "js/ep133/ui/sampleWriteOrigin.js",
+        "js/ep133/sampleTransactionJournal.js",
+        "js/ep133/sampleTransactionContract.js",
+        "js/ep133/ui/fileEvents.js",
+        "js/ep133/ui/sampleTransferCoordinator.js",
+        "tests/sample-put-dispatch-origin.test.mjs",
+        "tests/sample-put-continuation.test.mjs",
+        "tests/sample-library-gesture-intent.test.mjs"
       ],
-      "verification": "physical acceptance open.",
+      "verification": "physical acceptance open. Local candidate fences COPY source, destination and ownership through each PUT/DATA/EOF and final verified completion; retains earlier verified copies and never deletes unconfirmed replacements. Physical COPY incident cause and HIL remain open.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6",
+        "baseSha": "388e3404ce61a049c8f3ca95f88491be571bb494",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -435,9 +488,14 @@
           "tests/ep133-target-sample-rate.test.mjs",
           "tests/sample-upload-pcm-readback.test.mjs",
           "tests/e2e/ep-target-sample-rate.spec.mjs",
-          "tests/device-transport.behavior.test.mjs"
+          "tests/device-transport.behavior.test.mjs",
+          "tests/sample-put-dispatch-origin.test.mjs",
+          "tests/sample-put-continuation.test.mjs",
+          "tests/sample-library-gesture-intent.test.mjs",
+          "tests/e2e/sample-copy-source-freshness.spec.mjs",
+          "tests/e2e/sample-copy-batch-retains-verified.spec.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. Prior evidence base d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6 is retained above and remains historical. 31 December 2026 local aggregate 5a88cf28f4237bd1f9e2bdc206d03c939311b2b8 (base 388e3404ce61a049c8f3ca95f88491be571bb494, not merged or published; hosted exact-head CI pending): Synthetic stale observed source/destination, queued native write and changed authority before continuation, mismatched ACK FID and post-verification replacement are protected without weakening PCM or compensation occupant checks. Existing guarded cleanup requires verified ownership; earlier verified copies survive later failures and uncertain effects remain in Recovery. No new device command permissions. Physical EP-133 128 MB OS 2.5.1 COPY incident reported destination changed after PUT; no complete MIDI trace, source slot not rechecked, root cause not established; no hardware reproduction or acceptance. Combined local Node22 1432/1432 PASS; targeted Chromium source 13/13 and two additional out-of-repository grouped Fake EP diagnostics PASS. This is synthetic software evidence only; release remains NO-GO, no gate or HIL promotion."
       }
     },
     {
@@ -460,21 +518,37 @@
         "js/ep133/sampleRecoveryVerifier.js",
         "tests/device-runtime-recovery-scan-failure.test.mjs",
         "tests/sample-recovery-verifier.test.mjs",
-        "tests/e2e/sample-recovery.spec.mjs"
+        "tests/e2e/sample-recovery.spec.mjs",
+        "js/ep133/device.js",
+        "js/ep133/fileTransport.js",
+        "js/ep133/sampleStore.js",
+        "js/ep133/sampleMemory.js",
+        "js/ep133/ui/fileEvents.js",
+        "js/ep133/ui/createEpWorkspace.js",
+        "tests/sample-delete-occupant-identity.test.mjs",
+        "tests/sample-delete-dispatch-fence.test.mjs",
+        "tests/sample-delete-pending-reconciliation.test.mjs",
+        "tests/sample-library-gesture-intent.test.mjs",
+        "tests/sample-file-event-freshness.test.mjs"
       ],
-      "verification": "Scoped software evidence. no destructive HIL run.",
+      "verification": "Scoped software evidence. no destructive HIL run. Local candidate captures the original selected occupant before dialogs/queue, requires fresh sample identity and CRC, and vetoes native DELETE if observed identity or lease changes. No destructive HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "7c257fec7ca4ecb6a70f93c8ff9787cef01f066c",
+        "baseSha": "388e3404ce61a049c8f3ca95f88491be571bb494",
         "tests": [
           "tests/sample-delete-origin-session.test.mjs",
           "tests/e2e/my-ep-navigation-delete-upload-name.spec.mjs",
           "tests/device-runtime-recovery-scan-failure.test.mjs",
           "tests/sample-recovery-verifier.test.mjs",
-          "tests/e2e/sample-recovery.spec.mjs"
+          "tests/e2e/sample-recovery.spec.mjs",
+          "tests/sample-delete-occupant-identity.test.mjs",
+          "tests/sample-delete-dispatch-fence.test.mjs",
+          "tests/sample-delete-pending-reconciliation.test.mjs",
+          "tests/sample-library-gesture-intent.test.mjs",
+          "tests/sample-file-event-freshness.test.mjs"
         ],
-        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance."
+        "note": "Sample delete captures the original session before preview stop and user confirmation, checks again before delegate dispatch, and retains dependency and slot verification. The shared workspace rename path is unchanged; no additional HIL or permission. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Prior evidence base 7c257fec7ca4ecb6a70f93c8ff9787cef01f066c is retained above and remains historical. 31 December 2026 local aggregate 5a88cf28f4237bd1f9e2bdc206d03c939311b2b8 (base 388e3404ce61a049c8f3ca95f88491be571bb494, not merged or published; hosted exact-head CI pending): Synthetic pending same-fingerprint replacement, stale session/ownership (including reacquisition), durable journal waits, queued native send and incomplete authoritative current file metadata otherwise allowed deletion of a changed occupant. Current original-identity fence requires settled reconciliation, valid current sample/deletion rights and matching CRC even zero before exact guarded native DELETE. Existing dependency confirmation and cancellation unchanged; explicit fresh gesture on verified successor allowed, no hidden bulk deletion from filtered search. Combined local Node22 1432/1432 PASS; targeted Chromium source 13/13 and two additional out-of-repository grouped Fake EP diagnostics PASS. This is synthetic software evidence only; release remains NO-GO, no gate or HIL promotion."
       }
     },
     {
@@ -694,14 +768,18 @@
         "tests/ep133-target-sample-rate.test.mjs",
         "tests/sample-upload-pcm-readback.test.mjs",
         "tests/e2e/ep-target-sample-rate.spec.mjs",
-        "tests/device-transport.behavior.test.mjs"
+        "tests/device-transport.behavior.test.mjs",
+        "js/ep133/sampleStore.js",
+        "js/ep133/ui/sampleTransferCoordinator.js",
+        "tests/sample-file-event-freshness.test.mjs",
+        "tests/sample-library-gesture-intent.test.mjs"
       ],
-      "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE.",
+      "verification": "#206 demands advancedSampleMetadataWrites and strict session/slot guard; does NOT authorize assigned pad WRITE. Local shared reconciliation retires replaced-slot authority before Rename intent capture and rechecks origin/current occupant. Existing metadata-write gate stays unchanged; no pad WRITE or HIL.",
       "testedSha": "1168b382ffaecec659feff41d6e02f1baa8e2763",
       "pullRequest": "https://github.com/Zatumanen/Ko-tool/pull/206",
       "ci": "https://github.com/Zatumanen/Ko-tool/actions/runs/45774439409",
       "evidenceUpdate": {
-        "baseSha": "d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6",
+        "baseSha": "388e3404ce61a049c8f3ca95f88491be571bb494",
         "tests": [
           "tests/sample-recovery-read.test.mjs",
           "tests/device-runtime-state.test.mjs",
@@ -722,9 +800,15 @@
           "tests/ep133-target-sample-rate.test.mjs",
           "tests/sample-upload-pcm-readback.test.mjs",
           "tests/e2e/ep-target-sample-rate.spec.mjs",
-          "tests/device-transport.behavior.test.mjs"
+          "tests/device-transport.behavior.test.mjs",
+          "tests/sample-file-event-freshness.test.mjs",
+          "tests/sample-library-gesture-intent.test.mjs",
+          "tests/sample-rename-occupant.test.mjs",
+          "tests/sample-rename-native-fence.test.mjs",
+          "tests/sample-rename-authority.test.mjs",
+          "tests/e2e/rename-occupant-editor-observation.spec.mjs"
         ],
-        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established."
+        "note": "Rehearse persisted sample recovery after reconnect and restrict the matching read lease to directory and metadata. Ordinary operations remain blocked until explicit review. New browser test uses Fake EP only. Real-device COPY and recovery remain pending. COPY diagnostic distinguishes accepted FILE event categories and mismatch keys only. Synthetic replay verifies prior occupancy, exact PCM, session and rollback protections, including late matching and mismatched additions. This is not the identified device incident cause or hardware acceptance. FILE_LIST terminal response requires a two-byte echoed page number matching the request; rejects truncated or replayed terminal pages before completeness. Real captured OS 2.0.5 replay and synthetic faults, not new HIL. Local recovery scan fails closed on malformed collections, unidentifiable unresolved records and same-device stale firmware/SKU; verification requires stored identity and workspace displays blocked/preserve journal guidance. Synthetic recovery regressions only; no hardware or gate clearance. Backup snapshot aborts on relevant received FILE events while reading. Fake Chromium reproduces new slot omitted and old PCM/new metadata archive, prevents save; explicit new run and unrelated sample ADD during project TAR work. Unknown or ambiguous event ownership is conservative. Physical atomicity and HIL remain unverified. Export passively correlates selected-slot FILE/metadata notifications and cached metadata/session before local WAV handoff; rejects ambiguous replacement during GET without extra reads, mutation or auto retry. Fake Chromium RED actually mixed old mono header and replacement PCM; targeted saved/queued metadata/MOVE and unrelated event controls verified; no new HIL. Preparation timing records read/inspection/decode/conversion stages with actual target/source rate and path after verified upload, not raw data. Same-rate direct PCM intact and descriptor fallback conversion separately tested; no audio decision/provenance changes, no physical latency or loss assertion. Numbered FILE replies are not unsolicited slot events. Late FILE_INFO with event-like leading byte previously falsely announced deletion of a different slot; timed-out own reply is consumed, unmatched numbered reply follows external traffic path, real unnumbered notification remains recognized. No change to COPY ownership, CRC/readback, rollback or firmware permissions; physical 2.5.1 incident cause not established. Prior evidence base d2c2811000b5cbe6d3c3df75603c4baba4eb9bc6 is retained above and remains historical. 31 December 2026 local aggregate 5a88cf28f4237bd1f9e2bdc206d03c939311b2b8 (base 388e3404ce61a049c8f3ca95f88491be571bb494, not merged or published; hosted exact-head CI pending): Shared FILE event handling now invalidates affected slot identity/rights synchronously until current authoritative read. Rename checks pending replacement before canonical authority lookup and takes the revalidated intended occupant. Existing strict metadata and native mutation guard tests remain green; no new command, pad-writing eligibility or physical acceptance. Combined local Node22 1432/1432 PASS; targeted Chromium source 13/13 and two additional out-of-repository grouped Fake EP diagnostics PASS. This is synthetic software evidence only; release remains NO-GO, no gate or HIL promotion."
       }
     },
     {

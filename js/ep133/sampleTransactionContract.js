@@ -77,7 +77,7 @@ export function collectSampleTransactionEvidence(transaction){
   const started=events.filter(event=>event.status==='started');
   const completed=events.filter(event=>event.status==='completed');
   const failed=events.filter(event=>event.status==='failed');
-  const affected=[];
+  const affected=[],unexpectedPutIds=[];
   for(const slot of transaction?.slots||[])affected.push(slot?.slotId,slot?.sourceId,slot?.targetId,slot?.nodeId);
   for(const slot of transaction?.recoveryDetail?.affectedSlots||[])affected.push(slot);
   for(const event of events){
@@ -86,6 +86,9 @@ export function collectSampleTransactionEvidence(transaction){
       detail.slotId,detail.sourceId,detail.targetId,detail.destinationId,
       detail.createdId,detail.fileId,detail.oldFileId,detail.newFileId
     );
+    if(detail.action==='upload'&&Object.hasOwn(detail,'unexpectedPutId')){
+      unexpectedPutIds.push(detail.unexpectedPutId);affected.push(detail.unexpectedPutId);
+    }
   }
 
   const created=new Set(),deleted=new Set();
@@ -113,6 +116,7 @@ export function collectSampleTransactionEvidence(transaction){
     completed:Object.freeze(completed),
     failed:Object.freeze(failed),
     affectedSlots:Object.freeze(unique(affected)),
+    unexpectedPutIds:Object.freeze(unexpectedPutIds),
     createdSlots:Object.freeze([...created].sort((a,b)=>a-b)),
     deletedSlots:Object.freeze([...deleted].sort((a,b)=>a-b)),
     moves:Object.freeze(collectMoves(events).map(item=>Object.freeze(item))),
@@ -157,6 +161,13 @@ export function assessSampleTransactionRecovery(transaction){
   }
 
   if(evidence.recoveryKind==='created-state'){
+    // INIT ACK does not prove a sample was created, and an unknown stream
+    // cannot be declared rolled back even if previous copies were cleaned up.
+    if(evidence.unexpectedPutIds.length)return{
+      status:'requires-recovery',outcome:'requires-recovery',requiresRecovery:true,recoveryKind:evidence.recoveryKind,
+      reason:'FILE_PUT INIT reported an unexpected destination; inspect the original device before any further operation.',
+      affectedSlots:evidence.affectedSlots
+    };
     const created=new Set(evidence.createdSlots),deleted=new Set(evidence.deletedSlots);
     const residual=[...created].filter(id=>!deleted.has(id));
     const failedDelete=evidence.failed.some(event=>event.detail?.action==='delete');
@@ -190,6 +201,11 @@ export function assessSampleTransactionRecovery(transaction){
 export function classifySampleTransactionResidualState(transaction,states){
   const evidence=collectSampleTransactionEvidence(transaction);
   const list=Array.isArray(states)?states:[];
+  if(evidence.unexpectedPutIds.some(id=>!Number.isInteger(id)||!positive(id)))return{
+    recoveryKind:evidence.recoveryKind,classification:'unverifiable',
+    summary:'FILE_PUT INIT reported an unknown or non-sample destination; ordinary sample Recovery cannot confirm its state.',
+    acknowledgeSafe:false,moves:evidence.moves
+  };
   if(!list.length)return{
     recoveryKind:evidence.recoveryKind,classification:'unverifiable',summary:'No affected sample slots were recorded.',
     acknowledgeSafe:false,moves:evidence.moves

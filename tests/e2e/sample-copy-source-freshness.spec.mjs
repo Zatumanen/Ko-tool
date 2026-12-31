@@ -26,8 +26,10 @@ test('COPY rejects a changed verified source before PUT without occupying the de
   // Native Alt drag is covered elsewhere but depends on Chromium/host drag modifiers.
   await page.locator('[data-slot="10"]').evaluate(row=>{
     const dataTransfer=new DataTransfer();
-    dataTransfer.setData('application/x-speeduppercut-slot','7');
+    const source=document.querySelector('[data-slot="7"]');
+    source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,altKey:true,dataTransfer}));
     row.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,altKey:true,dataTransfer}));
+    source.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer}));
   });
   await expect.poll(()=>page.evaluate(()=>{
     const target=window.__fakeEp.sampleBytes(10);

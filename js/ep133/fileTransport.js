@@ -3,7 +3,7 @@ import{
   TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_PLAYBACK_START,TE_SYSEX_FILE_PLAYBACK_STOP
 }from './constants.js';
 import{
-  requestRead,requestFile,requestObservedPropertyMetadata,requestObservedCopyRollbackDelete,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
+  requestRead,requestFile,requestObservedPropertyMetadata,requestObservedSamplePutInit,requestObservedCopyRollbackDelete,requestObservedSampleMove,onConnectionChange,onUnexpectedFileTraffic,markDeviceUnsafe,isConnected,isDeviceUnsafe,isRequestTimeoutError,withStrictFirmwareDebugGuard
 }from './device.js?v=20261001-1';
 import{parseNullTerminatedString}from './packing.js';
 import{assertWireFid,assertFileMetadata}from './coreContracts.js?v=20261008-1';
@@ -196,7 +196,7 @@ async function getFileInfoUnlocked(fileId){const response=await requestRead(TE_S
 export async function getFileInfo(fileId){return runFileOperation(async()=>{await ensureFileSystemInitializedUnlocked();return getFileInfoUnlocked(fileId);});}
 
 
-async function putFileUnlocked({data,filename,parentId,destinationId,metadata=null,onProgress,timeout=2000,isDirectory=false,capabilities=[TE_SYSEX_FILE_CAPABILITY_READ]}){
+async function putFileUnlocked({data,filename,parentId,destinationId,metadata=null,onProgress,timeout=2000,isDirectory=false,capabilities=[TE_SYSEX_FILE_CAPABILITY_READ],canDispatchObservedSamplePutInit,canDispatchObservedSamplePutData,onUnexpectedSamplePutId}){
   if(!(data instanceof Uint8Array))data=new Uint8Array(data);
   let streamOpened=false,streamClosed=false;
   try{
@@ -207,14 +207,29 @@ async function putFileUnlocked({data,filename,parentId,destinationId,metadata=nu
   const {maxPayload,eofPage}=planFileWrite(byteLength,chunkSize-6,'FILE_PUT');
   let init;
   try{
-    init=await requestFile(TE_SYSEX_FILE,buildFilePutInitPayload(destinationId,parentId,byteLength,filename,metadata,{isDirectory,capabilities}),timeout);
+    const payload=buildFilePutInitPayload(destinationId,parentId,byteLength,filename,metadata,{isDirectory,capabilities});
+    init=canDispatchObservedSamplePutInit===undefined
+      ?await requestFile(TE_SYSEX_FILE,payload,timeout)
+      :await requestObservedSamplePutInit(payload,timeout,canDispatchObservedSamplePutInit,canDispatchObservedSamplePutData);
   }catch(error){
     if(isRequestTimeoutError(error))markDeviceUnsafe('FILE_PUT init timed out after request dispatch; device write state is unknown: '+String(error?.message||error));
     throw error;
   }
   streamOpened=true;
-  if(init.rawData.length<2)throw new Error('Invalid EP-series FILE_PUT init response.');
+  if(init.rawData.length<2){
+    if(canDispatchObservedSamplePutInit!==undefined)onUnexpectedSamplePutId?.(null);
+    throw new Error('Invalid EP-series FILE_PUT init response.');
+  }
   const fileId=u16(init.rawData,0);
+  // An accepted INIT may have opened a stream on a different node. Do not send
+  // any data/EOF or attempt cleanup: the existing interrupted-stream lock applies.
+  if(canDispatchObservedSamplePutInit!==undefined&&fileId!==destinationId){
+    onUnexpectedSamplePutId?.(fileId);
+    throw new Error('EP-series FILE_PUT INIT acknowledged unexpected file id '+fileId+' instead of '+destinationId+'. No PCM data pages were sent; inspect Recovery.');
+  }
+  const sendData=payload=>canDispatchObservedSamplePutInit===undefined
+    ?requestFile(TE_SYSEX_FILE,payload,timeout)
+    :init.sendObservedSamplePutData(payload,timeout);
   let offset=0;
   onProgress?.(0,byteLength,{status:'sending',fileId});
   for(let page=0;page<eofPage;page++){
@@ -222,11 +237,11 @@ async function putFileUnlocked({data,filename,parentId,destinationId,metadata=nu
     const pageData=data.subarray(offset,end);
     if(pageData.byteLength!==end-offset)throw new Error('FILE_PUT data length changed after preflight.');
     const payload=buildFilePutDataPayload(page,pageData);
-    await requestFile(TE_SYSEX_FILE,payload,timeout);
+    await sendData(payload);
     offset=end;
     onProgress?.(offset,byteLength,{status:'sending',fileId});
   }
-  await requestFile(TE_SYSEX_FILE,buildFilePutDataPayload(eofPage,new Uint8Array(0)),timeout);
+  await sendData(buildFilePutDataPayload(eofPage,new Uint8Array(0)));
   streamClosed=true;
   return fileId;
   }catch(error){
@@ -250,11 +265,13 @@ async function deleteFileUnlocked(fileId,{timeout=2000,canDispatchObservedCopyRo
 export async function deleteFile(fileId,options={}){return runGuardedFileMutation('FILE_DELETE mutation',()=>deleteFileUnlocked(fileId,options));}
 
 const normalizeCrc=value=>{
-  if(value===null||value===undefined||value==='')return null;
+  // Match the observed sample identity contract: only a uint32 number or
+  // decimal-digit string can prove CRC. Never coerce malformed metadata.
+  if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+$/.test(value)))return null;
   const number=Number(value);
   return Number.isInteger(number)&&number>=0&&number<=0xffffffff?(number>>>0):null;
 };
-async function moveFileUnlocked(fileId,parentId,newFileId,{timeout=2000,verifyCrc=false,expectedSourceCrc=null}={}){
+async function moveFileUnlocked(fileId,parentId,newFileId,{timeout=2000,verifyCrc=false,expectedSourceCrc=null,expectedObservedSourceCrc=null,canDispatchObservedMove}={}){
     await ensureFileSystemInitializedUnlocked();
     let sourceCrc=null;
     if(verifyCrc){
@@ -266,10 +283,16 @@ async function moveFileUnlocked(fileId,parentId,newFileId,{timeout=2000,verifyCr
         sourceCrc=normalizeCrc(sourceMetadata?.crc);
       }
       if(sourceCrc===null)throw new Error('EP-series source sample CRC is unavailable; native MOVE aborted before mutation.');
+      const observedCrc=normalizeCrc(expectedObservedSourceCrc);
+      if(observedCrc!==null&&sourceCrc!==observedCrc)
+        throw new Error('Sample MOVE source CRC changed before dispatch.');
     }
     let moved={oldFileId:fileId,parentId,newFileId},timedOut=false;
     try{
-      const response=await requestFile(TE_SYSEX_FILE,buildFileMovePayload(fileId,parentId,newFileId),timeout);
+      const payload=buildFileMovePayload(fileId,parentId,newFileId);
+      const response=await(canDispatchObservedMove===undefined
+        ?requestFile(TE_SYSEX_FILE,payload,timeout)
+        :requestObservedSampleMove(payload,timeout,()=>typeof canDispatchObservedMove==='function'&&canDispatchObservedMove(sourceCrc)===true));
       moved=parseFileMoveResponse(response.rawData);
       if(moved.oldFileId!==fileId||moved.parentId!==parentId||moved.newFileId!==newFileId)
         throw new Error(`EP-series FILE_MOVE verification failed: ${moved.oldFileId}->${moved.newFileId}, expected ${fileId}->${newFileId}.`);
