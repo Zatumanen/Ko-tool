@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{referenceModuleProvider}from './helpers/reference-audio-module.mjs';
+import{inspectEpReadyWav,parseKo2Metadata,parseWavAudioMeta}from '../js/ep133/audio.js';
+import{readWavSamplerMetadata}from '../js/audio/independent/wav.js';
+import{renderChopWavs}from '../js/audio/chop.js';
+import{s16PcmToAudioBuffer}from '../js/audio/audioEngine.js';
 
 class TestAudioBuffer{
   constructor({length,sampleRate,numberOfChannels}){
@@ -116,11 +120,167 @@ test('waveform crop preserves EP metadata while rebasing loop, sample and region
   assert.equal(metadata['sound.pitch'],2);
   assert.equal(metadata['sound.rootnote'],64);
   assert.equal(metadata['sound.loopstart'],0);
-  assert.equal(metadata['sound.loopend'],50);
+  // The WAV writer emits sound.loopend as the inclusive SMPL index.
+  assert.equal(metadata['sound.loopend'],49);
   assert.equal(metadata['sample.start'],0);
   assert.equal(metadata['sample.end'],50);
   assert.equal(metadata['sample.mode'],'multi');
   assert.deepEqual(metadata.regions,[{'sample.start':5,'sample.end':45,label:'inside'}]);
+});
+
+// Use the production independent WAV writer: the existing fake reference
+// module only emits a root-only SMPL chunk and cannot detect a bad loop index.
+const metadataFixture=()=>({
+  'sound.playmode':'loop','sound.rootnote':64,'sound.bpm':96,'sound.pitch':-12,
+  'sound.loopstart':20,'sound.loopend':80,'sample.start':-1,'sample.end':-1
+});
+async function readEditedWav(blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  const wav=parseWavAudioMeta(bytes),tag=parseKo2Metadata(bytes);
+  assert.ok(wav&&tag);
+  const standard=readWavSamplerMetadata(bytes,tag);
+  const roundTrip=inspectEpReadyWav(bytes,{targetSampleRate:wav.rate});
+  assert.ok(roundTrip);
+  assert.deepEqual(roundTrip.data,bytes.slice(wav.dataOffset,wav.dataOffset+wav.dataSize));
+  return{frames:wav.dataSize/wav.frameSize,tag,standard,roundTrip};
+}
+function assertLoopPair({frames,tag,standard,roundTrip},expected){
+  const keys=['sound.loopstart','sound.loopend'];
+  if(expected){
+    assert.deepEqual(keys.map(key=>tag[key]),expected);
+    assert.deepEqual([standard.loop_start,standard.loop_end],expected);
+    assert.ok(standard.loop_end<frames,'SMPL inclusive end must be inside PCM');
+    assert.deepEqual(keys.map(key=>roundTrip.metadata[key]),expected);
+  }else{
+    assert.ok(keys.every(key=>!Object.hasOwn(tag,key)&&!Object.hasOwn(roundTrip.metadata,key)));
+    assert.ok(!Object.hasOwn(standard,'loop_start')&&!Object.hasOwn(standard,'loop_end'));
+  }
+  assert.equal(tag['sound.rootnote'],64);
+  assert.equal(tag['sound.bpm'],96);
+  assert.equal(tag['sound.pitch'],-12);
+  assert.equal(standard.midi_root_note,64);
+  assert.equal(standard.bpm,96);
+}
+
+test('waveform crop writes consistent TNGE and inclusive SMPL boundaries in actual WAV and direct reimport',async()=>{
+  const buffer=make(100,2,10000),metadata=metadataFixture(),original={...metadata};
+  const edited=await renderWaveformEdit(buffer,{start:.0025,end:.0075,metadata});
+  const output=await readEditedWav(edited.blob);
+  assert.equal(output.frames,50);
+  assertLoopPair(output,[0,49]);
+  assert.equal(output.tag['sample.start'],-1);
+  assert.equal(output.tag['sample.end'],-1);
+  assert.equal(output.roundTrip.metadata['sample.end'],-1);
+  assert.deepEqual(metadata,original,'source metadata is never mutated');
+});
+
+for(const sampleEnd of [-1,'-1'])test('gain-only full waveform retains valid loop and sample.end sentinel '+typeof sampleEnd,async()=>{
+  const metadata={...metadataFixture(),'sample.end':sampleEnd};
+  const edited=await renderWaveformEdit(make(100,1,10000),{gainDb:-3,metadata});
+  const output=await readEditedWav(edited.blob);
+  assert.equal(output.frames,100);
+  assertLoopPair(output,[20,80]);
+  assert.equal(output.tag['sample.end'],sampleEnd);
+  assert.equal(output.roundTrip.metadata['sample.end'],sampleEnd);
+});
+
+for(const [name,start,end,expected] of [
+  ['contained',.001,.009,[10,70]],
+  ['disjoint',.0085,.01,null],
+  ['one-frame boundary overlap',.008,.009,null],
+  ['one output frame',.002,.0021,null]
+])test('waveform crop handles inclusive loop intersection: '+name,async()=>{
+  const output=await readEditedWav((await renderWaveformEdit(make(100,1,10000),{start,end,metadata:metadataFixture()})).blob);
+  assertLoopPair(output,expected);
+  assert.equal(output.tag['sample.end'],-1);
+});
+
+for(const pair of [{}, {'sound.loopstart':20}, {'sound.loopstart':-1,'sound.loopend':-1}, {'sound.loopstart':80,'sound.loopend':20}, {'sound.loopstart':20.5,'sound.loopend':80}])
+  test('waveform edit omits absent, partial, reversed or fractional loops instead of inventing one: '+JSON.stringify(pair),async()=>{
+    const metadata={...metadataFixture()};delete metadata['sound.loopstart'];delete metadata['sound.loopend'];Object.assign(metadata,pair);
+    const output=await readEditedWav((await renderWaveformEdit(make(100,1,10000),{metadata})).blob);
+    assertLoopPair(output,null);
+    assert.equal(output.tag['sample.end'],-1);
+  });
+
+test('Chop uses the same inclusive loop remapping and preserves exclusive trim end',async()=>{
+  const buffer=make(100,1,10000);
+  const metadata={...metadataFixture(),'sample.end':100};
+  const outputs=await renderChopWavs(buffer,[0,50,100],{metadata,playmode:'loop'});
+  assert.equal(outputs.length,2);
+  const left=await readEditedWav(outputs[0].blob),right=await readEditedWav(outputs[1].blob);
+  assert.equal(left.frames,50);assert.equal(right.frames,50);
+  assertLoopPair(left,[20,49]);assertLoopPair(right,[0,30]);
+  assert.equal(left.tag['sample.end'],50);assert.equal(right.tag['sample.end'],50);
+});
+
+// Synthetic PCM with distinct frame/channel values. This uses the real WAV
+// writer and checks the actual data bytes, not just the reported Chop range.
+function exactPcmFixture(frames,rate,channels){
+  const pcm=new Uint8Array(frames*channels*2),view=new DataView(pcm.buffer);
+  for(let frame=0;frame<frames;frame++)for(let channel=0;channel<channels;channel++)
+    view.setInt16((frame*channels+channel)*2,(frame*997+channel*71)%65536-32768,true);
+  return{pcm,buffer:s16PcmToAudioBuffer(pcm,{sampleRate:rate,channels})};
+}
+for(const [rate,channels,cuts]of [
+  [46875,2,[0,7,15,32]],
+  [32000,1,[0,1001,1002,2007,2010]],
+  [32001,2,[0,127,253,254,260]],
+  [26250,2,[0,1,2,15,16]],
+  [46875,1,[0,1]]
+])test('Chop preserves every PCM frame and exclusive integer boundaries at '+rate+' Hz / '+cuts.join(','),async()=>{
+  const length=cuts.at(-1),{pcm,buffer}=exactPcmFixture(length,rate,channels);
+  const metadata={...metadataFixture(),'sound.loopstart':0,'sound.loopend':length-1,'sample.end':length};
+  const outputs=await renderChopWavs(buffer,cuts,{metadata,playmode:'loop'});
+  const expectedFrames=cuts.slice(1).map((end,i)=>end-cuts[i]);
+  assert.deepEqual(outputs.map(x=>x.frames),expectedFrames);
+  assert.deepEqual(outputs.map(x=>x.buffer.length),expectedFrames);
+  const actual=[];
+  for(let i=0;i<outputs.length;i++){
+    const {frames,tag,standard,roundTrip}=await readEditedWav(outputs[i].blob);
+    const expected=expectedFrames[i];
+    assert.equal(frames,expected);
+    assert.equal(roundTrip.channels,channels);
+    assert.equal(roundTrip.samplerate,rate);
+    assert.deepEqual(roundTrip.data,pcm.slice(cuts[i]*channels*2,cuts[i+1]*channels*2));
+    assertLoopPair({frames,tag,standard,roundTrip},expected>1?[0,expected-1]:null);
+    assert.equal(tag['sample.start'],-1);
+    assert.equal(tag['sample.end'],expected);
+    assert.equal(outputs[i].epStorage.frames,expected);
+    actual.push(roundTrip.data);
+  }
+  assert.deepEqual(Buffer.concat(actual),Buffer.from(pcm));
+});
+
+test('Chop rebases partial loop, sample and region boundaries against the same exact retained PCM',async()=>{
+  const {pcm,buffer}=exactPcmFixture(32,46875,2);
+  const metadata={...metadataFixture(),'sound.loopstart':5,'sound.loopend':16,
+    'sample.start':2,'sample.end':29,regions:[{'sample.start':6,'sample.end':16,label:'across cuts'}]};
+  const outputs=await renderChopWavs(buffer,[0,7,15,32],{metadata,playmode:'loop'});
+  const waves=await Promise.all(outputs.map(x=>readEditedWav(x.blob)));
+  const expected=[[5,6],[0,7],[0,1]];
+  for(let i=0;i<waves.length;i++)assertLoopPair(waves[i],expected[i]);
+  assert.deepEqual(waves.map(x=>x.tag['sample.start']),[2,0,0]);
+  assert.deepEqual(waves.map(x=>x.tag['sample.end']),[7,8,14]);
+  assert.deepEqual(waves.map(x=>x.tag.regions.map(r=>[r['sample.start'],r['sample.end']])),[[[6,7]],[[0,8]],[[0,1]]]);
+  assert.deepEqual(Buffer.concat(waves.map(x=>x.roundTrip.data)),Buffer.from(pcm));
+});
+
+test('ordinary waveform selections keep seconds-based floor/ceil crop behavior',async()=>{
+  const {pcm,buffer}=exactPcmFixture(10,10000,1);
+  const out=await renderWaveformEdit(buffer,{start:.000125,end:.000675});
+  const wave=await readEditedWav(out.blob);
+  assert.equal(wave.frames,6);
+  assert.deepEqual(wave.roundTrip.data,pcm.slice(2,14));
+});
+
+test('an explicit exact frame range rejects missing, fractional, reversed and out-of-buffer bounds',async()=>{
+  const {buffer}=exactPcmFixture(10,1000,1);
+  for(const frameRange of [
+    {startFrame:0}, {endFrame:5}, {startFrame:-1,endFrame:4},
+    {startFrame:1.5,endFrame:4}, {startFrame:5,endFrame:5},
+    {startFrame:6,endFrame:5}, {startFrame:0,endFrame:11}
+  ])await assert.rejects(()=>renderWaveformEdit(buffer,{frameRange}),/Invalid waveform frame range/);
 });
 
 test('waveform edit preserves source EP playmode and pitch when metadata is supplied',async()=>{

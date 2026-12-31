@@ -18,8 +18,7 @@ export async function renderChopWavs(buffer,cuts,{
   const outputs=[];
   for(const range of ranges){
     const rendered=await renderWaveformEdit(buffer,{
-      start:range.start,
-      end:range.end,
+      frameRange:range,
       gainDb,
       normalize,
       playmode,

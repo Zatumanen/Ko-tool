@@ -87,7 +87,7 @@ export function parseWavAudioMeta(bytes){
   return{...fmt,dataOffset,dataSize};
 }
 
-function parseKo2Metadata(bytes){
+function parseKo2Metadata(bytes,{strictRepitch=false}={}){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   if(view.byteLength<12||readAscii(view,0,4)!=='RIFF'||readAscii(view,8,4)!=='WAVE')return null;
   if(view.getUint32(4,true)+8!==view.byteLength)throw new Error('Malformed RIFF/WAVE length.');
@@ -98,19 +98,30 @@ function parseKo2Metadata(bytes){
     const start=offset+8,end=start+size,next=end+(size&1);
     if(next>view.byteLength)throw new Error('Truncated RIFF chunk.');
     offset=next;
-    if(id!=='LIST'||size<4||readAscii(view,start,4)!=='INFO')continue;
+    if(id!=='LIST')continue;
+    if(size<4){
+      if(strictRepitch)throw new Error('Malformed WAV LIST chunk.');
+      continue;
+    }
+    if(readAscii(view,start,4)!=='INFO')continue;
+    if(strictRepitch&&size<12)throw new Error('Malformed Teenage Engineering metadata length.');
     for(let entry=start+4;entry<end;){
-      if(entry+8>end)throw new Error('Truncated WAV INFO entry.');
+      if(entry+8>end)throw new Error('Truncated WAV INFO entry (metadata length).');
       const tag=readAscii(view,entry,4),length=view.getUint32(entry+4,true);
       const payload=entry+8,payloadEnd=payload+length;
-      if(payloadEnd>end)throw new Error('WAV INFO entry extends past its LIST chunk.');
+      if(payloadEnd>end)throw new Error('WAV INFO entry extends past its LIST chunk (metadata length).');
       // Some writers use the parent pad for the final odd entry. It is
       // alignment only and is never part of the declared JSON payload.
       entry=payloadEnd===end?end:payloadEnd+(length&1);
       if(tag!=='TNGE')continue;
-      if(metadata||!length||length>256*1024)throw new Error('Invalid WAV TNGE metadata size or duplicate entry.');
+      if(metadata||!length||length>256*1024)
+        throw new Error('Invalid WAV TNGE metadata size or duplicate entry (metadata length).');
       const json=bytes.subarray(payload,payloadEnd);
       const terminator=json.indexOf(0);
+      // The legacy direct reader intentionally tolerates bytes after
+      // the terminator. Do not expand that tolerance to x2 admission.
+      if(strictRepitch&&terminator>=0&&json.subarray(terminator).some(byte=>byte!==0))
+        throw new Error('Malformed Teenage Engineering metadata padding.');
       try{
         metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true})
           .decode(terminator<0?json:json.subarray(0,terminator)));
@@ -245,17 +256,30 @@ export function inspectEpReadyWav(bytes,{formats=[],targetSampleRate=null,maxDur
     }
   };
   const embedded=parseKo2Metadata(source);
-  if(embedded)audioMeta.extra.json=JSON.stringify(embedded);
-  else if(audioMeta.sample_rate===target){
-    Object.assign(audioMeta.extra,boundedWavSamplerMetadata(source,null,wav));
-  }
   if(audioMeta.sample_rate!==target)return null;
+  // Standard WAV chunks may describe the sampler properties even when TNGE
+  // only describes pitch/playmode. Never let a partial tag discard a valid
+  // standard field. Direct import keeps explicit TNGE precedence.
+  const standard=boundedWavSamplerMetadata(source,null,wav);
+  const supplemental=prepareTeenageMetadata({
+    sample_rate:wav.rate,extra:standard
+  },target,frames);
+  if(embedded){
+    audioMeta.extra.json=JSON.stringify(embedded);
+    // A documented negative loop sentinel means absence, not permission to
+    // recreate the loop from a different chunk. Treat the pair atomically.
+    if(metadataNumber(own(embedded,LOOP_START))===-1||
+       metadataNumber(own(embedded,LOOP_END))===-1){
+      delete supplemental[LOOP_START];
+      delete supplemental[LOOP_END];
+    }
+  }else Object.assign(audioMeta.extra,standard);
   return{
     data:source.slice(wav.dataOffset,wav.dataOffset+wav.dataSize),
     channels:audioMeta.channels,
     samplerate:target,
     format:DEVICE_AUDIO_FORMAT,
-    metadata:prepareTeenageMetadata(audioMeta,target),
+    metadata:{...supplemental,...prepareTeenageMetadata(audioMeta,target)},
     audioMeta
   };
 }

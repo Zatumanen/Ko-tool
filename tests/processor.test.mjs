@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{referenceModuleProvider}from './helpers/reference-audio-module.mjs';
+import{writeWav}from '../js/audio/independent/wav.js';
 
 class TestAudioBuffer{
   constructor({length,sampleRate,numberOfChannels}){
@@ -19,6 +20,21 @@ const {prepareEp133Sample,parseWavAudioMeta}=await import('../js/ep133/audio.js'
 function buffer(length=8,channels=1,sampleRate=44100){
   const b=new TestAudioBuffer({length,sampleRate,numberOfChannels:channels});
   return b;
+}
+
+// The converter's input fixtures represent unprocessed PCM. encodeWav's
+// legacy -12 default marks an ambiguous source, so do not use that output
+// helper as the producer of these raw input fixtures. Preserve the same
+// s16 values and requested playmode, without a prior REPITCH indication.
+function unprocessedInputWav(source,playmode='oneshot'){
+ const pcm=new Uint8Array(source.length*source.numberOfChannels*2);
+ const view=new DataView(pcm.buffer);
+ for(let i=0;i<source.length;i++)for(let c=0;c<source.numberOfChannels;c++){
+  const x=Math.max(-1,Math.min(1,source.getChannelData(c)[i]));
+  view.setInt16((i*source.numberOfChannels+c)*2,Math.round(x*(x<0?32768:32767)),true);
+ }
+ return writeWav({channels:source.numberOfChannels,sample_rate:source.sampleRate,
+  format:'s16',extra:{json:JSON.stringify({'sound.pitch':0,'sound.playmode':playmode})}},pcm).buffer;
 }
 
 test('SpeedUpperCut quality presets are EP-oriented and always s16',()=>{
@@ -72,7 +88,7 @@ test('fixed x2 repitch contract stays paired with minus 12 semitone metadata com
 test('processAudio ignores legacy speed overrides and emits MID as 32 kHz 16-bit EP-ready WAV',async()=>{
   const src=buffer(120,1,48000);
   for(let i=0;i<src.length;i++)src.getChannelData(0)[i]=Math.sin(i*.17)*.5;
-  const input=await (await encodeWav(src,16,{},'oneshot')).arrayBuffer();
+  const input=unprocessedInputWav(src,'oneshot');
   const result=await processAudio(input,{
     fidelity:'mid',
     channels:'mono',
@@ -111,7 +127,7 @@ test('SpeedUpperCut HI MID LO WAVs enter My EP through the byte-exact s16 fast p
   const formats=[{type:'pcm',formats:[{format:'s16',channels:[1,2],'samplerate.range':[3000,46875]}]}];
   const src=buffer(480,1,48000);
   for(let i=0;i<src.length;i++)src.getChannelData(0)[i]=Math.sin(i*.11)*.45;
-  const input=await (await encodeWav(src,16,{},'oneshot')).arrayBuffer();
+  const input=unprocessedInputWav(src,'oneshot');
 
   for(const fidelity of ['hi','mid','lo']){
     const result=await processAudio(input,{
@@ -344,7 +360,7 @@ test('Original channels keeps mono WAV mono and stereo WAV stereo all the way to
    src.getChannelData(0)[i]=Math.sin(i*.06)*.4;
    if(channels===2)src.getChannelData(1)[i]=Math.cos(i*.09)*.22;
   }
-  const input=await (await encodeWav(src,16,{},'oneshot')).arrayBuffer();
+  const input=unprocessedInputWav(src,'oneshot');
   const result=await processAudio(input,{
    fidelity:'mid',channels:'original',playmode:'oneshot',autoTrim:false
   },{referenceModuleProvider});
@@ -369,8 +385,8 @@ test('Original resolves per file in a mixed batch and does not change existing f
   stereo.getChannelData(0)[i]=Math.sin(i*.1)*.3;
   stereo.getChannelData(1)[i]=Math.cos(i*.2)*.25;
  }
- const a=await (await encodeWav(mono)).arrayBuffer();
- const b=await (await encodeWav(stereo)).arrayBuffer();
+ const a=unprocessedInputWav(mono);
+ const b=unprocessedInputWav(stereo);
  const files=[{name:'mono.wav',arrayBuffer:async()=>a.slice(0)},{name:'stereo.wav',arrayBuffer:async()=>b.slice(0)}];
  const result=[];
  for await(const output of processAudioInputs(files,{channels:'original',autoTrim:false},{referenceModuleProvider}))
@@ -389,7 +405,7 @@ test('Original playmode preserves embedded oneshot, loop, key and legato through
  const source=buffer(480,1,48000);
  for(let i=0;i<source.length;i++)source.getChannelData(0)[i]=Math.sin(i*.1)*.3;
  for(const mode of ['oneshot','loop','key','legato']){
-  const input=await (await encodeWav(source,16,{},mode)).arrayBuffer();
+  const input=unprocessedInputWav(source,mode);
   const result=await processAudio(input,{fidelity:'mid',playmode:'original',autoTrim:false},{referenceModuleProvider});
   assert.equal(result.playmode,mode);
   assert.equal(result.sourcePlaymodeDetected,true);
@@ -421,8 +437,8 @@ test('Original playmode uses One Shot when source WAV has no embedded playmode',
 test('Original playmode is resolved for each batch file, while explicit selection overrides source',async()=>{
  const source=buffer(480,1,48000);
  for(let i=0;i<source.length;i++)source.getChannelData(0)[i]=Math.cos(i*.1)*.2;
- const loop=await (await encodeWav(source,16,{},'loop')).arrayBuffer();
- const key=await (await encodeWav(source,16,{},'key')).arrayBuffer();
+ const loop=unprocessedInputWav(source,'loop');
+ const key=unprocessedInputWav(source,'key');
  const files=[{name:'loop.wav',arrayBuffer:async()=>loop.slice(0)},{name:'key.wav',arrayBuffer:async()=>key.slice(0)}];
  const modes=[];
  for await(const item of processAudioInputs(files,{playmode:'original',autoTrim:false},{referenceModuleProvider}))

@@ -1,6 +1,6 @@
 import{resampleAudioBufferReference,encodeReferenceEpWav}from './audioEngine.js?v=20261001-1';
 import{parseKo2Metadata,parseWavAudioMeta}from '../ep133/audio.js?v=20261001-1';
-import{markSpeedUppercutWav}from '../ep133/repitchProvenance.js?v=20261113-1';
+import{classifyRepitchInput,markSpeedUppercutWav}from '../ep133/repitchProvenance.js?v=20261113-1';
 import{assertAudioFrameBudget,assertAudioInputSize,readAudioFile}from './inputLimits.js';
 import{readFlacStreamInfo}from './independent/containers.js?v=20261204-1';
 export const EP_REPITCH_FACTOR=2;
@@ -44,41 +44,63 @@ export const PRESETS=Object.freeze({
 export const getPreset=(name='hi')=>PRESETS[name]||PRESETS.hi;
 export function createAudioContext(){const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio API is not supported in this browser.');return new C();}
 function readAscii(view,offset,len){let s='';for(let i=0;i<len;i++)s+=String.fromCharCode(view.getUint8(offset+i));return s;}
+// Keep the full decoded source layout until the documented channel stage.
+// A deliberate Mono output can average all lanes; no surround-to-stereo
+// mapping is approved. Bound native planar allocation to Chromium's limit.
+const MAX_SOURCE_CHANNELS=32;
+function assertSourceChannelLayout(channels,outputMode=null){
+  if(!Number.isSafeInteger(channels)||channels<1)throw Error('Invalid audio source channel count.');
+  if(channels>MAX_SOURCE_CHANNELS)throw Error(`Audio source has ${channels} channels; this decoder supports at most ${MAX_SOURCE_CHANNELS}.`);
+  if(channels>2&&outputMode!=='mono'){
+    const mode=outputMode==='original'?'Original':outputMode==='stereo'?'Stereo':'This operation';
+    const suggestion=outputMode==='original'||outputMode==='stereo'?' Select Mono in SpeedUpperCut to average all decoded channels, or supply a mono or stereo file.':'';
+    throw Error(`${mode} supports only mono or stereo sources; this file has ${channels} channels.${suggestion}`);
+  }
+}
 function decodeWav(arrayBuffer,wav){
   if(!wav)return null;
   const {subtype,channels,rate,bits,frameSize,dataOffset,dataSize}=wav;
   if(!(subtype===1&&[8,16,24,32].includes(bits))&&!(subtype===3&&bits===32))return null;
   const v=new DataView(arrayBuffer),bytesPerSample=bits/8,bytesPerFrame=frameSize;
-  const frames=dataSize/bytesPerFrame,out=makeBuffer(frames,rate,Math.min(2,channels));
+  const frames=dataSize/bytesPerFrame,out=makeBuffer(frames,rate,channels);
   const srcChannels=channels,dstChannels=out.numberOfChannels;
   const destinations=Array.from({length:dstChannels},(_,channel)=>out.getChannelData(channel));
   const readSample=pos=>{if(subtype===3)return v.getFloat32(pos,true);if(bits===8)return (v.getUint8(pos)-128)/128;if(bits===16){const x=v.getInt16(pos,true);return x<0?x/32768:x/32767;}if(bits===24){let x=v.getUint8(pos)|(v.getUint8(pos+1)<<8)|(v.getUint8(pos+2)<<16);if(x&0x800000)x|=0xff000000;return x<0?x/8388608:x/8388607;}const x=v.getInt32(pos,true);return x<0?x/2147483648:x/2147483647;};
   for(let i=0;i<frames;i++)for(let c=0;c<dstChannels;c++){let x=0;if(dstChannels===1){for(let sc=0;sc<srcChannels;sc++)x+=readSample(dataOffset+i*bytesPerFrame+sc*bytesPerSample);x/=srcChannels;}else x=readSample(dataOffset+i*bytesPerFrame+Math.min(c,srcChannels-1)*bytesPerSample);destinations[c][i]=Math.max(-1,Math.min(1,x));}
   return out;
 }
-export async function decodeAudio(arrayBuffer,ctx){
+export async function decodeAudio(arrayBuffer,ctx,{outputMode=null}={}){
   assertAudioInputSize(arrayBuffer.byteLength);
   const bytes=new Uint8Array(arrayBuffer);
   const header=parseWavAudioMeta(bytes);
+  if(header)assertSourceChannelLayout(header.channels,outputMode);
   const wav=decodeWav(arrayBuffer,header);
   if(wav)return wav;
   const layout=header?.frameSize
     ?{frames:header.dataSize/header.frameSize,rate:header.rate,channels:header.channels}
     :readFlacStreamInfo(bytes);
+  const knownChannels=header?.channels??layout?.channels;
+  if(knownChannels!=null)assertSourceChannelLayout(knownChannels,outputMode);
   if(!header?.frameSize)assertAudioInputSize(arrayBuffer.byteLength,{webAudio:true});
   if(layout?.frames)assertAudioFrameBudget(layout.frames,layout.channels);
   const ownedContext=ctx?null:createAudioContext();
   const decoder=ctx||ownedContext;
+  let decoded;
   try{
     if(layout?.frames&&layout.rate&&decoder.sampleRate>layout.rate)
       assertAudioFrameBudget(Math.ceil(layout.frames*decoder.sampleRate/layout.rate),layout.channels);
-    const decoded=await decoder.decodeAudioData(arrayBuffer.slice(0));
+    decoded=await decoder.decodeAudioData(arrayBuffer.slice(0));
     assertAudioFrameBudget(decoded.length,decoded.numberOfChannels);
-    return decoded;
   }catch(error){throw Error('Audio decoding failed: '+(error?.message||error));}
   finally{
     if(ownedContext)try{await ownedContext.close();}catch{}
   }
+  // Refuse a known layout if the browser did not preserve its channel count.
+  // Unknown compressed layouts can only be assessed from browser-exposed PCM.
+  if(knownChannels!=null&&decoded.numberOfChannels!==knownChannels)
+    throw Error('Decoded audio channel count does not match the source: expected '+knownChannels+', got '+decoded.numberOfChannels+'. No conversion was performed.');
+  assertSourceChannelLayout(decoded.numberOfChannels,outputMode);
+  return decoded;
 }
 function makeBuffer(length,sampleRate,channels){
   const frames=Math.max(1,Math.floor(length));
@@ -91,6 +113,7 @@ const yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0));
 export async function trimSilence(buffer,thresholdDb=-60,minSilenceDuration=.1,hooks={}){if(!buffer?.length)return buffer;const threshold=10**(thresholdDb/20),sr=buffer.sampleRate,ch=buffer.numberOfChannels,d=Array.from({length:ch},(_,i)=>buffer.getChannelData(i));let start=0,end=buffer.length;while(start<end){checkCancel(hooks);let loud=false;for(let c=0;c<ch&&!loud;c++)loud=Math.abs(d[c][start])>threshold;if(loud)break;start++;if(start%10000===0)await yieldControl();}while(end>start){checkCancel(hooks);let loud=false;for(let c=0;c<ch&&!loud;c++)loud=Math.abs(d[c][end-1])>threshold;if(loud)break;end--;if(end%10000===0)await yieldControl();}const min=Math.floor(minSilenceDuration*sr);if(start<min)start=0;if(buffer.length-end<min)end=buffer.length;if(!start&&end===buffer.length)return buffer;if(end<=start)return buffer;const out=makeBuffer(end-start,sr,ch);for(let c=0;c<ch;c++){const src=d[c],dst=out.getChannelData(c);for(let i=0;i<src.length&&i<dst.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}dst[i]=src[i+start];}}return out;}
 /** Original keeps each source's mono/stereo layout, including in a mixed batch. */
 export function resolveOutputChannels(sourceChannels,mode='stereo'){
+  assertSourceChannelLayout(sourceChannels,mode);
   if(mode==='mono')return 1;
   if(mode==='stereo')return 2;
   if(mode!=='original')throw new Error('Unsupported output channels setting: '+mode);
@@ -98,7 +121,7 @@ export function resolveOutputChannels(sourceChannels,mode='stereo'){
     throw new Error('Original channels supports only mono or stereo sources.');
   return sourceChannels;
 }
-export async function convertChannels(buffer,target,hooks={}){if(buffer.numberOfChannels===target)return buffer;const out=makeBuffer(buffer.length,buffer.sampleRate,target),src=Array.from({length:buffer.numberOfChannels},(_,c)=>buffer.getChannelData(c));if(target===1){const d=out.getChannelData(0),scale=1/src.length;for(let i=0;i<buffer.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}let x=0;for(const s of src)x+=s[i];d[i]=x*scale;}}else{const l=out.getChannelData(0),r=out.getChannelData(1);if(src.length===1){for(let i=0;i<buffer.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}l[i]=src[0][i];r[i]=src[0][i];}}else{for(let i=0;i<buffer.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}l[i]=src[0][i];r[i]=src[1][i];}}}return out;}
+export async function convertChannels(buffer,target,hooks={}){if(target!==1&&target!==2)throw Error('Unsupported output channel count.');assertSourceChannelLayout(buffer.numberOfChannels,target===1?'mono':'stereo');if(buffer.numberOfChannels===target)return buffer;const out=makeBuffer(buffer.length,buffer.sampleRate,target),src=Array.from({length:buffer.numberOfChannels},(_,c)=>buffer.getChannelData(c));if(target===1){const d=out.getChannelData(0),scale=1/src.length;for(let i=0;i<buffer.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}let x=0;for(const s of src)x+=s[i];d[i]=x*scale;}}else{const l=out.getChannelData(0),r=out.getChannelData(1);if(src.length===1){for(let i=0;i<buffer.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}l[i]=src[0][i];r[i]=src[0][i];}}else{for(let i=0;i<buffer.length;i++){if(i%50000===0){checkCancel(hooks);await yieldControl();}l[i]=src[0][i];r[i]=src[1][i];}}}return out;}
 export async function speedAndResample(buffer,speed=2,targetSampleRate=44100,hooks={}){if(!(speed>0))throw Error('Speed must be greater than zero.');checkCancel(hooks);const out=await resampleAudioBufferReference(buffer,{speed,targetSampleRate,module:hooks.referenceModule,moduleProvider:hooks.referenceModuleProvider});checkCancel(hooks);return out;}
 export async function quantizeBuffer(buffer,bits,hooks={}){if(bits!==8&&bits!==12&&bits!==16)throw Error(`Unsupported bit depth: ${bits}`);const out=makeBuffer(buffer.length,buffer.sampleRate,buffer.numberOfChannels),levels=bits===8?127:bits===12?2047:32767;for(let c=0;c<buffer.numberOfChannels;c++){const s=buffer.getChannelData(c),d=out.getChannelData(c);for(let i=0;i<s.length;i++){if(i%20000===0){checkCancel(hooks);await yieldControl();}const x=Math.max(-1,Math.min(1,s[i]));d[i]=x<0?Math.round(x*(levels+1))/(levels+1):Math.round(x*levels)/levels;}}return out;}
 export async function normalizeBuffer(buffer,hooks={}){const out=makeBuffer(buffer.length,buffer.sampleRate,buffer.numberOfChannels);let peak=0;for(let c=0;c<buffer.numberOfChannels;c++){const s=buffer.getChannelData(c);for(let i=0;i<s.length;i++){if(i%20000===0){checkCancel(hooks);await yieldControl();}peak=Math.max(peak,Math.abs(s[i]));}}if(!(peak>0)||peak>=1){for(let c=0;c<buffer.numberOfChannels;c++)out.getChannelData(c).set(buffer.getChannelData(c));return out;}const gain=1/peak;for(let c=0;c<buffer.numberOfChannels;c++){const s=buffer.getChannelData(c),d=out.getChannelData(c);for(let i=0;i<s.length;i++){if(i%20000===0){checkCancel(hooks);await yieldControl();}d[i]=Math.max(-1,Math.min(1,s[i]*gain));}}return out;}
@@ -143,6 +166,13 @@ export async function processAudio(input,{
 }={},hooks={}){
   const preset=getPreset(fidelity),ctx=context||null;
   assertAudioInputSize(input.byteLength);
+  checkCancel(hooks);
+  const repitchInput=await classifyRepitchInput(new Uint8Array(input));
+  if(repitchInput.kind==='trusted')
+    throw new Error('This WAV was already prepared by SpeedUpperCut (×2). No new conversion was performed. Use the existing WAV in My EP or select the original unprocessed audio.');
+  if(repitchInput.kind==='ambiguous')
+    throw new Error('This WAV has pitch -12 but its REPITCH origin is unverified. No new conversion was performed. Select the original unprocessed audio or use My EP with its explicit legacy confirmation.');
+  checkCancel(hooks);
   const resolvedPlaymode=resolveOutputPlaymode(input,playmode);
   const stage=(index,progress,label)=>{
     checkCancel(hooks);
@@ -150,7 +180,7 @@ export async function processAudio(input,{
     hooks.progress?.(progress,label);
   };
   stage(0,.05,'Decoding');
-  let buffer=await decodeAudio(input,ctx);
+  let buffer=await decodeAudio(input,ctx,{outputMode:channels});
   const outputChannels=resolveOutputChannels(buffer.numberOfChannels,channels);
   hooks.validateOutputChannels?.(outputChannels);
   const sourceStorage=estimateDirectEpStorage({
