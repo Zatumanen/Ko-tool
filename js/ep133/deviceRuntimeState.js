@@ -1,4 +1,6 @@
 import{createEpError,EP_ERROR_CATEGORY,EP_ERROR_CODE}from './errors.js?v=20261001-1';
+import{hashDeviceIdentity}from './projectRecovery.js?v=20261001-1';
+import{readLiveRecoveryIdentityProof}from './recoveryIdentityProof.js';
 
 export const DEVICE_RUNTIME_CONNECTION=Object.freeze({
   DISCONNECTED:'disconnected',CONNECTING:'connecting',CONNECTED:'connected'
@@ -25,8 +27,41 @@ const sanitizeDevice=device=>Object.freeze({
   sku:String(device?.sku||''),
   firmware:String(device?.firmware||''),
   deviceKey:device?.deviceKey==null?null:String(device.deviceKey),
-  identityVerified:device?.identityVerified===true
+  identityVerified:device?.identityVerified===true,
+  recoveryProofAvailable:device?.recoveryProofAvailable===true
 });
+// Private runtime recovery affinity prefers the same forward digest as the
+// durable journal. The raw legacy fallback is memory-only and may preserve
+// an existing conservative blocker, never grant new mutation/ACK authority.
+export function recoveryConnectionIdentity(deviceInfo){
+  const proof=readLiveRecoveryIdentityProof(deviceInfo);
+  if(proof)return Object.freeze({unit:proof.unitDigest,sku:proof.sku,firmware:proof.firmware,journalHash:hashDeviceIdentity(deviceInfo),bindingDigest:proof.bindingDigest});
+  const metadata=deviceInfo?.metadata||{};
+  const serials=[metadata.serialNumber,metadata.serial]
+    .filter(value=>typeof value==='string'&&value.trim())
+    .map(value=>value.trim().toUpperCase());
+  const unit=serials[0],sku=String(deviceInfo?.sku||'').toUpperCase(),
+    firmware=String(metadata.os_version||metadata.sw_version||'');
+  if(!unit||serials.some(value=>value!==unit)||!sku||!firmware)return null;
+  return Object.freeze({unit,sku,firmware,journalHash:hashDeviceIdentity(deviceInfo)});
+}
+const sameRecoveryIdentity=(a,b)=>!!a&&!!b&&a.unit===b.unit&&a.sku===b.sku&&a.firmware===b.firmware&&
+  (a.bindingDigest||b.bindingDigest?a.bindingDigest===b.bindingDigest:a.journalHash===b.journalHash);
+const differentRecoveryUnits=(a,b)=>!!a&&!!b&&a.unit!==b.unit&&
+  ((a.bindingDigest&&b.bindingDigest)||(!a.bindingDigest&&!b.bindingDigest&&a.journalHash!==b.journalHash));
+const acceptedRecoveryIdentity=(identity,device)=>{
+  if(!identity||typeof identity.unit!=='string'||!identity.unit.trim()||
+    identity.sku!==String(device?.sku||'').toUpperCase()||identity.firmware!==String(device?.firmware||'')||
+    typeof identity.journalHash!=='string'||!/^[0-9a-f]{8}$/.test(identity.journalHash))return null;
+  const bindingDigest=identity.bindingDigest;
+  if(device?.recoveryProofAvailable===true){
+    if(typeof bindingDigest!=='string'||!/^[0-9a-f]{64}$/.test(bindingDigest)||!/^[0-9a-f]{64}$/.test(identity.unit))return null;
+    return Object.freeze({unit:identity.unit,sku:identity.sku,firmware:identity.firmware,journalHash:identity.journalHash,bindingDigest});
+  }
+  return Object.freeze({unit:identity.unit.trim().toUpperCase(),sku:identity.sku,firmware:identity.firmware,journalHash:identity.journalHash});
+};
+const RECOVERY_IDENTITY_FENCE='Recovery identity cannot establish which physical EP owns the pending recovery. Reconnect the original EP and keep all journals.';
+const unverifiedTransaction=transaction=>({...transaction,verified:false,verification:null});
 const sanitizeVerification=verification=>verification&&typeof verification==='object'?Object.freeze({
   classification:String(verification.classification||''),
   summary:String(verification.summary||''),
@@ -79,16 +114,34 @@ const deriveStatus=state=>{
 export function createDeviceRuntimeState({now=()=>Date.now()}={}){
   let state=freezeState({
     connection:{status:DEVICE_RUNTIME_CONNECTION.DISCONNECTED,epoch:0,device:null},
-    ownership:{status:DEVICE_RUNTIME_OWNERSHIP.NONE},
-    operation:{phase:DEVICE_RUNTIME_OPERATION.IDLE,active:null},
+    ownership:{status:DEVICE_RUNTIME_OWNERSHIP.NONE,generation:0},
+    operation:{phase:DEVICE_RUNTIME_OPERATION.IDLE,active:null,generation:0},
     safety:{status:DEVICE_RUNTIME_SAFETY.SAFE,reason:null},
     recovery:{hydrated:false,transaction:null},
     externalInterference:null,
     status:DEVICE_RUNTIME_STATUS.DISCONNECTED
   });
+  // The active recovery blocker is a view of one physical unit, not a
+  // globally transferable acknowledgment. Park unresolved blockers in memory
+  // only; durable sample/project records are never rewritten by this switch.
+  const parkedRecovery=new Map();
+  const overlapsParkedHash=identity=>!!identity&&[...parkedRecovery.values()].some(entry=>
+    entry.identity.unit!==identity.unit&&!(entry.identity.bindingDigest&&identity.bindingDigest)&&entry.identity.journalHash===identity.journalHash);
+  let connectedRecoveryIdentity=null,recoveryOwner=null,recoveryOwnerEpoch=null,
+    lastConnectedEpoch=null,recoveryIdentityBlocked=false;
+  const bindRecoveryOwner=()=>{
+    recoveryOwner=connectedRecoveryIdentity;
+    recoveryOwnerEpoch=state.connection.epoch;
+  };
+  const clearRecoveryOwner=()=>{recoveryOwner=null;recoveryOwnerEpoch=null;};
   const listeners=new Set();
   const commit=patch=>{
     const next={...state,...patch};
+    // Count actual authority transitions, not elapsed time or the visible operation ID.
+    if(patch.ownership)next.ownership={...patch.ownership,generation:state.ownership.generation+
+      (patch.ownership.status!==state.ownership.status?1:0)};
+    if(patch.operation)next.operation={...patch.operation,generation:state.operation.generation+
+      ((patch.operation.active?.id??null)!==(state.operation.active?.id??null)?1:0)};
     next.status=deriveStatus(next);
     state=freezeState(next);
     for(const listener of listeners){try{listener(state);}catch(error){console.warn('EP runtime listener failed',error)}}
@@ -132,9 +185,11 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
   );
   const canStartFileOperation=(mode,sampleRecoveryId)=>
     (mode==='read'||mode==='mutation')&&
+    (mode==='read'&&!sampleRecoveryId||state.connection.device?.recoveryProofAvailable===true&&!!connectedRecoveryIdentity?.bindingDigest)&&
     state.connection.status===DEVICE_RUNTIME_CONNECTION.CONNECTED&&
     state.connection.device?.identityVerified===true&&
     state.ownership.status===DEVICE_RUNTIME_OWNERSHIP.OWNED&&
+    !recoveryIdentityBlocked&&
     state.operation.phase===DEVICE_RUNTIME_OPERATION.IDLE&&
     state.recovery.hydrated===true&&
     (state.safety.status===DEVICE_RUNTIME_SAFETY.SAFE||(
@@ -145,6 +200,10 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
   const recoveryMatch=(event,{requireVerified=false}={})=>{
     exactEpoch(event.connectionEpoch);
     const transaction=state.recovery.transaction;
+    if(recoveryIdentityBlocked||state.connection.device?.recoveryProofAvailable!==true||!connectedRecoveryIdentity?.bindingDigest||state.ownership.status!==DEVICE_RUNTIME_OWNERSHIP.OWNED)
+      throw transitionError(event,'recovery identity or ownership authority is not established');
+    if(event.source&&transaction&&event.source!==transaction.source)
+      throw transitionError(event,'recovery transaction source does not match the active blocker');
     if(!transaction||String(transaction.id)!==String(event.transactionId||''))
       throw transitionError(event,'recovery transaction does not match the active blocker');
     if(requireVerified&&transaction.verified!==true)
@@ -158,9 +217,11 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
       case'OWNERSHIP_ACQUIRED':
         return commit({ownership:{status:DEVICE_RUNTIME_OWNERSHIP.OWNED}});
       case'OWNERSHIP_LOST':
-        return commit({ownership:{status:DEVICE_RUNTIME_OWNERSHIP.NONE}});
       case'OWNERSHIP_BLOCKED':
-        return commit({ownership:{status:DEVICE_RUNTIME_OWNERSHIP.BLOCKED}});
+        return commit({
+          ownership:{status:event.type==='OWNERSHIP_LOST'?DEVICE_RUNTIME_OWNERSHIP.NONE:DEVICE_RUNTIME_OWNERSHIP.BLOCKED},
+          ...(state.recovery.transaction?{recovery:{...state.recovery,transaction:unverifiedTransaction(state.recovery.transaction)}}:{})
+        });
       case'CONNECT_STARTED':
         return commit({
           connection:{...state.connection,status:DEVICE_RUNTIME_CONNECTION.CONNECTING,device:null},
@@ -172,11 +233,56 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
         if(event.device?.identityVerified!==true)throw transitionError(event,'connected device identity is not verified');
         const confirmedNewEpoch=epoch>state.connection.epoch;
         const clearIdleInterference=confirmedNewEpoch&&state.safety.status===DEVICE_RUNTIME_SAFETY.BLOCKED;
+        const identity=acceptedRecoveryIdentity(event.recoveryIdentity,event.device);
+        const newConnection=lastConnectedEpoch===null||epoch>lastConnectedEpoch;
+        let safety=clearIdleInterference?{status:DEVICE_RUNTIME_SAFETY.SAFE,reason:null}:state.safety;
+        let transaction=state.recovery.transaction;
+        if(newConnection){
+          lastConnectedEpoch=epoch;
+          connectedRecoveryIdentity=identity;
+          if(safety.status!==DEVICE_RUNTIME_SAFETY.UNSAFE){
+            // A confirmed new connection with a *different known serial* may
+            // switch the active view. A reused port, changed firmware/SKU on
+            // the same unit, or missing identity cannot establish this.
+            if(transaction){
+              if(differentRecoveryUnits(recoveryOwner,identity)){
+                parkedRecovery.set(recoveryOwner.unit,{identity:recoveryOwner,transaction});
+                transaction=null;clearRecoveryOwner();
+                if(safety.status===DEVICE_RUNTIME_SAFETY.RECOVERY_REQUIRED)safety={status:DEVICE_RUNTIME_SAFETY.SAFE,reason:null};
+                recoveryIdentityBlocked=false;
+              }else if(sameRecoveryIdentity(recoveryOwner,identity)){
+                transaction=unverifiedTransaction(transaction);
+                recoveryIdentityBlocked=false;
+              }else if(recoveryOwnerEpoch!==epoch){
+                recoveryIdentityBlocked=true;
+              }
+            }
+            if(!transaction){
+              const parked=identity&&parkedRecovery.get(identity.unit);
+              if(parked){
+                transaction=unverifiedTransaction(parked.transaction);
+                recoveryOwner=parked.identity;recoveryOwnerEpoch=epoch;
+                parkedRecovery.delete(identity.unit);
+                recoveryIdentityBlocked=!sameRecoveryIdentity(parked.identity,identity)||overlapsParkedHash(identity);
+                safety={status:DEVICE_RUNTIME_SAFETY.RECOVERY_REQUIRED,reason:transaction.reason};
+              }else recoveryIdentityBlocked=(!identity&&parkedRecovery.size>0)||overlapsParkedHash(identity);
+              if(recoveryIdentityBlocked&&safety.status===DEVICE_RUNTIME_SAFETY.SAFE)
+                safety={status:DEVICE_RUNTIME_SAFETY.BLOCKED,reason:RECOVERY_IDENTITY_FENCE};
+              else if(!recoveryIdentityBlocked&&safety.status===DEVICE_RUNTIME_SAFETY.BLOCKED&&safety.reason===RECOVERY_IDENTITY_FENCE)
+                safety={status:DEVICE_RUNTIME_SAFETY.SAFE,reason:null};
+            }
+          }
+        }else if(!sameRecoveryIdentity(connectedRecoveryIdentity,identity)){
+          // A duplicate/retagged same-epoch connection event cannot move a
+          // pending blocker to another unit or refresh its authority.
+          connectedRecoveryIdentity=null;
+          if(transaction||parkedRecovery.size)recoveryIdentityBlocked=true;
+        }
         return commit({
-          connection:{status:DEVICE_RUNTIME_CONNECTION.CONNECTED,epoch,device:sanitizeDevice(event.device)},
-          safety:clearIdleInterference?{status:DEVICE_RUNTIME_SAFETY.SAFE,reason:null}:state.safety,
+          connection:{status:DEVICE_RUNTIME_CONNECTION.CONNECTED,epoch,device:sanitizeDevice({...event.device,recoveryProofAvailable:!!connectedRecoveryIdentity?.bindingDigest})},
+          safety,
           externalInterference:clearIdleInterference?null:state.externalInterference,
-          recovery:{...state.recovery,hydrated:false}
+          recovery:{...state.recovery,hydrated:false,transaction}
         });
       }
       case'DEVICE_DISCONNECTED':{
@@ -184,6 +290,8 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
         if(!Number.isInteger(epoch)||epoch<state.connection.epoch)throw staleEpoch(event.connectionEpoch);
         const active=state.operation.active;
         const mutationAmbiguous=active?.mode==='mutation'&&state.safety.status===DEVICE_RUNTIME_SAFETY.SAFE;
+        if(mutationAmbiguous)bindRecoveryOwner();
+        connectedRecoveryIdentity=null;
         return commit({
           connection:{status:DEVICE_RUNTIME_CONNECTION.DISCONNECTED,epoch,device:null},
           operation:{phase:DEVICE_RUNTIME_OPERATION.IDLE,active:null},
@@ -205,6 +313,7 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
       case'RECOVERY_SCAN_COMPLETED':
         exactEpoch(event.connectionEpoch);
         if(state.connection.status!==DEVICE_RUNTIME_CONNECTION.CONNECTED)throw transitionError(event,'recovery scan requires a connected device');
+        if(recoveryIdentityBlocked)throw transitionError(event,RECOVERY_IDENTITY_FENCE);
         return commit({recovery:{...state.recovery,hydrated:true}});
       case'RECOVERY_SCAN_FAILED':{
         exactEpoch(event.connectionEpoch);
@@ -247,7 +356,9 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
         if(!['none','possible','session-ambiguous'].includes(effect))throw transitionError(event,'unknown FILE failure effect '+effect);
         if(effect==='none')return commit({operation:{phase:DEVICE_RUNTIME_OPERATION.IDLE,active:null}});
         const reason=String(event.reason||'FILE operation final state is not proven.');
-        if(effect==='possible')return commit({
+        if(effect==='possible'){
+          bindRecoveryOwner();
+          return commit({
           operation:{phase:DEVICE_RUNTIME_OPERATION.IDLE,active:null},
           safety:{status:DEVICE_RUNTIME_SAFETY.RECOVERY_REQUIRED,reason},
           recovery:{
@@ -257,7 +368,8 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
               source:String(event.source||'operation'),reason,verified:false,verification:null
             }
           }
-        });
+          });
+        }
         return commit({
           operation:{phase:DEVICE_RUNTIME_OPERATION.IDLE,active:null},
           safety:{status:DEVICE_RUNTIME_SAFETY.UNSAFE,reason}
@@ -287,12 +399,14 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
       }
       case'RECOVERY_REQUIRED':{
         exactEpoch(event.connectionEpoch);
+        if(recoveryIdentityBlocked)throw transitionError(event,RECOVERY_IDENTITY_FENCE);
         const id=String(event.transactionId||'');
         if(!id)throw transitionError(event,'recovery transaction id is required');
         const current=state.recovery.transaction;
         if(current&&current.id!==id&&!String(current.id).startsWith('operation:'))
           throw transitionError(event,'another recovery transaction is already active');
         const reason=String(event.reason||'Authoritative recovery verification is required.');
+        if(!current)bindRecoveryOwner();
         return commit({
           safety:state.safety.status===DEVICE_RUNTIME_SAFETY.UNSAFE
             ?state.safety
@@ -312,6 +426,7 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
       }
       case'RECOVERY_ACKNOWLEDGED':{
         recoveryMatch(event,{requireVerified:true});
+        clearRecoveryOwner();
         return commit({
           safety:state.safety.status===DEVICE_RUNTIME_SAFETY.RECOVERY_REQUIRED
             ?{status:DEVICE_RUNTIME_SAFETY.SAFE,reason:null}
@@ -327,12 +442,25 @@ export function createDeviceRuntimeState({now=()=>Date.now()}={}){
   const assertCanStartFileOperation=({mode='read',sampleRecoveryId}={})=>{
     const normalized=String(mode||'read');
     if(normalized!=='read'&&normalized!=='mutation')throw transitionError({type:'FILE_OPERATION_ADMISSION'},'unknown FILE operation mode '+normalized);
+    if((normalized==='mutation'||sampleRecoveryId)&&state.connection.status==='connected'&&
+      (state.connection.device?.recoveryProofAvailable!==true||!connectedRecoveryIdentity?.bindingDigest))
+      throw runtimeError(EP_ERROR_CODE.DEVICE_RUNTIME_OPERATION_BLOCKED,'Verified EP recovery identity is unavailable. FILE writes and Recovery verification are disabled.',{mode:normalized},EP_ERROR_CATEGORY.SAFETY);
     if(!canStartFileOperation(normalized,sampleRecoveryId))throw operationBlocked({mode:normalized});
     return state;
   };
 
   return Object.freeze({
     getSnapshot:()=>state,
+    assertRecoveryScanIdentity(identity){
+      if(recoveryIdentityBlocked||((connectedRecoveryIdentity||identity?.bindingDigest)&&!sameRecoveryIdentity(connectedRecoveryIdentity,identity)))
+        throw transitionError({type:'RECOVERY_SCAN_IDENTITY'},RECOVERY_IDENTITY_FENCE);
+    },
+    assertRecoveryBinding(bindingDigest,unitDigest){
+      if(recoveryIdentityBlocked||state.connection.device?.recoveryProofAvailable!==true||
+        !connectedRecoveryIdentity?.bindingDigest||bindingDigest!==connectedRecoveryIdentity.bindingDigest||
+        unitDigest!==connectedRecoveryIdentity.unit)
+        throw transitionError({type:'RECOVERY_DEVICE_BINDING'},RECOVERY_IDENTITY_FENCE);
+    },
     subscribe(listener){
       if(typeof listener!=='function')throw new TypeError('EP device runtime listener must be a function.');
       listeners.add(listener);

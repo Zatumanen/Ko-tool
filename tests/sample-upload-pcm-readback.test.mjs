@@ -1,3 +1,5 @@
+import{proofDevice}from './helpers/recovery-proof.mjs';
+const fixtureDevice=await proofDevice({sku:'TE032AS001',metadata:{serial:'SYNTHETIC-UPLOAD',os_version:'2.5.1'}});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSampleUploadController} from '../js/ep133/ui/sampleUploadController.js';
@@ -24,7 +26,7 @@ function harness({readback,readbackError,changeSessionAt,changeSessionAtId=null,
   store.replaceFiles([{nodeId:1000,fileName:'/sounds',fileType:'folder'}]);
   let session='a',epoch=1,unsafe=false,time=0;
   const recoveryStore=createMemorySampleRecoveryStore();
-  const runtime=createSampleTransactionRuntime({recoveryStore,getConnectedDeviceInfo:()=>({sku:'TE032AS001',metadata:{os_version:'2.5.1'}})});
+  const runtime=createSampleTransactionRuntime({recoveryStore,getConnectedDeviceInfo:()=>fixtureDevice});
   const assertSession=token=>{if(token!==session)throw Error('session changed');};
   const changeSession=()=>{session='b';epoch++;store.replaceFiles([{nodeId:1000,fileName:'/sounds',fileType:'folder'},{nodeId:50,fileName:'/sounds/replacement',fileSize:2}]);};
   const fileOps={

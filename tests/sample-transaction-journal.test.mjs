@@ -1,3 +1,4 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{
@@ -7,10 +8,10 @@ import{
   assessSampleRecovery,createSampleTransactionJournal,createJournaledSampleFileOps,sampleOperationFromLabel
 }from '../js/ep133/sampleTransactionJournal.js';
 
-const device={
+const device=await proofDevice({
   sku:'TE032AS002',
   metadata:{serialNumber:'SECRET-SERIAL-123',os_version:'2.5.1'}
-};
+});
 
 const makeJournal=()=>{
   const store=createMemorySampleRecoveryStore();

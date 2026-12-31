@@ -4,12 +4,15 @@ import{metadataStringToObject,parseNullTerminatedString}from './packing.js';
 import{isObservedSamplePutInitPayload,isObservedSamplePutDataPayload,readU16,readU32}from './fileProtocol.js?v=20261001-1';
 import{assertDeviceIdentity,assertFileMetadata}from './coreContracts.js?v=20261008-1';
 import{assessEpFirmwareCompatibility}from './deviceCompatibilityMatrix.js?v=20261008-1';
-import{dispatchDeviceRuntimeEvent,getDeviceRuntimeSnapshot,onDeviceRuntimeChange}from './deviceRuntime.js';
+import{dispatchDeviceRuntimeEvent,getDeviceRuntimeSnapshot,onDeviceRuntimeChange,deviceRuntime}from './deviceRuntime.js';
 import{createMidiEventObserver}from './midiEvents.js';
+import{recoveryConnectionIdentity}from './deviceRuntimeState.js';
+import{createRecoveryIdentityProof,readLiveRecoveryIdentityProof}from './recoveryIdentityProof.js';
 
 let input=null,output=null,identityCode=0,initialized=false,deviceInfo=null,midiAccess=null,connectingPromise=null;
 let deviceUnsafe=false,deviceUnsafeReason='';
-let strictFirmwareDebugDepth=0,strictFirmwareDebugLabel='guarded FILE transaction';
+let strictFirmwareDebugDepth=0,strictFirmwareDebugLabel='guarded FILE transaction',strictRestoreGuard;
+const currentStrictScope=()=>{try{strictRestoreGuard?.();return true;}catch{return false;}};
 let firmwareDebugSequence=0,lastFirmwareDebugText='',lastFirmwareDebugAt=0;
 const FIRMWARE_DEBUG_PREFLIGHT_MS=1200,FIRMWARE_DEBUG_GRACE_MS=2500;
 const listeners=new Map(),pending=new Map(),connectionListeners=new Set(),fileEventListeners=new Set(),midiActivityListeners=new Set(),unexpectedFileTrafficListeners=new Set();
@@ -104,8 +107,10 @@ function onMessage(inputPort,event,listenerEpoch,listener){
     lastFirmwareDebugText=debugText;
     lastFirmwareDebugAt=Date.now();
     console.warn('EP firmware/debug SysEx:',debugText);
-    if(strictFirmwareDebugDepth>0)publishRuntimeEvent({type:'FIRMWARE_DEBUG_DETECTED',connectionEpoch,reason:'Firmware debug SysEx during '+strictFirmwareDebugLabel+': '+debugText});
-    if(strictFirmwareDebugDepth>0)enterUnsafeState('Firmware debug SysEx during '+strictFirmwareDebugLabel+': '+debugText);
+    if(currentStrictScope()){
+      if(strictFirmwareDebugDepth>0)publishRuntimeEvent({type:'FIRMWARE_DEBUG_DETECTED',connectionEpoch,reason:'Firmware debug SysEx during '+strictFirmwareDebugLabel+': '+debugText});
+      if(strictFirmwareDebugDepth>0)enterUnsafeState('Firmware debug SysEx during '+strictFirmwareDebugLabel+': '+debugText);
+    }
     return;
   }
   if(data[1]===0x7E){
@@ -177,7 +182,7 @@ const midiEventObserver=createMidiEventObserver({getContext:()=>{
 onDeviceRuntimeChange(()=>midiEventObserver.sync());
 // Batches contain only received standard MIDI; session is an opaque local counter, not a port/serial token.
 export function subscribeMidiEvents(onEvents,options){return midiEventObserver.subscribe(onEvents,options);}
-const deviceRuntimeSummary=device=>Object.freeze({sku:String(device?.sku||''),firmware:String(device?.metadata?.os_version||device?.metadata?.sw_version||''),deviceKey:output?.id||null,identityVerified:true});
+const deviceRuntimeSummary=device=>Object.freeze({sku:String(device?.sku||''),firmware:String(device?.metadata?.os_version||device?.metadata?.sw_version||''),deviceKey:output?.id||null,identityVerified:true,recoveryProofAvailable:!!readLiveRecoveryIdentityProof(device)});
 function publishRuntimeEvent(event){
   try{return dispatchDeviceRuntimeEvent(event);}
   catch(error){console.warn('EP runtime event rejected',event?.type,error);return null;}
@@ -206,7 +211,8 @@ function enterUnsafeState(reason){
 export function isDeviceUnsafe(){return deviceUnsafe;}
 export function markDeviceUnsafe(reason){enterUnsafeState(reason);}
 export function isRequestTimeoutError(error){return error?.code==='EP_SERIES_TIMEOUT'||error?.name==='EPSeriesTimeoutError';}
-export async function passiveFirmwareDebugPreflight(duration=FIRMWARE_DEBUG_PREFLIGHT_MS,label='guarded FILE transaction'){
+export async function passiveFirmwareDebugPreflight(duration=FIRMWARE_DEBUG_PREFLIGHT_MS,label='guarded FILE transaction',assertRestoreSession){
+  assertRestoreSession?.();
   if(deviceUnsafe)throw unsafeError();
   if(!initialized||!input||!output)throw new Error('EP-series device is not connected.');
   const epoch=connectionEpoch;
@@ -218,6 +224,7 @@ export async function passiveFirmwareDebugPreflight(duration=FIRMWARE_DEBUG_PREF
     throw unsafeError();
   }
   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  assertRestoreSession?.();
   if(deviceUnsafe)throw unsafeError();
   if(firmwareDebugSequence!==sequence){
     enterUnsafeState('Firmware debug SysEx detected during passive preflight for '+String(label||'guarded FILE transaction')+': '+lastFirmwareDebugText);
@@ -226,17 +233,20 @@ export async function passiveFirmwareDebugPreflight(duration=FIRMWARE_DEBUG_PREF
   if(epoch!==connectionEpoch||!isConnected())throw new Error('EP-series connection changed during FILE preflight.');
 }
 
-export async function withStrictFirmwareDebugGuard(operation,label='guarded FILE transaction',{preflightMs=FIRMWARE_DEBUG_PREFLIGHT_MS}={}){
+export async function withStrictFirmwareDebugGuard(operation,label='guarded FILE transaction',{preflightMs=FIRMWARE_DEBUG_PREFLIGHT_MS,assertRestoreSession}={}){
   if(typeof operation!=='function')throw new TypeError('Strict firmware debug guard requires an operation.');
   const normalizedLabel=String(label||'guarded FILE transaction');
-  if(strictFirmwareDebugDepth===0&&preflightMs>0)await passiveFirmwareDebugPreflight(preflightMs,normalizedLabel);
-  const previousLabel=strictFirmwareDebugLabel;
+  if(strictFirmwareDebugDepth===0&&preflightMs>0)await passiveFirmwareDebugPreflight(preflightMs,normalizedLabel,assertRestoreSession);
+  assertRestoreSession?.();
+  const previousLabel=strictFirmwareDebugLabel,previousRestoreGuard=strictRestoreGuard;
+  strictRestoreGuard=assertRestoreSession;
   strictFirmwareDebugDepth+=1;
   strictFirmwareDebugLabel=normalizedLabel;
   try{return await operation();}
   finally{
     strictFirmwareDebugDepth=Math.max(0,strictFirmwareDebugDepth-1);
     strictFirmwareDebugLabel=previousLabel;
+    strictRestoreGuard=previousRestoreGuard;
   }
 }
 
@@ -253,7 +263,7 @@ async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDisp
   if(deviceUnsafe)throw unsafeError();
   // Do not queue FILE intents raised before GREET verified this session.
   if(command===TE_SYSEX_FILE&&!initialized)throw new Error('EP-series device is not connected.');
-  const epoch=connectionEpoch;
+  const epoch=connectionEpoch,requestRestoreGuard=strictRestoreGuard;
   const task=requestQueue.then(async()=>{
     if(deviceUnsafe)throw unsafeError();
     if(epoch!==connectionEpoch||!output||!input)throw new Error('EP-series device is not connected.');
@@ -284,6 +294,7 @@ async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDisp
           const sequence=firmwareDebugSequence;
           await new Promise(resolve=>setTimeout(resolve,FIRMWARE_DEBUG_GRACE_MS));
           if(settled)return;
+          try{requestRestoreGuard?.();}catch(stale){finishReject(stale);return;}
           if(deviceUnsafe){
             finishReject(unsafeError());
             return;
@@ -326,7 +337,7 @@ async function sendRequest(command,payload=new Uint8Array(),timeout=2000,canDisp
 export async function connectEp133(){
   if(deviceUnsafe)throw unsafeError();
   if(initialized){
-    if(input?.state==='connected'&&output?.state==='connected')return{sku:deviceInfo?.sku,metadata:deviceInfo?.metadata,input,output};
+    if(input?.state==='connected'&&output?.state==='connected')return{...getConnectedDeviceInfo(),input,output};
     disconnectEp133();
   }
   if(connectingPromise)return connectingPromise;
@@ -363,8 +374,9 @@ export async function connectEp133(){
   const greet=await sendRequest(TE_SYSEX_GREET);
   if(!greet||greet.status!==STATUS_OK)throw new Error('EP-series GREET failed.');
   identityCode=greet.identityCode;
+  const greetText=new TextDecoder().decode(greet.rawData);
   const metadata=assertFileMetadata(
-    metadataStringToObject(new TextDecoder().decode(greet.rawData)),
+    metadataStringToObject(greetText),
     'device GREET metadata'
   );
   const baseSku=String(metadata?.base_sku||'').toUpperCase();
@@ -385,9 +397,33 @@ export async function connectEp133(){
     // the conservative EP-133 firmware floor. Do not alias capability evidence.
     validateFirmware('TE032AS001',metadata);
   }else validateFirmware(identity.sku,metadata);
+  const verifiedInfo={sku:identity.sku,identitySku:found.parsed.sku,baseSku:baseSku||null,metadata};
+  const originEpoch=connectionEpoch,originInput=input,originOutput=output;
+  const {ownership,operation}=getDeviceRuntimeSnapshot();
+  const assertOrigin=()=>{
+    const now=getDeviceRuntimeSnapshot();
+    if(deviceUnsafe||connectionEpoch!==originEpoch||input!==originInput||output!==originOutput||
+      input?.state!=='connected'||output?.state!=='connected'||
+      now.connection.status!=='connecting'||now.ownership.status!==ownership.status||
+      now.ownership.generation!==ownership.generation||now.operation.generation!==operation.generation)
+      throw new Error('EP-series connection or ownership changed during recovery identity check.');
+  };
+  let recoveryIdentityProof=null;
+  // No FILE request may be queued until the asynchronous proof has settled.
+  // Missing/ambiguous GREET fields or unavailable native SHA-256 leave this
+  // otherwise supported device connected read-only, not silently trusted.
+  try{
+    // A replacement-character decode can collapse different malformed raw
+    // serial byte strings. Discovery retains its existing tolerant decode;
+    // only a complete, strictly decoded GREET can issue write authority.
+    const exactGreetText=new TextDecoder('utf-8',{fatal:true}).decode(greet.rawData);
+    recoveryIdentityProof=await createRecoveryIdentityProof(verifiedInfo,{greetText:exactGreetText,assertOrigin});
+  }catch{assertOrigin();}
+  assertOrigin();
   initialized=true;
-  deviceInfo={sku:identity.sku,identitySku:found.parsed.sku,baseSku:baseSku||null,metadata};
-  publishRuntimeEvent({type:'DEVICE_CONNECTED',connectionEpoch,device:deviceRuntimeSummary(deviceInfo)});
+  deviceInfo={...verifiedInfo,recoveryIdentityProof};
+  publishRuntimeEvent({type:'DEVICE_CONNECTED',connectionEpoch,device:deviceRuntimeSummary(deviceInfo),
+    recoveryIdentity:recoveryConnectionIdentity(deviceInfo)});
   notifyConnection();
   return{...deviceInfo,input,output};
   })();
@@ -417,12 +453,32 @@ export function isConnected(){return !deviceUnsafe&&initialized&&!!input&&!!outp
 const READ_SUBCOMMANDS=new Set([TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_LIST,TE_SYSEX_FILE_GET,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_INFO]);
 const WRITE_SUBCOMMANDS=new Set([TE_SYSEX_FILE_INIT,TE_SYSEX_FILE_PUT,TE_SYSEX_FILE_METADATA,TE_SYSEX_FILE_PLAYBACK,TE_SYSEX_FILE_DELETE,TE_SYSEX_FILE_MOVED]);
 
-export function requestRead(command,payload=new Uint8Array(),timeout=2000){
+function requestReadWithGuard(command,payload,timeout,assertOrigin,dispatchVetoMessage='Restore readback session changed before dispatch.'){
   if(command!==TE_SYSEX_FILE)return Promise.reject(new Error(`EP-series read-only command rejected: ${command}`));
   const subcommand=payload[0];
   if(!READ_SUBCOMMANDS.has(subcommand))return Promise.reject(new Error(`EP-series read-only FILE subcommand rejected: ${subcommand}`));
   if(subcommand===TE_SYSEX_FILE_METADATA&&payload[1]!==TE_SYSEX_FILE_METADATA_GET)return Promise.reject(new Error(`EP-series read-only METADATA subcommand rejected: ${payload[1]}`));
+  if(assertOrigin)return sendRequest(command,payload,timeout,()=>{assertOrigin();return true;},dispatchVetoMessage);
   return sendRequest(command,payload,timeout);
+}
+export function requestRead(command,payload=new Uint8Array(),timeout=2000){
+  return requestReadWithGuard(command,payload,timeout);
+}
+export function requestSessionBoundRestoreRead(payload,timeout,assertRestoreSession){
+  if(typeof assertRestoreSession!=='function')return Promise.reject(new Error('Restore FILE readback requires an originating session guard.'));
+  return requestReadWithGuard(TE_SYSEX_FILE,payload,timeout,assertRestoreSession);
+}
+
+// Sample Recovery only uses FILE_INIT, FILE_LIST and METADATA_GET. Even
+// another read command is outside its two-method scoped capability.
+export function requestSessionBoundRecoveryRead(payload,timeout,assertRecoveryOrigin){
+  const subcommand=payload?.[0];
+  const allowed=subcommand===TE_SYSEX_FILE_INIT||subcommand===TE_SYSEX_FILE_LIST||
+    (subcommand===TE_SYSEX_FILE_METADATA&&payload[1]===TE_SYSEX_FILE_METADATA_GET);
+  if(!allowed||typeof assertRecoveryOrigin!=='function')
+    return Promise.reject(new Error('Sample recovery read-only session guard requires INIT, LIST or METADATA GET.'));
+  return requestReadWithGuard(TE_SYSEX_FILE,payload,timeout,assertRecoveryOrigin,
+    'Sample recovery read origin changed before dispatch.');
 }
 
 function requestFileWithGuard(command,payload,timeout,canDispatch,dispatchVetoMessage){
@@ -434,11 +490,49 @@ function requestFileWithGuard(command,payload,timeout,canDispatch,dispatchVetoMe
   // but must never send FILE_PUT, METADATA_SET, DELETE, MOVE or PLAYBACK.
   if(deviceInfo&&!isSupportedEpSku(deviceInfo.sku)&&subcommand!==TE_SYSEX_FILE_INIT)
     return Promise.reject(new Error('EP identity '+deviceInfo.identitySku+' has no verified base_sku; FILE writes are disabled.'));
+  if(!initialized)return Promise.reject(new Error('EP-series device is not connected.'));
+  if(subcommand!==TE_SYSEX_FILE_INIT){
+    const proof=readLiveRecoveryIdentityProof(deviceInfo);
+    if(!proof)return Promise.reject(new Error('Verified EP recovery identity is unavailable. FILE writes are disabled.'));
+    const opening=getDeviceRuntimeSnapshot();
+    const check=()=>{
+      const current=getDeviceRuntimeSnapshot();
+      try{deviceRuntime.assertRecoveryBinding(proof.bindingDigest,proof.unitDigest);}catch{return false;}
+      return readLiveRecoveryIdentityProof(deviceInfo)===proof&&
+        current.connection.status==='connected'&&current.connection.epoch===connectionEpoch&&current.connection.epoch===opening.connection.epoch&&
+        current.connection.device?.recoveryProofAvailable===true&&current.connection.device.sku===proof.sku&&
+        current.connection.device.firmware===proof.firmware&&current.ownership.status==='owned'&&
+        current.ownership.generation===opening.ownership.generation&&
+        current.operation.generation===opening.operation.generation&&current.operation.active?.id===opening.operation.active?.id&&
+        current.recovery.hydrated===true&&current.safety.status==='safe';
+    };
+    if(!check())return Promise.reject(new Error('EP recovery identity or FILE authority is blocked. FILE writes are disabled.'));
+    // Keep an existing native slot/session veto conjunctive and synchronous.
+    // The durable scan and proof must still authorize this exact owner/lease
+    // immediately before native send, not only when the request was queued.
+    return sendRequest(command,payload,timeout,()=>{
+      if(!check())throw new Error('EP recovery identity or FILE authority changed before dispatch.');
+      if(canDispatch&&canDispatch()!==true)return false;
+      return check();
+    },dispatchVetoMessage||'EP recovery identity changed before FILE dispatch.');
+  }
   return sendRequest(command,payload,timeout,canDispatch,dispatchVetoMessage);
 }
 export function requestFile(command,payload=new Uint8Array(),timeout=2000){
   return requestFileWithGuard(command,payload,timeout);
 }
+// A legacy restore may send only the same PUT/SET/INIT frames as the ordinary upload.
+export function requestSessionBoundRestoreFile(payload,timeout,assertRestoreSession){
+  const subcommand=payload?.[0];
+  const allowed=subcommand===TE_SYSEX_FILE_INIT||subcommand===TE_SYSEX_FILE_PUT||
+    (subcommand===TE_SYSEX_FILE_METADATA&&
+      (payload[1]===TE_SYSEX_FILE_METADATA_SET||payload[1]===TE_SYSEX_FILE_METADATA_SET_PAGED));
+  if(!allowed||typeof assertRestoreSession!=='function')
+    return Promise.reject(new Error('Restore FILE session guard requires an existing upload frame.'));
+  return requestFileWithGuard(TE_SYSEX_FILE,payload,timeout,()=>{assertRestoreSession();return true;},
+    'Restore FILE session changed before dispatch.');
+}
+
 export function requestObservedPropertyMetadata(payload,timeout,canDispatchObservedProperty){
   const firstSet=payload?.[0]===TE_SYSEX_FILE_METADATA&&
     (payload[1]===TE_SYSEX_FILE_METADATA_SET||
@@ -503,7 +597,8 @@ export function getConnectedDeviceInfo(){
     sku:deviceInfo.sku,
     identitySku:deviceInfo.identitySku,
     baseSku:deviceInfo.baseSku,
-    metadata:{...(deviceInfo.metadata||{})}
+    metadata:{...(deviceInfo.metadata||{})},
+    recoveryIdentityProof:deviceInfo.recoveryIdentityProof||null
   };
 }
 export function getDeviceSessionToken(){

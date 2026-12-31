@@ -1,10 +1,12 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createSampleRecoveryTransaction,createMemorySampleRecoveryStore}from '../js/ep133/sampleRecovery.js';
 import{createSampleTransactionRuntime}from '../js/ep133/sampleTransactionRuntime.js';
 import{verifySampleRecoveryTransactionState}from '../js/ep133/sampleRecoveryVerifier.js';
 
-const device={sku:'TE032AS001',metadata:{serialNumber:'RECOVERY-DEVICE',os_version:'2.5.1'}};
+const device=await proofDevice({sku:'TE032AS001',metadata:{serialNumber:'RECOVERY-DEVICE',os_version:'2.5.1'}});
+const otherDevice=await proofDevice({...device,metadata:{...device.metadata,serialNumber:'OTHER'}});
 const fileOpsFor=slots=>({
   async listDirectory(parentId,path){
     if(parentId===0&&path==='/')return[{nodeId:1000,fileName:'/sounds',fileType:'folder'}];
@@ -19,7 +21,7 @@ const fileOpsFor=slots=>({
 test('sample recovery verification rejects a different physical device',async()=>{
   const transaction=createSampleRecoveryTransaction({device,operation:'delete',slots:[7]});
   await assert.rejects(
-    ()=>verifySampleRecoveryTransactionState(transaction,{fileOps:fileOpsFor({7:{}}),device:{...device,metadata:{...device.metadata,serialNumber:'OTHER'}}}),
+    ()=>verifySampleRecoveryTransactionState(transaction,{fileOps:fileOpsFor({7:{}}),device:otherDevice}),
     /different EP-series device/
   );
 });
@@ -139,7 +141,7 @@ test('sample recovery cannot verify a corrupt journal without device identity us
   const list=fileOps.listDirectory;
   fileOps.listDirectory=(...args)=>{reads++;return list(...args);};
   await assert.rejects(()=>verifySampleRecoveryTransactionState(transaction,{
-    fileOps,device:{...device,metadata:{...device.metadata,serialNumber:'OTHER'}}
+    fileOps,device:otherDevice
   }),/identity is missing/);
   assert.equal(reads,0);
 });

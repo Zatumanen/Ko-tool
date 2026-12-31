@@ -8,11 +8,18 @@ const openRecovery=async page=>{
   const ids=await page.evaluate(async modulePath=>{
     const {createBrowserProjectRecoveryStore,createProjectRecoveryCheckpoint}=await import(modulePath);
     const store=createBrowserProjectRecoveryStore();
+    // A proven different unit's unresolved record does not block this EP.
+    // The local checkpoint deletion/race assertions remain identical.
+    const {createRecoveryIdentityProof}=await import('/js/ep133/recoveryIdentityProof.js');
+    const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'PROJECT-FOREIGN-FIXTURE'}};
+    device.recoveryIdentityProof=await createRecoveryIdentityProof(device,{
+      greetText:'os_version:2.5.1;serial:PROJECT-FOREIGN-FIXTURE;',assertOrigin(){}
+    });
     const ids=[];
     for(const [number,status,at] of [['01','verified','2026-01-02'],['02','requires-recovery','2026-01-01']]){
       const data=new Uint8Array([1,2,3,4]);
       const record=createProjectRecoveryCheckpoint({
-        device:{sku:'TE032AS001'},projectNumber:number,destinationFid:3000+Number(number),parentFid:2000,
+        device,projectNumber:number,destinationFid:3000+Number(number),parentFid:2000,
         backup:{data},candidate:data,createdAt:at
       });
       await store.saveCheckpoint(record);

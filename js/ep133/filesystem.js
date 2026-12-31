@@ -7,6 +7,7 @@ import{createBrowserProjectRecoveryStore}from './projectRecovery.js?v=20261001-1
 import{createSampleTransactionRuntime}from './sampleTransactionRuntime.js?v=20261001-1';
 import{publishSampleRecoveryEvent,publishProjectRecoveryEvent,syncDeviceRuntimeRecovery,setDeviceRecoveryRescanHandler}from './deviceRecoveryRuntimeBridge.js';
 import{deviceRuntime}from './deviceRuntime.js';
+import{BACKUP_SAMPLE_RESTORE_LABEL}from './sampleTransactionContract.js?v=20261008-1';
 import{toStructuredEpError,EP_ERROR_CATEGORY,EP_ERROR_CODE}from './errors.js?v=20261001-1';
 
 export{
@@ -58,6 +59,8 @@ export function withFileTransaction(label,operation,{strict=false}={}){
         if(dependencyCheck===false)return false;
       }
       const ops=sampleFileOps(fileOps);
+      if(strict&&label===BACKUP_SAMPLE_RESTORE_LABEL)
+        return sampleTransactionRuntime.run({label,operation,fileOps:ops,assertRestoreSession:operation.assertRestoreSession});
       return strict?sampleTransactionRuntime.run({label,operation,fileOps:ops}):operation(ops);
     }catch(error){throw structuredFileError(error,label);}
   },{strict});

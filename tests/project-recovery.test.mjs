@@ -1,3 +1,4 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{
@@ -42,6 +43,7 @@ const projectFile=data=>({
   async arrayBuffer(){return data.slice().buffer;}
 });
 
+const fixtureDevice=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'SERIAL-SHOULD-NOT-BE-STORED'}});
 const makeHarness=({
   recoveryStore=createMemoryProjectRecoveryStore(),
   failCheckpoint=false,
@@ -49,7 +51,7 @@ const makeHarness=({
   unsafeAfterWrite=false,
   onCheckpointUpdate,
   onReadbackFailure,
-  device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'SERIAL-SHOULD-NOT-BE-STORED'}}
+  device=fixtureDevice
 }={})=>{
   const actions=[],events=[];
   const backup=emptyTar();
@@ -285,7 +287,7 @@ test('recovery checkpoint restore refuses checkpoints from a different physical 
   const store=createMemoryProjectRecoveryStore();
   const original=emptyTar();
   const checkpoint=createProjectRecoveryCheckpoint({
-    device:{sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'OTHER-DEVICE'}},
+    device:await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'OTHER-DEVICE'}}),
     projectNumber:'01',destinationFid:3001,parentFid:2000,
     backup:{name:'P01.tar',data:original},candidate:emptyTar()
   });
@@ -295,7 +297,7 @@ test('recovery checkpoint restore refuses checkpoints from a different physical 
 
   await assert.rejects(
     ()=>harness.filesystem.restoreProjectRecoveryCheckpoint(checkpoint.id,{performReload:false}),
-    /different EP device/i
+    /different EP-series device/i
   );
   assert.equal(harness.actions.includes('put'),false);
 });
@@ -312,30 +314,32 @@ test('a project checkpoint with no serial cannot authorize restore from a SKU-on
   const harness=makeHarness({recoveryStore:store,device});
   await assert.rejects(
     ()=>harness.filesystem.restoreProjectRecoveryCheckpoint(checkpoint.id,{performReload:false}),
-    /physical identity.*unavailable/i
+    /identity is missing|legacy-only/i
   );
   assert.deepEqual(harness.actions,[]);
   assert.equal((await store.getCheckpoint(checkpoint.id)).status,'verified');
 });
 
 test('checkpoint restore revalidates physical identity after asynchronous pre-write journaling',async()=>{
-  const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'ORIGINAL-EP'}};
+  const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'ORIGINAL-EP'}});
+  const another=await proofDevice({...device,metadata:{...device.metadata,serial:'DIFFERENT-EP'}});
   const harness=makeHarness({device});
   await harness.filesystem.uploadProjectArchive(projectFile(harness.candidate),{performReload:false});
   const [checkpoint]=await harness.filesystem.listProjectRecoveryCheckpoints();
   const puts=harness.actions.filter(action=>action==='put').length;
   await assert.rejects(
     ()=>harness.filesystem.restoreProjectRecoveryCheckpoint(checkpoint.id,{
-      performReload:false,onBackup:async()=>{device.metadata.serial='DIFFERENT-EP';}
+      performReload:false,onBackup:async()=>{Object.assign(device,another);}
     }),
-    /different EP device/i
+    /different EP-series device/i
   );
   assert.equal(harness.actions.filter(action=>action==='put').length,puts);
   assert.equal((await harness.filesystem.getProjectRecoveryCheckpoint(checkpoint.id)).status,'verified');
 });
 
 test('checkpoint restore rejects an archive filename that identifies a different project',async()=>{
-  const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'ORIGINAL-EP'}};
+  const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'ORIGINAL-EP'}});
+  const another=await proofDevice({...device,metadata:{...device.metadata,serial:'DIFFERENT-EP'}});
   const store=createMemoryProjectRecoveryStore();
   const checkpoint=createProjectRecoveryCheckpoint({
     device,projectNumber:'01',destinationFid:3001,parentFid:2000,
@@ -353,7 +357,8 @@ test('checkpoint restore rejects an archive filename that identifies a different
 
 for(const change of ['after PUT','at readback failure']){
   test('checkpoint restore retains recovery without rollback on session change '+change,async()=>{
-    const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'ORIGINAL-EP'}};
+    const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'ORIGINAL-EP'}});
+  const another=await proofDevice({...device,metadata:{...device.metadata,serial:'DIFFERENT-EP'}});
     const store=createMemoryProjectRecoveryStore();
     const checkpoint=createProjectRecoveryCheckpoint({
       device,projectNumber:'01',destinationFid:3001,parentFid:2000,
@@ -361,7 +366,7 @@ for(const change of ['after PUT','at readback failure']){
     });
     await store.saveCheckpoint(checkpoint);
     await store.updateCheckpoint(checkpoint.id,{status:'verified'});
-    const swap=()=>{device.metadata.serial='DIFFERENT-EP';};
+    const swap=()=>{Object.assign(device,another);};
     const harness=makeHarness({
       recoveryStore:store,device,failReadback:change==='at readback failure',
       onReadbackFailure:swap,
@@ -369,7 +374,7 @@ for(const change of ['after PUT','at readback failure']){
     });
     await assert.rejects(
       ()=>harness.filesystem.restoreProjectRecoveryCheckpoint(checkpoint.id,{performReload:false}),
-      /different EP device|candidate readback failed/i
+      /different EP-series device|candidate readback failed/i
     );
     assert.equal(harness.actions.filter(action=>action==='put').length,1);
     assert.equal(harness.unsafe,false);
@@ -383,7 +388,7 @@ for(const change of ['after PUT','at readback failure']){
 
 test('recovery checkpoint restore rejects a corrupted original archive before mutation',async()=>{
   const store=createMemoryProjectRecoveryStore();
-  const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'SERIAL-SHOULD-NOT-BE-STORED'}};
+  const device=fixtureDevice;
   const checkpoint=createProjectRecoveryCheckpoint({
     device,projectNumber:'01',destinationFid:3001,parentFid:2000,
     backup:{name:'P01.tar',data:emptyTar()},candidate:emptyTar()
@@ -409,7 +414,7 @@ test('recovery checkpoint restore rejects a corrupted original archive before mu
 test('recovery checkpoint restore refuses firmware drift before mutation',async()=>{
   const store=createMemoryProjectRecoveryStore();
   const checkpoint=createProjectRecoveryCheckpoint({
-    device:{sku:'TE032AS001',metadata:{os_version:'2.4.0',serial:'SERIAL-SHOULD-NOT-BE-STORED'}},
+    device:await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.4.0',serial:'SERIAL-SHOULD-NOT-BE-STORED'}}),
     projectNumber:'01',destinationFid:3001,parentFid:2000,
     backup:{name:'P01.tar',data:emptyTar()},candidate:emptyTar()
   });
@@ -429,7 +434,7 @@ test('recovery checkpoint restore normalizes bare FILE names to Pxx.tar',async()
   const store=createMemoryProjectRecoveryStore();
   const original=emptyTar();
   const checkpoint=createProjectRecoveryCheckpoint({
-    device:{sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'SERIAL-SHOULD-NOT-BE-STORED'}},
+    device:fixtureDevice,
     projectNumber:'01',destinationFid:3001,parentFid:2000,
     backup:{name:'01',data:original},candidate:emptyTar()
   });
@@ -476,4 +481,47 @@ test('project write journal records readback CRC evidence',async()=>{
   assert.equal(verify.detail.crcVerified,true);
   assert.equal(verify.detail.candidateCrc32,verify.detail.readbackCrc32);
   assert.equal(verify.detail.activationVerified,null);
+});
+
+test('a stale verified primary project status cannot permit deletion of unresolved legacy recovery',async()=>{
+  const store=createMemoryProjectRecoveryStore();
+  const checkpoint=createProjectRecoveryCheckpoint({device:{sku:'TE032AS001'},projectNumber:'01',
+    destinationFid:3001,parentFid:2000,backup:{data:emptyTar()},candidate:emptyTar()});
+  await store.saveCheckpoint(checkpoint);
+  const before=await store.updateCheckpoint(checkpoint.id,{status:'verified',transactionStatus:'requires-recovery'});
+  await assert.rejects(store.deleteCheckpoint(checkpoint.id),/Unresolved recovery/i);
+  assert.deepEqual(await store.getCheckpoint(checkpoint.id),before);
+});
+
+
+test('a same-unit reconnect with a newly issued GREET proof invalidates pending project restore',async()=>{
+  const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'SAME-UNIT'}});
+  const reconnect=await proofDevice(device);
+  assert.notEqual(device.recoveryIdentityProof,reconnect.recoveryIdentityProof);
+  assert.deepEqual(device.recoveryIdentityProof,reconnect.recoveryIdentityProof);
+  const harness=makeHarness({device});
+  await harness.filesystem.uploadProjectArchive(projectFile(harness.candidate),{performReload:false});
+  const [checkpoint]=await harness.filesystem.listProjectRecoveryCheckpoints();
+  const puts=harness.actions.filter(action=>action==='put').length;
+  await assert.rejects(harness.filesystem.restoreProjectRecoveryCheckpoint(checkpoint.id,{
+    performReload:false,onBackup:()=>{Object.assign(device,reconnect);}
+  }),/origin session changed/);
+  assert.equal(harness.actions.filter(action=>action==='put').length,puts);
+  assert.equal((await harness.filesystem.getProjectRecoveryCheckpoint(checkpoint.id)).status,'verified');
+});
+
+test('legacy recovery checkpoint cannot authorize restore on a distinct current EP with colliding historical hash',async()=>{
+  const old={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'TEST-3od-q9avgr'}};
+  const device=await proofDevice({sku:old.sku,metadata:{...old.metadata,serial:'TEST-1i56-c2r5py'}});
+  assert.equal(hashDeviceIdentity(old),hashDeviceIdentity(device));
+  const store=createMemoryProjectRecoveryStore(),checkpoint=createProjectRecoveryCheckpoint({
+    device:old,projectNumber:'01',destinationFid:3001,parentFid:2000,
+    backup:{data:emptyTar()},candidate:emptyTar()
+  });
+  await store.saveCheckpoint(checkpoint);
+  const before=await store.updateCheckpoint(checkpoint.id,{status:'verified',transactionStatus:'succeeded'});
+  const harness=makeHarness({recoveryStore:store,device});
+  await assert.rejects(harness.filesystem.restoreProjectRecoveryCheckpoint(checkpoint.id,{performReload:false}),/legacy-only/);
+  assert.deepEqual(harness.actions,[]);
+  assert.deepEqual(await store.getCheckpoint(checkpoint.id),before);
 });

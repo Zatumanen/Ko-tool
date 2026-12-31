@@ -1,9 +1,14 @@
+import{proofDevice}from './helpers/recovery-proof.mjs';
+const fixtureDevice=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'fixture-a'}});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEpBackupBundle} from '../js/ep133/backupBundle.js';
 import {createBackupRestoreController} from '../js/ep133/ui/backupRestoreController.js';
+import {createSampleTransactionRuntime} from '../js/ep133/sampleTransactionRuntime.js';
+import {createMemorySampleRecoveryStore} from '../js/ep133/sampleRecovery.js';
 import {createFeedbackController} from '../js/ep133/ui/feedback.js';
 import {patchProjectArchiveMembers} from '../js/ep133/projectArchive.js';
+import {createProjectRecoveryCheckpoint} from '../js/ep133/projectRecovery.js';
 
 const emptyTar=()=>new Uint8Array(1024);
 const tarWithSample=slot=>{
@@ -17,11 +22,11 @@ const fakeElement=()=>({
   addEventListener(){},append(){},querySelector(){return null;}
 });
 
-async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewError,writeError,select=true,holdVerification=null,failVerification=null}={}){
+async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewError,writeError,select=true,holdVerification=null,failVerification=null,samplePort=null,journalStore=null}={}){
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>fakeElement()};
   let session='device-a:epoch-1',approved=null,queueWait=null,queueEnter=null,afterConfirmation=false;
-  const writes=[];
+  const writes=[],unsafe=[];
   const transactions=[],statuses=[],verificationCalls=[],prompts=[];
   let enterVerification,releaseVerification;
   const verificationEntered=new Promise(resolve=>{enterVerification=resolve;});
@@ -36,7 +41,11 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
   };
   const queued=new Promise(resolve=>{queueEnter=resolve;});
   const stalled=new Promise(resolve=>{queueWait=resolve;});
-  const device={sku:'TE032AS001',metadata:{os_version:'2.5.1'}};
+  const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'fixture-a'}});
+  const otherDevice=await proofDevice({...device,metadata:{...device.metadata,serial:'fixture-b'}});
+  const getDevice=()=>session.startsWith('device-a')?device:otherDevice;
+  const recoveryEvents=[];
+  const recovery=journalStore&&createSampleTransactionRuntime({getConnectedDeviceInfo:getDevice,recoveryStore:journalStore,onRecoveryEvent:e=>recoveryEvents.push(e)});
   const sample=Uint8Array.of(1,2);
   const {blob}=await createEpBackupBundle({
     scope:'project',device,projects:[{project:'02',data:archive,
@@ -69,14 +78,22 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
         queueEnter();
         await stalled;
       }
-      return operation({
+      const fileOps={
         listDirectory:async(nodeId)=>nodeId===0
           ?[{nodeId:1000,fileName:'/sounds',fileType:'folder'}]:[],
         getFileMetadata:async()=>({}),
         getFile:async()=>({data:sample}),
         uploadSampleToSlot:async({destinationId})=>{writes.push('SAMPLE '+destinationId);return destinationId;},
-        deleteFile:async()=>{writes.push('DELETE');}
-      });
+        deleteFile:async()=>{writes.push('DELETE');},
+        ...(label==='backup sample restore'?samplePort:null)
+      };
+      if(label==='backup sample restore'){
+        const guard=Object.getOwnPropertyDescriptor(operation,'assertRestoreSession');
+        assert.equal(typeof guard?.value,'function');
+        assert.equal(guard.writable,false);
+        assert.equal(guard.configurable,false);
+      }
+      return recovery&&label==='backup sample restore'?recovery.run({label,fileOps,operation,assertRestoreSession:operation.assertRestoreSession}):operation(fileOps);
     },
     uploadProjectArchive,prepareSampleTransferMetadata:data=>data,
     confirmAction:(message,{signal}={})=>{
@@ -87,7 +104,7 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
         signal?.addEventListener('abort',()=>resolve(false),{once:true});
       });
     },
-    readDevice:()=>verify('library'),refreshProjects:()=>verify('projects'),listProjectRecoveryCheckpoints:async()=>[],markDeviceUnsafe:()=>{},
+    readDevice:()=>verify('library'),refreshProjects:()=>verify('projects'),listProjectRecoveryCheckpoints:async()=>[],markDeviceUnsafe:reason=>unsafe.push(reason),
     setStatus:status=>statuses.push(status),setGlobalProgress(){},hideGlobalProgress(){}
   });
   const restoreFile=new File([blob],'backup.zip',{type:'application/zip'});
@@ -96,9 +113,10 @@ async function fixture({deferPreflight=false,archive=emptyTar(),refs=[],previewE
     assert.equal(button.disabled,false,'preflight permits a restorable project');
   }
   return{
-    controller,writes,transactions,previewCalls,restoreFile,statuses,prompts,approvals,verificationCalls,verificationEntered,releaseVerification,detail,
+    controller,writes,unsafe,recoveryEvents,device,transactions,previewCalls,restoreFile,statuses,prompts,approvals,verificationCalls,verificationEntered,releaseVerification,detail,
     decline:()=>approved(false),
     swap:()=>{session='device-b:epoch-2';},
+    reconnect:()=>{session='device-a:epoch-2';},
     accept:()=>{afterConfirmation=true;assert.ok(approved);approved(true);},
     queued,release:()=>queueWait(),
     cleanup:()=>{globalThis.document=previousDocument;}
@@ -140,6 +158,163 @@ for(const writeError of [
     }finally{f.cleanup();}
   });
 }
+
+// The archive owns an intention to fill an empty slot, not the current occupant of its numeric ID.
+for(const scenario of ['replacement before readback','CRC mismatch','metadata error after creation','late replacement after readback','reconnect during readback','PUT outcome unknown']){
+  test('legacy ZIP retains sample slots on '+scenario,async()=>{
+    let f,occupant=null,puts=0;
+    const incoming=Uint8Array.of(1,2),different=Uint8Array.of(3,4);
+    const samplePort={
+      uploadSampleToSlot:async({destinationId,onCreated})=>{
+        puts++;occupant={name:'from backup',data:incoming};
+        if(scenario==='PUT outcome unknown')throw Error('PUT did not reply');
+        onCreated(destinationId);
+        if(scenario==='metadata error after creation')throw Error('metadata write was not confirmed');
+        return destinationId;
+      },
+      getFile:async()=>{
+        if(scenario==='replacement before readback')occupant={name:'other recording',data:different};
+        if(scenario==='reconnect during readback'){f.swap();throw Error('disconnected');}
+        return{data:scenario==='CRC mismatch'?different:occupant.data};
+      },
+      getFileMetadata:async()=>{
+        if(scenario==='late replacement after readback'){
+          occupant={name:'other recording',data:different};
+          throw Error('metadata read interrupted');
+        }
+        return{};
+      }
+    };
+    const store={...createMemorySampleRecoveryStore(),persistent:true}; // Simulated durable port shared across two runtimes.
+    f=await fixture({archive:tarWithSample(8),refs:[8],samplePort,journalStore:store});
+    try{
+      const pending=f.controller.executeRestore();
+      f.accept();
+      const error=await pending.then(()=>null,err=>err);
+      assert.ok(error,'unverified restore must not report success');
+      assert.deepEqual(f.writes,[],'no DELETE or project write may follow ambiguous sample restore');
+      assert.equal(puts,1,'never retry a possibly completed PUT');
+      assert.match(error.message,/008/);
+      assert.match(error.message,/no automatic deletion/i);
+      assert.equal(f.controller.getState().restoreKind,null,'partial result expires the old approval');
+      assert.deepEqual(f.unsafe,[],'ordinary ambiguous results use read-only Recovery, not the terminal firmware lock');
+      const [record]=await store.listTransactions();
+      assert.equal(record?.status,'requires-recovery');
+      assert.equal(record.operation,'upload');
+      assert.deepEqual(f.recoveryEvents.map(e=>e.type),scenario==='reconnect during readback'?[]:['required']);
+      const reopened=createSampleTransactionRuntime({getConnectedDeviceInfo:()=>f.device,recoveryStore:store});
+      const report=await reopened.verifyTransaction(record.id,{
+        listDirectory:async id=>id===0?[{nodeId:1000,fileName:'/sounds',fileType:'folder'}]:[{nodeId:8,fileName:'008',fileSize:2}],
+        getFileMetadata:async()=>({name:occupant.name})
+      }); // No mutating FILE methods are offered to Verify, and it must not acknowledge.
+      assert.deepEqual(report.recoveryDetail.verification.affectedSlots.map(x=>x.slot),[8]);
+      assert.equal((await store.getTransaction(record.id)).status,'requires-recovery');
+      if(scenario.includes('replacement'))assert.equal(occupant.name,'other recording');
+    }finally{f.cleanup();}
+  });
+}
+
+for(const change of ['swap','reconnect']){
+  test('legacy ZIP stops after journal wait on '+change,async()=>{
+    let f,changed=false,puts=0;
+    const underlying=createMemorySampleRecoveryStore();
+    const store={...underlying,persistent:true,async updateTransaction(id,patch){
+      const next=await underlying.updateTransaction(id,patch);
+      const event=patch.journal?.at(-1);
+      if(!changed&&event?.phase==='MUTATE'&&event.status==='started'){changed=true;f[change]();}
+      return next;
+    }};
+    f=await fixture({archive:tarWithSample(8),refs:[8],journalStore:store,
+      samplePort:{uploadSampleToSlot:async args=>{puts++;return args.destinationId;}}});
+    try{
+      const pending=f.controller.executeRestore();f.accept();
+      await assert.rejects(pending,/session changed/);
+      assert.equal(puts,0,'old authorized restore may not send PUT after the journal wait');
+      const [record]=await store.listTransactions();
+      assert.equal(record.status,'requires-recovery');
+      assert.deepEqual(f.writes,[]);
+      assert.deepEqual(f.recoveryEvents,[],'old flow must not install a recovery gate in the new session');
+    }finally{f.cleanup();}
+  });
+}
+
+test('a later unconfirmed Restore upload retains earlier verified samples and every affected slot in the journal',async()=>{
+  const members={};
+  for(let i=0;i<2;i++){
+    const pad=new Uint8Array(26);pad[1]=8+i;pad[16]=100;pad[20]=255;pad[24]=60;
+    members['pads/a/p0'+(i+1)]=pad;
+  }
+  const store={...createMemorySampleRecoveryStore(),persistent:true};
+  const puts=[],occupants=new Map();
+  const f=await fixture({archive:patchProjectArchiveMembers(emptyTar(),members),refs:[8,9],journalStore:store,
+    samplePort:{
+      uploadSampleToSlot:async args=>{
+        puts.push(args.destinationId);occupants.set(args.destinationId,{name:'sample '+args.destinationId,data:Uint8Array.of(1,2)});
+        if(args.destinationId===9)throw Error('PUT outcome unknown');
+        args.onCreated(8);return 8;
+      },
+      getFile:async id=>({data:occupants.get(id).data}),
+      getFileMetadata:async id=>({name:occupants.get(id).name})
+    }});
+  try{
+    const pending=f.controller.executeRestore();f.accept();
+    await assert.rejects(pending,/008, 009.*no automatic deletion/i);
+    assert.deepEqual(puts,[8,9]);
+    assert.deepEqual(f.writes,[]);
+    const [record]=await store.listTransactions();
+    assert.equal(record.status,'requires-recovery');
+    const reopened=createSampleTransactionRuntime({getConnectedDeviceInfo:()=>f.device,recoveryStore:store});
+    const report=await reopened.verifyTransaction(record.id,{
+      listDirectory:async id=>id===0?[{nodeId:1000,fileName:'/sounds',fileType:'folder'}]:
+        [...occupants.keys()].map(slot=>({nodeId:slot,fileName:String(slot),fileSize:2})),
+      getFileMetadata:async id=>({name:occupants.get(id).name})
+    });
+    assert.deepEqual(report.recoveryDetail.verification.affectedSlots.map(x=>x.slot),[8,9]);
+    assert.equal((await store.getTransaction(record.id)).status,'requires-recovery');
+  }finally{f.cleanup();}
+});
+
+test('Restore journal refuses to start without an originating approval guard',async()=>{
+  const store={...createMemorySampleRecoveryStore(),persistent:true};
+  const recovery=createSampleTransactionRuntime({
+    getConnectedDeviceInfo:()=>fixtureDevice,
+    recoveryStore:store
+  });
+  let calls=0;
+  await assert.rejects(recovery.run({label:'backup sample restore',fileOps:{},operation:async()=>{calls++;}}),/originating session guard/);
+  assert.equal(calls,0);
+  assert.deepEqual(await store.listTransactions(),[]);
+});
+
+for(const broken of ['memory-only','opening journal failed']){
+  test('legacy ZIP refuses sample PUT before durable evidence: '+broken,async()=>{
+    let puts=0;
+    const store={...createMemorySampleRecoveryStore(),persistent:broken!=='memory-only'};
+    if(store.persistent)store.saveTransaction=async()=>{throw Error('journal unavailable');};
+    const f=await fixture({archive:tarWithSample(8),refs:[8],journalStore:store,
+      samplePort:{uploadSampleToSlot:async()=>{puts++;return 8;}}});
+    try{
+      const pending=f.controller.executeRestore();f.accept();
+      await assert.rejects(pending,/journal|persistent/i);
+      assert.equal(puts,0);
+      assert.deepEqual(f.writes,[]);
+    }finally{f.cleanup();}
+  });
+}
+
+test('legacy ZIP does not mutate if identity is insufficient to bind its journal to this device',async()=>{
+  let puts=0;
+  const store={...createMemorySampleRecoveryStore(),persistent:true};
+  const f=await fixture({archive:tarWithSample(8),refs:[8],journalStore:store,
+    samplePort:{uploadSampleToSlot:async()=>{puts++;return 8;}}});
+  try{
+    delete f.device.metadata.serial;
+    const pending=f.controller.executeRestore();f.accept();
+    await assert.rejects(pending,/identity|identified/i);
+    assert.equal(puts,0);
+    assert.deepEqual(f.writes,[]);
+  }finally{f.cleanup();}
+});
 
 test('legacy ZIP binds the project write to preview CRCs after sample readback',async()=>{
   const f=await fixture({archive:tarWithSample(8),refs:[8]});
@@ -355,22 +530,27 @@ test('legacy TAR Restore rejects a short read before FILE preflight',async()=>{
   }finally{f.cleanup();}
 });
 
-async function recoveryFixture(){
+async function recoveryFixture({proved=true}={}){
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>fakeElement()};
-  const records=[
-    {id:'checkpoint-a',status:'verified',project:{number:'01'}},
-    {id:'checkpoint-b',status:'verified',project:{number:'02'}}
-  ];
+  // Model an actually displayed, authorizable checkpoint, not a synthetic
+  // click of a disabled hashless row. The original intent/race assertions stay.
+  const sourceDevice=proved?fixtureDevice:{sku:fixtureDevice.sku,metadata:{...fixtureDevice.metadata}};
+  const records=['01','02'].map((projectNumber,index)=>({
+    ...createProjectRecoveryCheckpoint({device:sourceDevice,projectNumber,
+      destinationFid:3001+index,parentFid:2000,backup:{data:emptyTar()},candidate:emptyTar()}),
+    id:index===0?'checkpoint-a':'checkpoint-b',status:'verified',transactionStatus:'succeeded'
+  }));
   const rows=records.map(record=>({dataset:{recoveryId:record.id}}));
   const writes=[],statuses=[];
-  let restore,approve,showPrompt,session='first';
+  let restore,approve,showPrompt,session='first',promptCalls=0;
   const prompt=new Promise(resolve=>{showPrompt=resolve;});
+  const recoveryRestoreButton={...fakeElement(),addEventListener(type,handler){if(type==='click')restore=handler;}};
   const controller=createBackupRestoreController({
     dialog:fakeElement(),restoreProjectSelect:fakeElement(),
     recoveryList:{...fakeElement(),querySelectorAll:()=>rows},
-    recoveryDetail:fakeElement(),
-    recoveryRestoreButton:{...fakeElement(),addEventListener(type,handler){if(type==='click')restore=handler;}},
+    recoveryDetail:fakeElement(),recoveryRestoreButton,
+    getConnectedDeviceInfo:()=>fixtureDevice,
     listProjectRecoveryCheckpoints:async()=>records,
     getProjectRecoveryCheckpoint:async id=>records.find(record=>record.id===id),
     captureBatchSession:()=>session,
@@ -381,11 +561,12 @@ async function recoveryFixture(){
       options.assertSession?.();
       writes.push({id,options});
     },
-    confirmAction:message=>new Promise(resolve=>{approve=resolve;showPrompt(message);}),
+    confirmAction:message=>new Promise(resolve=>{promptCalls++;approve=resolve;showPrompt(message);}),
     setStatus:message=>statuses.push(message)
   });
   await controller.open('recovery');
   return{restore,approve:()=>approve(true),prompt,writes,statuses,
+    restoreDisabled:()=>recoveryRestoreButton.disabled,promptCalls:()=>promptCalls,
     swap:()=>{session='replacement';},selectOther:()=>rows[1].onclick(),
     cleanup:()=>{globalThis.document=previousDocument;}
   };
@@ -398,6 +579,7 @@ for(const [scenario,promptChange,reason]of [
   test('recovery approval cannot authorize another target when '+scenario,async()=>{
     const f=await recoveryFixture();
     try{
+      assert.equal(f.restoreDisabled(),false);
       const operation=f.restore();
       assert.match(await f.prompt,/original P01/);
       await promptChange(f);
@@ -412,6 +594,7 @@ for(const [scenario,promptChange,reason]of [
 test('recovery approval passes the original checkpoint and session check to the writer',async()=>{
   const f=await recoveryFixture();
   try{
+    assert.equal(f.restoreDisabled(),false);
     const operation=f.restore();
     await f.prompt;
     f.approve();
@@ -422,5 +605,16 @@ test('recovery approval passes the original checkpoint and session check to the 
     f.writes[0].options.assertSession();
     f.swap();
     assert.throws(()=>f.writes[0].options.assertSession(),/session changed/i);
+  }finally{f.cleanup();}
+});
+
+
+test('an unproven legacy checkpoint refuses an artificial Restore handler without offering approval',async()=>{
+  const f=await recoveryFixture({proved:false});
+  try{
+    assert.equal(f.restoreDisabled(),true);
+    await f.restore();
+    assert.equal(f.promptCalls(),0);
+    assert.deepEqual(f.writes,[]);
   }finally{f.cleanup();}
 });

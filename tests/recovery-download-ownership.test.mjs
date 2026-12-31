@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createBackupRestoreController}from '../js/ep133/ui/backupRestoreController.js';
 import{createProjectRecoveryCheckpoint}from '../js/ep133/projectRecovery.js';
+import{proofDevice}from './helpers/recovery-proof.mjs';
 
 const element=()=>({
   hidden:true,dataset:{},textContent:'',
@@ -20,14 +21,16 @@ for(const rejectLookup of [false,true]){
     const map={'#ep133-backup-phase':phase,'#ep133-backup-detail':detail,'#ep133-backup-operation':progress};
     dialog.querySelector=selector=>map[selector]||null;
     const data=Uint8Array.of(1,2,3,4);
-    const record=createProjectRecoveryCheckpoint({
-      device:{sku:'TE032AS001'},projectNumber:'02',destinationFid:3002,parentFid:2000,
+    const device=await proofDevice({sku:'TE032AS001',metadata:{serial:'RECOVERY-DOWNLOAD-FIXTURE',os_version:'2.5.1'}});
+    const record={...createProjectRecoveryCheckpoint({
+      device,projectNumber:'02',destinationFid:3002,parentFid:2000,
       backup:{data},candidate:data
-    });
+    }),status:'verified',transactionStatus:'succeeded'};
     const lookup=deferred(),restoreStarted=deferred(),restoreFinished=deferred();
     let reads=0,saves=0;
     const controller=createBackupRestoreController({
       dialog,recoveryList:list,recoveryDetail:element(),recoveryDownloadButton:download,recoveryRestoreButton:restore,
+      getConnectedDeviceInfo:()=>device,
       listProjectRecoveryCheckpoints:async()=>[record],
       getProjectRecoveryCheckpoint:()=>++reads===1?lookup.promise:Promise.resolve(record),
       captureBatchSession:()=>1,assertBatchSession:token=>assert.equal(token,1),
@@ -41,6 +44,7 @@ for(const rejectLookup of [false,true]){
       saveBlob:async()=>{saves++;return 'saved';}
     });
     await controller.open('recovery');
+    assert.equal(restore.disabled,false); // The race requires an actually admitted Restore.
     download.click(); // Hold only the local archive lookup; allow the same-row Restore lookup through.
     const pendingRestore=restore.click();
     await restoreStarted.promise;

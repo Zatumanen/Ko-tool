@@ -10,3 +10,14 @@ test('sample recovery records retain explicit transaction status fields',async()
   assert.equal(saved.status,'requires-recovery');
   assert.equal(saved.transactionStatus,'requires-recovery');
 });
+
+test('explicit local deletion cannot remove an unresolved legacy sample record',async()=>{
+  for(const status of ['requires-recovery','succeeded']){
+    const store=createMemorySampleRecoveryStore();
+    const tx=createSampleRecoveryTransaction({device:{sku:'TE032AS001'},operation:'delete',slots:[7]});
+    await store.saveTransaction(tx);
+    const before=await store.updateTransaction(tx.id,{status,transactionStatus:'requires-recovery'});
+    await assert.rejects(store.deleteTransaction(tx.id),/Unresolved recovery/i);
+    assert.deepEqual(await store.getTransaction(tx.id),before);
+  }
+});

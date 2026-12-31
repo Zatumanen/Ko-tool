@@ -1,3 +1,5 @@
+import{proofDevice}from './helpers/recovery-proof.mjs';
+const fixtureDevice=await proofDevice({sku:'TE032AS001',metadata:{serial:'SYNTHETIC-RENAME',os_version:'2.5.1'}});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSampleStore} from '../js/ep133/sampleStore.js';
@@ -19,7 +21,7 @@ for(const [stage,slotId,eventType,visited] of [
  test(`Rename protects observed occupant changes: ${stage}, slot ${slotId}, event ${eventType}`,async()=>{
   const sampleStore=createSampleStore(),entered=wait(),release=wait(),attempts=[];
   const journal=createMemorySampleRecoveryStore();
-  const runtime=createSampleTransactionRuntime({recoveryStore:journal,getConnectedDeviceInfo:()=>({sku:'TE032AS001'})});
+  const runtime=createSampleTransactionRuntime({recoveryStore:journal,getConnectedDeviceInfo:()=>fixtureDevice});
   sampleStore.replaceFiles([file(7,'old'),file(8,'other')]);
   sampleStore.setMetadata(7,{name:'old',crc:7000});
   const pause=async point=>{if(stage===point){entered.resolve();await release.promise;}};

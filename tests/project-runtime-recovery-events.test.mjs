@@ -1,3 +1,4 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createProjectFilesystem}from '../js/ep133/projectFilesystem.js';
@@ -5,7 +6,7 @@ import{createMemoryProjectRecoveryStore,createProjectRecoveryCheckpoint}from '..
 
 const emptyTar=()=>new Uint8Array(1024);
 const projectFile=data=>({name:'P01.tar',async arrayBuffer(){return data.slice().buffer;}});
-const device={sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'PROJECT-EVENT-DEVICE'}};
+const device=await proofDevice({sku:'TE032AS001',metadata:{os_version:'2.5.1',serial:'PROJECT-EVENT-DEVICE'}});
 
 function makeHarness({failReadback=false,unsafeAfterWrite=false,failRollback=false,recoveryStore=createMemoryProjectRecoveryStore()}={}){
   const events=[];
@@ -99,5 +100,6 @@ test('successful restore resolves the source checkpoint only after the replaceme
   assert.ok(sourceEvent);
   assert.equal(sourceEvent.status,'restored');
   assert.equal((await store.getCheckpoint(checkpoint.id)).status,'restored');
+  assert.equal((await store.getCheckpoint(checkpoint.id)).transactionStatus,'succeeded');
   assert.ok(harness.events.some(event=>event.type==='resolved'&&event.status==='verified'&&event.checkpointId!==checkpoint.id));
 });

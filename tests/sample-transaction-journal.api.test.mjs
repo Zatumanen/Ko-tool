@@ -11,6 +11,12 @@ test('memory sample recovery store clones records and preserves requires-recover
   const reread=await store.getTransaction(tx.id);
   assert.deepEqual(reread.recoveryDetail.affectedSlots,[4]);
   assert.equal((await store.listTransactions()).length,1);
-  assert.equal(await store.deleteTransaction(tx.id),true);
-  assert.equal(await store.getTransaction(tx.id),null);
+  // The owner now explicitly requires unresolved legacy records to be kept.
+  await assert.rejects(store.deleteTransaction(tx.id),/Unresolved recovery/);
+  assert.deepEqual(await store.getTransaction(tx.id),reread);
+  const completed=createSampleRecoveryTransaction({device:{sku:'TE032AS002'},operation:'upload'});
+  await store.saveTransaction(completed);
+  await store.updateTransaction(completed.id,{status:'succeeded',transactionStatus:'succeeded'});
+  assert.equal(await store.deleteTransaction(completed.id),true);
+  assert.equal(await store.getTransaction(completed.id),null);
 });

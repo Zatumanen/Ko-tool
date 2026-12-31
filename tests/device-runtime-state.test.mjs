@@ -1,3 +1,4 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{
@@ -8,14 +9,15 @@ import{
   createDeviceRuntimeState
 }from '../js/ep133/deviceRuntimeState.js';
 
+const verifiedIdentity=runtimeIdentity(await proofDevice({sku:'TE032AS001',metadata:{serial:'SYNTHETIC-RUNTIME',os_version:'2.5.1'}}));
 const verifiedDevice=Object.freeze({
-  sku:'TE032AS001',firmware:'2.5.1',deviceKey:'test-ep',identityVerified:true
+  sku:'TE032AS001',firmware:'2.5.1',deviceKey:'test-ep',identityVerified:true,recoveryProofAvailable:true
 });
 
 const makeReady=runtime=>{
   runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
   runtime.dispatch({type:'CONNECT_STARTED'});
-  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:0,device:verifiedDevice});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:0,device:verifiedDevice,recoveryIdentity:verifiedIdentity});
   runtime.dispatch({type:'RECOVERY_SCAN_COMPLETED',connectionEpoch:0});
 };
 
@@ -44,7 +46,7 @@ test('ready requires verified connection, ownership and completed recovery hydra
   runtime.dispatch({type:'CONNECT_STARTED'});
   assert.equal(runtime.getSnapshot().status,'connecting');
 
-  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:0,device:verifiedDevice});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:0,device:verifiedDevice,recoveryIdentity:verifiedIdentity});
   assert.equal(runtime.getSnapshot().status,'blocked');
   assert.throws(
     ()=>runtime.assertCanStartFileOperation({mode:'read'}),
@@ -137,7 +139,7 @@ test('stale operation callbacks cannot mutate a reconnected epoch',()=>{
   });
   runtime.dispatch({type:'DEVICE_DISCONNECTED',connectionEpoch:1});
   runtime.dispatch({type:'CONNECT_STARTED'});
-  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:1,device:verifiedDevice});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:1,device:verifiedDevice,recoveryIdentity:verifiedIdentity});
   runtime.dispatch({type:'RECOVERY_SCAN_COMPLETED',connectionEpoch:1});
   const before=runtime.getSnapshot();
   assert.throws(
@@ -193,7 +195,7 @@ test('firmware debug makes the runtime terminally unsafe for the current browser
   assert.equal(runtime.getSnapshot().status,'unsafe');
   runtime.dispatch({type:'DEVICE_DISCONNECTED',connectionEpoch:1});
   runtime.dispatch({type:'CONNECT_STARTED'});
-  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:1,device:verifiedDevice});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:1,device:verifiedDevice,recoveryIdentity:verifiedIdentity});
   runtime.dispatch({type:'RECOVERY_SCAN_COMPLETED',connectionEpoch:1});
   assert.equal(runtime.getSnapshot().status,'unsafe');
   assert.throws(
@@ -260,4 +262,34 @@ test('a sample recovery read cannot inspect a project blocker with a matching ID
   makeReady(runtime);
   runtime.dispatch({type:'RECOVERY_REQUIRED',source:'project',transactionId:'same',connectionEpoch:0});
   assert.throws(()=>runtime.assertCanStartFileOperation({mode:'read',sampleRecoveryId:'same'}));
+});
+
+test('ownership and FILE lease generations cannot be revived by the same label, epoch, or operation id',()=>{
+  const runtime=createDeviceRuntimeState();
+  makeReady(runtime);
+  const own=runtime.getSnapshot().ownership.generation;
+  runtime.dispatch({type:'OWNERSHIP_LOST'});
+  runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
+  assert.equal(runtime.getSnapshot().ownership.generation,own+2);
+  const epoch=runtime.captureEpoch();
+  const open=()=>runtime.dispatch({type:'FILE_OPERATION_STARTED',connectionEpoch:epoch,operationId:71,label:'fixture read',mode:'read'});
+  open();
+  const first=runtime.getSnapshot().operation.generation;
+  runtime.dispatch({type:'FILE_OPERATION_VERIFYING',connectionEpoch:epoch,operationId:71});
+  assert.equal(runtime.getSnapshot().operation.generation,first);
+  runtime.dispatch({type:'FILE_OPERATION_FINISHED',connectionEpoch:epoch,operationId:71});
+  open();
+  assert.equal(runtime.getSnapshot().operation.generation,first+2);
+});
+
+
+test('a summary marker without its private verified identity never grants mutation or Recovery authority',()=>{
+  const runtime=createDeviceRuntimeState();
+  runtime.dispatch({type:'OWNERSHIP_ACQUIRED'});
+  runtime.dispatch({type:'DEVICE_CONNECTED',connectionEpoch:1,device:verifiedDevice});
+  runtime.dispatch({type:'RECOVERY_SCAN_COMPLETED',connectionEpoch:1});
+  assert.equal(runtime.getSnapshot().connection.device.recoveryProofAvailable,false);
+  assert.doesNotThrow(()=>runtime.assertCanStartFileOperation({mode:'read'}));
+  assert.throws(()=>runtime.assertCanStartFileOperation({mode:'mutation'}),/identity/);
+  assert.throws(()=>runtime.assertCanStartFileOperation({mode:'read',sampleRecoveryId:'anything'}),/identity/);
 });

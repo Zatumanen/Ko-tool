@@ -1,3 +1,5 @@
+import{proofDevice}from './helpers/recovery-proof.mjs';
+const fixtureDevice=await proofDevice({sku:'TE032AS002',metadata:{serial:'SYNTHETIC-JOURNAL',os_version:'2.5.1'}});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createMemorySampleRecoveryStore}from '../js/ep133/sampleRecovery.js';
@@ -5,7 +7,7 @@ import{createSampleTransactionJournal,createJournaledSampleFileOps}from '../js/e
 
 test('successful upload journal captures destination without binary payloads',async()=>{
   const store=createMemorySampleRecoveryStore();
-  const journal=createSampleTransactionJournal({recoveryStore:store,getConnectedDeviceInfo:()=>({sku:'TE032AS002'})});
+  const journal=createSampleTransactionJournal({recoveryStore:store,getConnectedDeviceInfo:()=>fixtureDevice});
   const tx=await journal.begin({operation:'upload'});
   const fileOps=createJournaledSampleFileOps({fileOps:{async uploadSampleToSlot(args){args.onCreated?.(5);return 5;}},journal,transactionId:tx.id});
   await fileOps.uploadSampleToSlot({destinationId:5,data:new Uint8Array([1,2,3])});

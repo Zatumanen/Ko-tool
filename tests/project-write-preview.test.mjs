@@ -1,3 +1,4 @@
+import{proofDevice,runtimeIdentity}from './helpers/recovery-proof.mjs';
 import test from'node:test';
 import assert from'node:assert/strict';
 import{createMemoryProjectRecoveryStore}from'../js/ep133/projectRecovery.js';
@@ -36,6 +37,7 @@ const projectFile=data=>({
   async arrayBuffer(){return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);}
 });
 
+const fixtureDevice=await proofDevice({sku:'TE032AS001',metadata:{serial:'PREVIEW-DEVICE',os_version:'2.5.1'}});
 const harness=({onProjectRead=()=>{},atCheckpoint=null}={})=>{
   let current=tar(1);
   let putCalls=0,checkpointSaves=0;
@@ -51,7 +53,7 @@ const harness=({onProjectRead=()=>{},atCheckpoint=null}={})=>{
   const filesystem=createProjectFilesystem({
     runFileOperation:operation=>operation(),
     withStrictFirmwareDebugGuard:operation=>operation(),
-    getConnectedDeviceInfo:()=>({sku:'TE032AS001',serial:'PREVIEW-DEVICE',metadata:{os_version:'2.5.1'}}),
+    getConnectedDeviceInfo:()=>fixtureDevice,
     markDeviceUnsafe(){},isDeviceUnsafe:()=>false,
     async initRead(){},async initFileSystem(){},
     async listDirectory(nodeId){

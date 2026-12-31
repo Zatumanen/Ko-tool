@@ -1,3 +1,5 @@
+import{proofDevice}from './helpers/recovery-proof.mjs';
+const fixtureDevice=await proofDevice({sku:'TE032AS001',metadata:{serial:'PASSIVE-FIXTURE',os_version:'2.5.1'}});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSampleStore} from '../js/ep133/sampleStore.js';
@@ -23,7 +25,7 @@ for(const [stage,replacement,status,enteredSetter,sends] of [
     sampleStore.setMetadata(8,{'sound.pitch':0});
     let timer,holds=0,writerCalls=0,outputCalls=0,readbackCalls=0,transactionError=null;
     const runtime=createSampleTransactionRuntime({
-      getConnectedDeviceInfo:()=>({sku:'TE032AS001',metadata:{serial:'PASSIVE-FIXTURE',os_version:'2.5.1'}}),
+      getConnectedDeviceInfo:()=>fixtureDevice,
       recoveryStore:{
         ...store,
         async updateTransaction(id,patch){
@@ -86,7 +88,7 @@ for(const [stage,replacement,status,enteredSetter,sends] of [
 test('a later pre-MUTATE veto does not erase recovery for an earlier completed write',async()=>{
   const store=createMemorySampleRecoveryStore(),calls=[],recoveryEvents=[];
   const runtime=createSampleTransactionRuntime({
-    getConnectedDeviceInfo:()=>({sku:'TE032AS001'}),
+    getConnectedDeviceInfo:()=>fixtureDevice,
     recoveryStore:store,onRecoveryEvent:event=>recoveryEvents.push(event)
   });
   await assert.rejects(runtime.run({
