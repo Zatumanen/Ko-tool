@@ -12,20 +12,42 @@ export function assertEpSampleRate(rate,label='sample rate'){
   return rate;
 }
 
+// Device descriptors can advertise a lower bound below the application's
+// accepted source/FILE output rates. Validate bounds separately, and validate
+// the selected result with assertEpSampleRate before any conversion.
+function assertEpRateBound(rate,label){
+  if(!Number.isInteger(rate)||rate<1||rate>768000)throw new Error('Invalid '+label+'.');
+  return rate;
+}
+
+function matchesPcmS16Descriptor(descriptor,channels){
+  const advertisedChannels=descriptor?.channels;
+  const validChannels=Array.isArray(advertisedChannels)&&advertisedChannels.length>0&&
+    [...advertisedChannels].every(value=>Number.isSafeInteger(value)&&value>0);
+  if(validChannels&&!advertisedChannels.includes(channels))return false;
+  const encoding=descriptor?.format;
+  const encodings=Array.isArray(encoding)?[...encoding]:[encoding];
+  if(!encodings.length||encodings.some(value=>typeof value!=='string'||!value.trim()))
+    throw new Error('Invalid EP sample rate format descriptor.');
+  if(!encodings.includes(DEVICE_AUDIO_FORMAT))return false;
+  if(!validChannels)throw new Error('Invalid EP sample rate channel descriptor.');
+  return true;
+}
+
 export function getTargetSampleRate(audioMeta,formats=[],fallback=DEFAULT_SAMPLE_RATE){
   const sourceRate=assertEpSampleRate(audioMeta?.sample_rate,'source sample rate');
   const supported=(Array.isArray(formats)?formats:[])
     .filter(group=>group?.type==='pcm')
     .flatMap(group=>Array.isArray(group.formats)?group.formats:[])
-    .find(format=>format?.format===DEVICE_AUDIO_FORMAT&&Array.isArray(format.channels)&&format.channels.includes(audioMeta?.channels));
+    .find(format=>matchesPcmS16Descriptor(format,audioMeta?.channels));
   if(supported&&Object.hasOwn(supported,'samplerate.range')){
     const range=supported['samplerate.range'];
     if(!Array.isArray(range)||range.length!==2)throw new Error('Invalid EP sample rate range.');
-    const min=assertEpSampleRate(range[0],'EP sample rate range minimum');
-    const max=assertEpSampleRate(range[1],'EP sample rate range maximum');
+    const min=assertEpRateBound(range[0],'EP sample rate range minimum');
+    const max=assertEpRateBound(range[1],'EP sample rate range maximum');
     if(min>max)throw new Error('Invalid EP sample rate range.');
     if(sourceRate<min)throw new Error('Source sample rate is below the EP sample rate range.');
-    return Math.min(sourceRate,max);
+    return assertEpSampleRate(Math.min(sourceRate,max),'EP target sample rate');
   }
   if(supported&&Object.hasOwn(supported,'samplerate.native'))
     return Math.min(sourceRate,assertEpSampleRate(supported['samplerate.native'],'EP native sample rate'));

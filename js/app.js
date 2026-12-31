@@ -89,7 +89,7 @@ async function exportEditedChops(outputs,outputName,sourceName,isCurrent){
   const files=outputs.map((output,index)=>({
     path:`${chopBase}_${String(index+1).padStart(2,'0')}.wav`,blob:output.blob
   }));
-  const zip=await createZip(files,{shouldCancel:()=>!isCurrent()});
+  const zip=await createZip(files,{strictPaths:true,shouldCancel:()=>!isCurrent()});
   if(!isCurrent())return;
   // After handing off to the browser finish the chosen save, but an old
   // save's receipt can't speak for a newer workspace.
@@ -124,7 +124,7 @@ function createFolderZip({refresh=false}={}){
     const usedNames=new Set();const files=state.folderResults.map(item=>{const original=item.file.webkitRelativePath||item.file.name;const parts=original.split('/');parts[parts.length-1]=folderOutputFileName(item.file.name);const relative=parts.length>1?parts.slice(1).join('/'):parts[0];const name=folderName+'_x2/'+relative;return{path:uniqueOutputPath(name,usedNames),blob:item.result.blob};});
     if(!refresh)status('Creating processed folder ZIP...');
     try{
-      const blob=await createZip(files,{shouldCancel:()=>!refresh&&state.cancelled});
+      const blob=await createZip(files,{strictPaths:true,shouldCancel:()=>!refresh&&state.cancelled});
       if(generation!==state.folderZipGeneration)return;
       if(!refresh&&state.cancelled){state.folderZipEnabled=false;return;}
       const button=document.createElement('button');
@@ -433,4 +433,18 @@ const lazyOpenMyEp=async()=>{
 };
 myEpIcon?.addEventListener('keydown',lazyMyEpKeydown);
 myEpIcon?.addEventListener('click',()=>{void lazyOpenMyEp();},{once:true});
-window.addEventListener('beforeunload',()=>{try{state.ctx?.close?.()}catch(e){}});status('Ready to process files');});
+// beforeunload is only a request to leave: another module may cancel it.
+window.addEventListener('pagehide',event=>{
+  const ctx=state.ctx;
+  if(!ctx)return;
+  try{
+    if(event.persisted){
+      // A cached document can return with the same preview/editor and context.
+      // Their pagehide listeners stop audition; a later explicit Play resumes.
+      if(ctx.state==='running')void Promise.resolve(ctx.suspend()).catch(()=>{});
+    }else{
+      state.ctx=null;
+      void Promise.resolve(ctx.close()).catch(()=>{});
+    }
+  }catch{}
+});status('Ready to process files');});

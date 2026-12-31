@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import{createLiveSession}from '../js/fxMic/liveSession.js';
 import{createSerialTransport,parseLoadedPreset}from '../js/fxMic/serialTransport.js';
+import{createHardwareTrial}from '../js/fxMic/hardwareTrial.js';
 import{resolveLiveProfile}from '../js/fxMic/profile.js';
 
 const identity={model:'EP-2350',firmware:'1.0.8'};
@@ -331,6 +332,152 @@ test('loaded stock modulation sections are detected for read-only safety',async(
  assert.equal(state.hasModulation,true);
  assert.deepEqual(state.list,[{effect:'LOWPASS',cutoff:.4}]);
  await h.adapter.disconnect();
+});
+
+// Synthetic whitespace variants of section headers already recognized by the
+// loaded-preset parser. These are not new physical firmware captures.
+for(const [section,header,lineEnd] of [
+ ['HANDLE','  HANDLE:','\n'], ['SHAKE','SHAKE:  ','\n'],
+ ['LFO','\tLFO: \t','\r\n'], ['TRIGGER','  TRIGGER:  ','\r\n']
+])test('stock manual cutoff trial refuses a whitespace-delimited '+section+' section',async t=>{
+ const raw=['0 [ 1 LOWPASS ]',' cutoff 0.40',header,' row 0',' param 0',' depth 0.5'].join(lineEnd);
+ const h=serialFake({reply:cmd=>cmd.startsWith('fx.list_loaded(')?raw:undefined});
+ const trial=createHardwareTrial({makeTransport:({probeProfile})=>createSerialTransport({serial:{requestPort:async()=>h.port},probeProfile})});
+ t.after(()=>trial.disconnect());
+ const result=await trial.connect('1.0.8');
+ assert.equal(result.identity.firmwareVerified,true);
+ assert.equal(result.phase,'read');
+ assert.deepEqual(result.current.list,[{effect:'LOWPASS',cutoff:.4}]);
+ assert.deepEqual(parseLoadedPreset(raw),result.current.list,'public parser list contract stays intact');
+ assert.equal(result.current.hasModulation,true,'a parsed section must retain its safety flag');
+ assert.equal(result.original,null);
+ assert.equal(result.target,null);
+ await assert.rejects(()=>trial.apply(true),/unavailable/);
+ assert.equal(trial.snapshot().restorePending,false);
+ assert.equal(h.commands.some(cmd=>cmd.startsWith('print(fx.param')),false);
+});
+
+test('stock manual cutoff trial rechecks whitespace-delimited modulation before any parameter write',async t=>{
+ let reads=0;
+ const raw='0 [ 1 LOWPASS ]\n cutoff 0.40';
+ const h=serialFake({reply:cmd=>cmd.startsWith('fx.list_loaded(')?raw+(reads++?'\n  HANDLE:  \n row 0\n param 0\n depth 0.5':''):undefined});
+ const trial=createHardwareTrial({makeTransport:({probeProfile})=>createSerialTransport({serial:{requestPort:async()=>h.port},probeProfile})});
+ t.after(()=>trial.disconnect());
+ const result=await trial.connect('1.0.8');
+ assert.equal(result.original,.4);
+ assert.equal(result.current.hasModulation,false);
+ const failure=await trial.apply(true).then(()=>null,error=>error);
+ assert.deepEqual(h.commands.filter(cmd=>cmd.startsWith('print(fx.param')),[],'the changed preset must be rejected before fake serial write');
+ assert.match(failure?.message||'',/Active preset changed; no parameter was sent/);
+ assert.equal(trial.snapshot().restorePending,false);
+});
+
+// A successful setter ACK does not prove that the *same* unmodulated chain
+// is still selected. Exercise the actual serial parser and trial controller;
+// these are synthetic responses, not physical captures.
+for(const stage of ['apply','restore'])for(const change of ['modulation','BUS','slot','cutoff'])test('stock trial rejects '+change+' in '+stage+' readback and retains manual recovery',async t=>{
+ let value=.4,writes=0,slot=0;
+ const changed=()=>writes>=(stage==='apply'?1:2);
+ const h=serialFake({reply:cmd=>{
+  if(cmd==='print(teenage.fx_pos)')return String(slot);
+  if(cmd.startsWith('fx.list_loaded(')){
+   const raw='0 [ 1 LOWPASS ]'+(changed()&&change==='BUS'?' -> 2':'')+'\n cutoff '+value.toFixed(2);
+   return raw+(changed()&&change==='modulation'?'\n  HANDLE:  \n row 0\n param 0\n depth 0.5':'');
+  }
+  if(cmd.startsWith('print(fx.param')){
+   writes++;
+   value=Number(/, (\d+(?:\.\d+)?)\) if/.exec(cmd)[1]);
+   if(changed()&&change==='slot')slot=1;
+   if(changed()&&change==='cutoff')value=.9;
+   return 'True';
+  }
+ }});
+ const trial=createHardwareTrial({makeTransport:({probeProfile})=>createSerialTransport({serial:{requestPort:async()=>h.port},probeProfile})});
+ t.after(()=>trial.disconnect());
+ const ready=await trial.connect('1.0.8');
+ assert.equal(ready.original,.4);
+ assert.equal(ready.current.hasModulation,false);
+ if(stage==='restore'){
+  await trial.apply(true);
+  assert.equal(trial.snapshot().phase,'changed');
+ }
+ const failure=await (stage==='apply'?trial.apply(true):trial.restore()).then(()=>null,error=>error);
+ const snapshot=trial.snapshot();
+ // Capture attempted restore after failed verification too, rather than only
+ // relying on the error. Never allow a second write to an ambiguous chain.
+ const retry=await trial.restore().then(()=>null,error=>error);
+ assert.equal(h.commands.filter(cmd=>cmd.startsWith('print(fx.param')).length,stage==='apply'?1:2);
+ assert.match(failure?.message||'',/Live readback mismatch/);
+ assert.equal(snapshot.state,'unsafe');
+ assert.equal(snapshot.current,null);
+ assert.equal(snapshot.phase,'uncertain');
+ assert.equal(snapshot.restorePending,true);
+ assert.match(retry?.message||'',/recovery is unavailable/);
+ assert.equal(trial.snapshot().restorePending,true);
+ await assert.rejects(()=>trial.connect('1.0.8'),/Disconnect and resolve/);
+ assert.throws(()=>trial.acknowledgeRecovery(),/Disconnect first/);
+ await trial.disconnect();
+ assert.equal(trial.snapshot().phase,'uncertain');
+ assert.equal(trial.snapshot().restorePending,true);
+});
+
+test('stock trial still restores an unchanged unmodulated chain after verified apply',async t=>{
+ let value=.4;
+ const h=serialFake({reply:cmd=>{
+  if(cmd.startsWith('fx.list_loaded('))return '0 [ 1 LOWPASS ]\n cutoff '+value.toFixed(2);
+  if(cmd.startsWith('print(fx.param')){
+   value=Number(/, (\d+(?:\.\d+)?)\) if/.exec(cmd)[1]);
+   return 'True';
+  }
+ }});
+ const trial=createHardwareTrial({makeTransport:({probeProfile})=>createSerialTransport({serial:{requestPort:async()=>h.port},probeProfile})});
+ t.after(()=>trial.disconnect());
+ await trial.connect('1.0.8');
+ await trial.apply(true);
+ assert.equal(trial.snapshot().phase,'changed');
+ assert.equal(trial.snapshot().state,'verified');
+ assert.equal(value,.45);
+ assert.equal(trial.snapshot().restorePending,true);
+ await trial.restore();
+ assert.equal(value,.4);
+ assert.equal(h.commands.filter(cmd=>cmd.startsWith('print(fx.param')).length,2);
+ assert.equal(trial.snapshot().phase,'restored');
+ assert.equal(trial.snapshot().restorePending,false);
+});
+
+test('stock trial refuses a chain that becomes modulated only after verified apply',async t=>{
+ let value=.4,modulated=false;
+ const h=serialFake({reply:cmd=>{
+  if(cmd.startsWith('fx.list_loaded('))return '0 [ 1 LOWPASS ]\n cutoff '+value.toFixed(2)+(modulated?'\nHANDLE:\n row 0\n param 0\n depth 0.5':'');
+  if(cmd.startsWith('print(fx.param')){
+   value=Number(/, (\d+(?:\.\d+)?)\) if/.exec(cmd)[1]);
+   return 'True';
+  }
+ }});
+ const trial=createHardwareTrial({makeTransport:({probeProfile})=>createSerialTransport({serial:{requestPort:async()=>h.port},probeProfile})});
+ t.after(()=>trial.disconnect());
+ await trial.connect('1.0.8');
+ await trial.apply(true);
+ modulated=true;
+ await assert.rejects(()=>trial.restore(),/Active preset changed; no parameter was sent/);
+ assert.equal(h.commands.filter(cmd=>cmd.startsWith('print(fx.param')).length,1);
+ assert.equal(trial.snapshot().state,'unsafe');
+ assert.equal(trial.snapshot().phase,'uncertain');
+ assert.equal(trial.snapshot().restorePending,true);
+});
+
+test('stock manual cutoff trial still offers an unmodulated single LOWPASS and rejects unknown headings',async t=>{
+ const raw='0 [ 1 LOWPASS ]\n cutoff 0.40';
+ const h=serialFake({reply:cmd=>cmd.startsWith('fx.list_loaded(')?raw:undefined});
+ const trial=createHardwareTrial({makeTransport:({probeProfile})=>createSerialTransport({serial:{requestPort:async()=>h.port},probeProfile})});
+ t.after(()=>trial.disconnect());
+ const result=await trial.connect('1.0.8');
+ assert.equal(result.identity.firmwareVerified,true);
+ assert.equal(result.current.hasModulation,false);
+ assert.equal(result.original,.4);
+ assert.equal(result.target,.45);
+ assert.throws(()=>parseLoadedPreset(raw+'\n  UNKNOWN_SECTION:  \n row 0'),/Unrecognized loaded preset/);
+ assert.equal(h.commands.some(cmd=>cmd.startsWith('print(fx.param')),false);
 });
 
 test('stock read-only Live reports inactive preset before reading effects',async()=>{

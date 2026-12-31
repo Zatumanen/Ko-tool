@@ -579,3 +579,27 @@ test('UX-01 waveform keeps keyboard actions inside and returns focus without cle
   await expect(edit).toBeFocused();
   await expect(page.locator('.result-item')).not.toHaveAttribute('data-edited','true');
 });
+
+
+test('chop export does not turn a backslash in the original sample name into a folder',async({page})=>{
+ await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+ await page.goto('/');
+ await page.locator('#audio-upload').setInputFiles({name:'Kick\\Take.wav',mimeType:'audio/wav',buffer:wav16Mono(48000,6000)});
+ await expect(page.locator('#results-list .result-name')).toHaveText('Kick\\Take_x2.wav',{timeout:15000});
+ await page.locator('#preview-window .preview-close').click();
+ await page.locator('.edit-waveform').click();
+ await page.locator('[data-chop-mode="even"]').click();
+ await expect(page.locator('[data-chop-export]')).toBeEnabled();
+ await page.evaluate(()=>{
+  window.chopPickerCalls=0;
+  window.showSaveFilePicker=async()=>{
+   window.chopPickerCalls++;
+   return {async createWritable(){return {async write(){},async close(){}};}};
+  };
+ });
+ await page.locator('[data-chop-export]').click();
+ await expect(page.locator('#error-message')).toContainText('unsafe ZIP path');
+ expect(await page.evaluate(()=>window.chopPickerCalls)).toBe(0);
+ await page.locator('#error-ok').click();
+ await expect(page.locator('[data-chop-export]')).toBeEnabled();
+});

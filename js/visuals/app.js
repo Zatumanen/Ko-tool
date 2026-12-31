@@ -3,7 +3,7 @@ import{xyPoints,createPhosphorHistory}from './xy.js';
 import{stereoAnalysis,createPlasmaDensity,createSpectralPlasma,plasmaRaster}from './stereo.js';
 import{peakDb}from './outputMeters.js';
 import{createRecorderUi}from './recorderUi.js';
-import{MODULES,IDS,PRESET_NAMES,makePreset,validLayout,setVisible,moveModule,allocateWidths,resizePair,clampHeight,readWorking,saveWorking,readPresets,savePresets,resolvedPalette}from './layout.js';
+import{MODULES,IDS,PRESET_NAMES,makePreset,validLayout,setVisible,moveModule,allocateWidths,resizePair,clampHeight,readWorking,saveWorking,readPresetSnapshot,savePresetSnapshot,resolvedPalette}from './layout.js';
 import{createVisualsAudio}from './audio.js';
 import{waveformEnvelope}from './transientTrigger.js';
 import{spectrumCurve,createSpectrumSmoother}from './spectrum.js';
@@ -18,6 +18,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
   const doc=documentRef,win=windowRef,icon=doc.getElementById('visuals-icon'),root=doc.getElementById('visuals-root');
   if(!icon||!root)return null;
   let opened=false,layout=makePreset(),named=[],activePreset='Balanced',height=150;
+  let presetSnapshot=null,activeNamedIndex=null;
   let monoTone='dark',mode='device',autoTheme=true,sku='',autoHide=false,collapsed=false,picker=false,unsaved=false;
   let status='Источник не выбран',sources=[],drawingFrame=0,audio,draggingId=null,drag=null;
   let captureArmed=false,captureRequest=null,permissionRequest=null,inputRefresh=0;
@@ -67,15 +68,42 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
   }
   function working(next){
     const normalized=validLayout(next);if(!normalized)return;
-    layout=normalized;activePreset='Custom';
+    layout=normalized;activePreset='Custom';activeNamedIndex=null;
     if(!layout.visible.length){collapsed=true;autoHide=false;disarmCapture();audio?.stop('Захват остановлен: все модули скрыты');stopAnimation()}
     persist();render();
   }
+  // Plain names stay as option values for normal saved presets. Previously
+  // stored sentinel / duplicate names get distinct addresses and labels.
+  const reservedPreset=name=>name==='Custom'||PRESET_NAMES.includes(name);
+  function namedOptions(){
+    const used=new Set([...PRESET_NAMES,'Custom',...named.map(p=>p.name)]);
+    const counts=new Map();
+    for(const p of named)counts.set(p.name,(counts.get(p.name)||0)+1);
+    return named.map(p=>{
+      const duplicate=counts.get(p.name)>1;
+      if(!reservedPreset(p.name)&&!duplicate)return{...p,value:p.name,label:p.name};
+      let value='saved:'+p.index;
+      while(used.has(value))value+=':';
+      used.add(value);
+      return{...p,value,label:p.name+(duplicate?' (сохранённый №'+(p.index+1)+')':' (сохранённый)')};
+    });
+  }
+  function adoptPresets(snapshot){
+    presetSnapshot=snapshot;named=snapshot?.presets||[];activeNamedIndex=null;
+  }
   function usePreset(name){
-    const selected=PRESET_NAMES.includes(name)?makePreset(name):named.find(p=>p.name===name)?.layout;
+    if(name==='Custom'){
+      // The working-layout option keeps the current layout but owns no saved
+      // record. In particular, DEL must not retain the last named selection.
+      activeNamedIndex=null;activePreset='Custom';
+      render();return;
+    }
+    const saved=namedOptions().find(p=>p.value===name);
+    const selected=saved?.layout||(PRESET_NAMES.includes(name)?makePreset(name):null);
     if(!selected)return;
     layout=validLayout(selected);
-    activePreset=name;
+    activeNamedIndex=saved?.index??null;
+    activePreset=saved?'Custom':name;
     if(!layout.visible.length){collapsed=true;autoHide=false;disarmCapture();audio.stop();stopAnimation()}
     else collapsed=false;
     persist();render();
@@ -162,7 +190,8 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
   function open(){
     if(opened){root.querySelector('.vis-dock')?.focus();return}
     opened=true;disarmCapture();permissionRequest=null;sources=[];monoTone='dark';renderClock.reset();lastData=null;analysisCount=0;paintCount=0;root.dataset.visAnalysisCount='0';root.dataset.visPaintCount='0';root.dataset.renderFps='60';
-    layout=readWorking(storage)||makePreset();named=readPresets(storage);
+    layout=readWorking(storage)||makePreset();
+    try{adoptPresets(readPresetSnapshot(storage))}catch{adoptPresets(null)}
     activePreset='Custom';height=150;autoTheme=true;mode='device';autoHide=false;collapsed=layout.visible.length===0;picker=false;unsaved=false;status='Выберите аудиовход и нажмите START';
     audio=createVisualsAudio({onState:audioState,recorder});
     audio.configureTrigger(triggerSettings);
@@ -211,7 +240,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     if(access){
       permissionRequest=access;
       status='Запрос разрешения для списка аудиовходов…';
-      root.querySelector('[data-audio-status]').textContent=status;
+      const notice=root.querySelector('[data-audio-status]');notice.textContent=status;notice.title=status;
     }
     let result=null,error;
     try{result=await(access?current.unlockInputs():current.inputs());}
@@ -242,7 +271,8 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     if(!opened)return;
     const oldSource=root.querySelector('[data-source]');
     const restoreSourceFocus=oldSource&&oldSource===doc.activeElement;
-    const presets=[...PRESET_NAMES,...named.map(p=>p.name)];
+    const savedOptions=namedOptions();
+    const presets=[...PRESET_NAMES.map(name=>({label:name,value:name})),...savedOptions];
     const current=audio?.selectedId||'';
     const sourceHtml='<option value="">— АУДИОВХОД —</option>'+
       (current&&!sources.some(s=>s.id===current)?'<option value="'+escapeHtml(current)+'">Выбранный вход отключён</option>':'')+
@@ -255,11 +285,11 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
       '<button data-action="unlock" title="Запросить разрешение на список аудиовходов. Системный вход откроется на мгновение и сразу остановится.">ACCESS</button>'+ 
       '<button data-action="refresh" title="Обновить список аудиовходов">↻</button>'+
       '<button data-action="start">▶ START</button><button data-action="stop">■ STOP</button><button data-action="recorder" aria-label="WAV Recorder">REC</button>'+
-      '<span class="vis-status" data-audio-status role="status" aria-live="polite">'+escapeHtml(status)+'</span>'+
+      '<span class="vis-status" data-audio-status role="status" aria-live="polite" title="'+escapeHtml(status)+'">'+escapeHtml(status)+'</span>'+
       '<select class="vis-preset" data-preset aria-label="Компоновка"><option value="Custom">Компоновка</option>'+
-      presets.map(n=>'<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>').join('')+'</select>'+
+      presets.map(p=>'<option value="'+escapeHtml(p.value)+'">'+escapeHtml(p.label)+'</option>').join('')+'</select>'+
       '<button data-action="save" title="Сохранить текущую компоновку">SAVE</button>'+
-      '<button data-action="delete" title="Удалить выбранный пользовательский пресет">DEL</button>'+
+      '<button data-action="delete" title="Удалить выбранный пользовательский пресет" '+(activeNamedIndex===null?'disabled':'')+'>DEL</button>'+
       '<button data-action="modules" aria-expanded="'+String(picker)+'">MODULES</button>'+
       '<output data-render-target title="Целевая частота Canvas, не измеренный FPS экрана" aria-label="Целевая частота отрисовки">AUTO '+renderClock.fps+' FPS</output>'+
       '<select class="vis-theme" data-theme aria-label="Цветовая тема"><option value="device">Под устройство</option><option value="app">Под приложение</option><option value="mono">Ч/Б</option></select>'+
@@ -280,7 +310,7 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     root.querySelector('.vis-tab').hidden=!collapsed;
     root.querySelector('[data-module-picker]').hidden=!picker;
     updateCaptureControls(audio.active);
-    root.querySelector('[data-preset]').value=presets.includes(activePreset)?activePreset:'Custom';
+    root.querySelector('[data-preset]').value=savedOptions.find(p=>p.index===activeNamedIndex)?.value||activePreset;
     root.querySelector('[data-theme]').value=mode;
     const source=root.querySelector('[data-source]');
     source.value=current;
@@ -485,20 +515,66 @@ export function initVisualsApp({documentRef=document,windowRef=window,storage=((
     [order[ia],order[ib]]=[order[ib],order[ia]];
     working({...layout,order});
   }
-  function saveNamed(){
-    const initial=PRESET_NAMES.includes(activePreset)?'Мой пресет':activePreset==='Custom'?'Мой пресет':activePreset;
-    const name=win.prompt('Имя компоновки (до 40 символов)',initial)?.trim();
-    if(!name)return;
-    if(name.length>40||PRESET_NAMES.includes(name)){status='Некорректное имя пресета';render();return}
-    const newNamed=[...named.filter(x=>x.name!==name),{name,layout:validLayout(layout)}].slice(-30);
-    if(savePresets(storage,newNamed)){named=newNamed;activePreset=name;status='Компоновка сохранена'}else status='Не удалось сохранить пресет в браузере';
+  function presetConflict(snapshot){
+    activeNamedIndex=null;
+    try{
+      adoptPresets(snapshot||readPresetSnapshot(storage));
+      status='Пресеты изменены в другой вкладке. Список обновлён; повторите действие после проверки.';
+    }catch{status='Пресеты изменены в другой вкладке. Не удалось обновить список; повторите действие позже.';}
     render();
   }
-  function deleteNamed(){
-    if(PRESET_NAMES.includes(activePreset)||activePreset==='Custom')return;
-    const newNamed=named.filter(x=>x.name!==activePreset);
-    if(savePresets(storage,newNamed)){named=newNamed;activePreset='Custom';status='Пресет удалён'}else status='Ошибка удаления пресета';
+  function presetMutationSnapshot(){
+    try{
+      const latest=readPresetSnapshot(storage);
+      if(!presetSnapshot||latest.raw!==presetSnapshot.raw){presetConflict(latest);return null;}
+      if(latest.records.length!==latest.presets.length){
+        status='Список пресетов содержит неподдерживаемые записи. Изменения не сохранены.';
+        render();return null;
+      }
+      return latest;
+    }catch{
+      status='Не удалось прочитать сохранённые пресеты. Изменения не сохранены.';
+      render();return null;
+    }
+  }
+  function commitPresetChange(latest,records,{index=null,message,error}){
+    const saved=savePresetSnapshot(storage,latest.raw,records);
+    if(saved.status==='conflict'){presetConflict();return;}
+    if(saved.status==='saved'){
+      adoptPresets(saved.snapshot);activeNamedIndex=index;activePreset='Custom';status=message;
+    }else status=error;
     render();
+  }
+  function saveNamed(){
+    const initial=named.find(p=>p.index===activeNamedIndex)?.name||'Мой пресет';
+    const name=win.prompt('Имя компоновки (до 40 символов)',initial)?.trim();
+    if(!name)return;
+    // The prompt may have been open while another tab changed the collection.
+    const latest=presetMutationSnapshot();
+    if(!latest)return;
+    const matches=latest.presets.filter(p=>p.name===name);
+    const replacement=matches.find(p=>p.index===activeNamedIndex)||(matches.length===1?matches[0]:null);
+    if(matches.length>1&&!replacement){
+      status='Несколько пресетов имеют это имя. Выберите нужный пресет или другое имя.';render();return;
+    }
+    if(name.length>40||(!replacement&&reservedPreset(name))){
+      status='Некорректное имя пресета';render();return;
+    }
+    if(latest.records.length>=30&&!replacement){
+      status='Лимит 30 пресетов. Чтобы заменить один, нажмите SAVE и введите его имя.';
+      render();return;
+    }
+    const records=latest.records.slice(),index=replacement?.index??records.length;
+    records[index]={name,layout:validLayout(layout)};
+    commitPresetChange(latest,records,{index,message:'Компоновка сохранена',error:'Не удалось сохранить пресет в браузере'});
+  }
+  function deleteNamed(){
+    if(activeNamedIndex===null)return;
+    const latest=presetMutationSnapshot();
+    if(!latest)return;
+    const records=latest.records.slice();
+    records.splice(activeNamedIndex,1);
+    commitPresetChange(latest,records,{message:'Пресет удалён',error:'Ошибка удаления пресета'});
   }
   root.addEventListener('click',e=>{
     const mod=e.target.closest('[data-module]');if(mod){choose(mod.dataset.module);return}

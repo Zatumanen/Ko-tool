@@ -14,8 +14,8 @@ async function open(page,{repitch=false}={}){
   await page.locator('#ep133-repitch-enabled').setChecked(repitch);
 }
 
-async function dropSample(page){
-  const bytes=writeWav({channels:1,format:'s16',sample_rate:32000},pcm);
+async function dropSample(page,rate=32000){
+  const bytes=writeWav({channels:1,format:'s16',sample_rate:rate},pcm);
   await page.evaluate(wav=>{
     const dt=new DataTransfer();
     dt.items.add(new File([Uint8Array.from(wav)],'rate.wav',{type:'audio/wav'}));
@@ -36,6 +36,24 @@ test('Upload keeps 32 kHz and PCM on the advertised direct WAV path',async({page
   }));
   expect(actual).toEqual({rate:32000,pcm:[...pcm]});
   await expect(page.locator('#log-tab')).toContainText(/DIRECT 32000→32000 Hz · READ [0-9.]+s · INSPECT [0-9.]+s · DECODE [0-9.]+s · SRC [0-9.]+s/);
+});
+
+test('Upload retains 46 kHz and exact PCM with the captured EP-133 array-format descriptor',async({page})=>{
+  const script=await readFile(fakeEp,'utf8');
+  const range="'samplerate.range':[8000,46875]";
+  expect(script).toContain(range);
+  const descriptor="{format:'s16',channels:[1,2],'samplerate.native':46875,'samplerate.range':[8000,46875]}";
+  expect(script).toContain(descriptor);
+  await page.addInitScript({content:script.replace(descriptor,"{format:['s16'],channels:[1,2],'samplerate.native':46875,'samplerate.range':[1,65535]}")});
+  await open(page);
+  await dropSample(page,46000);
+  await expect(page.locator('[data-slot="9"]')).toHaveAttribute('draggable','true');
+  const actual=await page.evaluate(()=>({
+    rate:window.__fakeEp.snapshot().find(sample=>sample.id===9)?.meta?.samplerate,
+    pcm:window.__fakeEp.sampleBytes(9)
+  }));
+  expect(actual).toEqual({rate:46000,pcm:[...pcm]});
+  await expect(page.locator('#log-tab')).toContainText(/DIRECT 46000→46000 Hz · READ [0-9.]+s · INSPECT [0-9.]+s · DECODE [0-9.]+s · SRC [0-9.]+s/);
 });
 
 for(const repitch of [false,true]){

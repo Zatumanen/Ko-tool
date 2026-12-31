@@ -3,12 +3,12 @@ import { summarizeDeviceConfig } from './deviceConfig.js';
 
 // Manual trial codec. Production profiles require exact-firmware evidence.
 // Fixed commands only; there is deliberately no public send/execute/REPL API.
-export function parseLoadedPreset(text) {
+function parseLoadedPresetState(text) {
   const list = [];
-  let effect, modulationSection = false;
+  let effect, modulationSection = false, hasModulation = false;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim(); if (!line) continue;
-    if (/^(HANDLE|SHAKE|LFO|TRIGGER):$/.test(line)) { modulationSection = true; continue; }
+    if (/^(HANDLE|SHAKE|LFO|TRIGGER):$/.test(line)) { modulationSection = true; hasModulation = true; continue; }
     const header = /^(\d+)\s*\[\s*\d+\s+([A-Z]+)\s*\](?:\s*->\s*([12]))?$/.exec(line);
     if (header) {
       if (Number(header[1]) !== list.length || (header[2] !== 'NONE' && !Object.hasOwn(EFFECTS, header[2])) || list.length >= 16) throw Error('Invalid loaded effect row');
@@ -23,7 +23,13 @@ export function parseLoadedPreset(text) {
     effect[field[1]] = value;
   }
   if (!list.length || list.some(item => item.effect !== 'NONE' && !Object.keys(item).some(key => key !== 'effect' && key !== 'BUS'))) throw Error('Incomplete loaded preset');
-  return list;
+  return { list, hasModulation };
+}
+
+// Keep the public list parser contract; readState uses the very same parse to
+// retain modulation evidence even if the device indents a section header.
+export function parseLoadedPreset(text) {
+  return parseLoadedPresetState(text).list;
 }
 
 export function createSerialTransport({ serial = globalThis.navigator?.serial, probeProfile = null, timeoutMs = 1000, allowReplInterrupt = false } = {}) {
@@ -252,8 +258,7 @@ export function createSerialTransport({ serial = globalThis.navigator?.serial, p
       const rawChain = await command('fx.list_loaded(' + Number(before) + ')', 'active FX chain read');
       const after = await command('print(teenage.fx_pos)', 'active FX slot after read');
       if (after !== before) throw Error('FX preset changed during readback; keep the hardware buttons idle and reconnect');
-      const loaded = { slot: Number(before), list: parseLoadedPreset(rawChain),
-        hasModulation: /^(HANDLE|SHAKE|LFO|TRIGGER):$/m.test(rawChain) };
+      const loaded = { slot: Number(before), ...parseLoadedPresetState(rawChain) };
       initializing = false;
       return loaded;
     },

@@ -20,7 +20,12 @@ export function createHardwareTrial({makeTransport=createSerialTransport,onChang
   if(session||restorePending||busy)throw Error('Disconnect and resolve any pending restoration first');
   if(!Object.hasOwn(profiles,firmware))throw Error('Unsupported stock firmware');
   const profile=profiles[firmware],transport=makeTransport({probeProfile:profile,allowReplInterrupt});
-  const active=createLiveSession({transport,timeoutMs:60000,verifyBeforeWrite:true,onChange:()=>{if(session===active)onChange();},
+  const active=createLiveSession({transport,timeoutMs:60000,verifyBeforeWrite:true,onChange:()=>{
+   if(session===active){
+    if(restorePending&&active.snapshot().state==='disconnected')phase='uncertain';
+    onChange();
+   }
+  },
    resolveProfile:identity=>identity.model===profile.model&&identity.firmware===firmware?profile:null});
   session=active;busy=true;phase='idle';original=target=null;
   try{
@@ -43,7 +48,8 @@ export function createHardwareTrial({makeTransport=createSerialTransport,onChang
   busy=true;phase='applying';
   try{
    await active.setParameter({row:0,param:'cutoff',value:target},{beforeSend:()=>{restorePending=true;}});
-   if(session===active)phase='changed';
+   if(session!==active||closing||active.snapshot().state!=='verified')throw Error('Live session lost');
+   phase='changed';
   }catch(error){
    if(session===active)phase='uncertain';
    throw error;
@@ -56,7 +62,8 @@ export function createHardwareTrial({makeTransport=createSerialTransport,onChang
   busy=true;phase='restoring';
   try{
    await active.setParameter({row:0,param:'cutoff',value:original});
-   if(session===active){restorePending=false;phase='restored';}
+   if(session!==active||closing||active.snapshot().state!=='verified')throw Error('Live session lost');
+   restorePending=false;phase='restored';
   }catch(error){
    if(session===active)phase='uncertain';
    throw error;

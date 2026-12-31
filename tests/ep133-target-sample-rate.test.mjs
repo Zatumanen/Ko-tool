@@ -10,6 +10,67 @@ const pcm=(...formats)=>[{type:'pcm',formats}];
 const advert=(properties={})=>({format:'s16',channels:[1,2],...properties});
 const source=(sample_rate,channels=1)=>({sample_rate,channels});
 const range=advert({'samplerate.range':[8000,46875],'samplerate.native':44100});
+// Only format facts from public captures, not captured PCM or implementation:
+// EP-133 2.0.5 (~64 MB): icherniukh/ep133-krate@6f2a85b captures/sniffer-readmeta.jsonl:15–19.
+// EP-133 2.5.1 (~128 MB): lexfrei/kokoko@4967ffb docs/protocol.md:256–267.
+const observedRange=advert({'samplerate.range':[1,65535],'samplerate.native':46875,format:['s16']});
+const scalarEquivalent={...observedRange,format:'s16'};
+
+test('captured advertised range admits supported source rates without using native as an extra ceiling',()=>{
+  for(const descriptor of [observedRange,scalarEquivalent]){
+    const formats=pcm(descriptor);
+    for(const [input,output] of [[3000,3000],[46000,46000],[48000,48000],[65535,65535],[96000,65535]]){
+      assert.equal(getTargetSampleRate(source(input),formats),output);
+      assert.equal(getTargetSampleRate(source(input,2),formats),output);
+    }
+  }
+});
+
+test('captured lower bound does not permit invalid application source or target rates',()=>{
+  assert.throws(()=>getTargetSampleRate(source(2999),pcm(observedRange)),/sample rate/i);
+  assert.throws(()=>getTargetSampleRate(source(768001),pcm(observedRange)),/sample rate/i);
+  for(const bounds of [[0,65535],[-1,65535],[1.5,65535],['1',65535],[null,65535],[true,65535],
+    [1,2999],[1,768001],[65535,3000],[1,0],[1,65535.5]])
+    assert.throws(()=>getTargetSampleRate(source(46000),pcm({...observedRange,'samplerate.range':bounds})),/sample rate/i);
+  assert.throws(()=>getTargetSampleRate(source(46000),pcm(advert({'samplerate.native':1}))),/sample rate/i);
+});
+
+test('46 kHz WAV retains every PCM byte with the captured device descriptor',async()=>{
+  const bytes=Uint8Array.from({length:21958},(_,i)=>(i*31+17)&255);
+  const wav=writeWav({channels:1,format:'s16',sample_rate:46000,
+    extra:{midi_root_note:61,loop_start:460,loop_end:920}},bytes);
+  const prepared=await prepareEp133Sample(new File([wav],'synthetic.wav'),{formats:pcm(observedRange)});
+  assert.equal(prepared.samplerate,46000);
+  assert.equal(prepared.channels,1);
+  assert.equal(prepared.format,'s16');
+  assert.deepEqual(prepared.data,bytes);
+  assert.equal(prepared.preparationTiming.path,'direct');
+  assert.equal(prepared.metadata['sound.rootnote'],61);
+  assert.equal(prepared.metadata['sound.loopstart'],460);
+  assert.equal(prepared.metadata['sound.loopend'],920);
+});
+
+test('PCM selector recognizes array-encoded s16 only with the requested channel and ignores valid unrelated entries',()=>{
+  const formats=pcm(
+    advert({format:['s24','f32'],'samplerate.range':[8000,16000]}),
+    advert({format:['s16'],channels:[2],'samplerate.native':22050}),
+    advert({format:['s24','s16'],channels:[1],'samplerate.range':[1,65535]}),
+    advert({format:'s16',channels:[1],'samplerate.native':32000})
+  );
+  assert.equal(getTargetSampleRate(source(46000,1),formats),46000);
+  assert.equal(getTargetSampleRate(source(46000,2),formats),22050);
+  assert.equal(getTargetSampleRate(source(46000),pcm(advert({format:['f32']}))),46875);
+  assert.equal(getTargetSampleRate(source(46000),pcm(advert({format:['s16'],channels:[2]}))),46875);
+});
+
+test('malformed applicable formats or channel declarations fail closed instead of silently falling back',()=>{
+  for(const format of [[],['s16',1],['s16',null],['s16',{}],['s16',''],null,42])
+    assert.throws(()=>getTargetSampleRate(source(46000),pcm({...observedRange,format})),/EP sample rate/i);
+  for(const channels of [[],null,1,[0,1],[-1,1],[1,'2'],[1,2.5]])
+    assert.throws(()=>getTargetSampleRate(source(46000),pcm({...observedRange,channels})),/EP sample rate/i);
+  const bad={...observedRange,'samplerate.range':[1,0]};
+  assert.throws(()=>getTargetSampleRate(source(46000),pcm(bad,scalarEquivalent)),/EP sample rate/i);
+});
 
 test('EP selects the first matching PCM s16 descriptor and keeps rate precedence',()=>{
   const formats=[{type:'other',formats:[advert({'samplerate.native':9000})]},...pcm(

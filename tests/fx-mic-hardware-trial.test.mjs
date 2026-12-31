@@ -90,3 +90,94 @@ test('reconnect cannot reuse the same physical port before delayed close complet
  assert.equal(reads,2);
  // Do not start a second unresolved close in this synthetic scenario.
 });
+
+test('a late readback after transport ownership loss cannot authorize restore',async()=>{
+ let value=.4,reads=0,finishRead,readStarted,lose;
+ const calls=[];
+ const reading=new Promise(resolve=>{readStarted=resolve;});
+ const trial=createHardwareTrial({makeTransport:()=>({
+  connect:async()=>({model:'EP-2350',firmware:'1.0.8',firmwareVerified:true}),
+  readState:async()=>{
+   if(++reads===3){readStarted();await new Promise(resolve=>{finishRead=resolve;});}
+   return{slot:0,list:[{effect:'LOWPASS',cutoff:value}],hasModulation:false};
+  },
+  writeParameter:async update=>{calls.push(update);value=update.value;return true;},
+  onDisconnect:fn=>{lose=fn;},
+  disconnect:async()=>{}
+ })});
+ await trial.connect('1.0.8');
+ const apply=trial.apply(true).then(()=>null,error=>error);
+ await reading;
+ lose(Error('Serial disconnected'));
+ finishRead();
+ assert.match((await apply)?.message||'',/Serial disconnected|Live session lost/);
+ assert.equal(trial.snapshot().state,'disconnected');
+ assert.equal(trial.snapshot().phase,'uncertain');
+ assert.equal(trial.snapshot().current,null);
+ assert.equal(trial.snapshot().restorePending,true);
+ await assert.rejects(()=>trial.restore(),/recovery is unavailable/);
+ assert.equal(calls.length,1);
+ await trial.disconnect();
+});
+
+test('transport disconnect after verified apply immediately reports uncertain restoration',async()=>{
+ let value=.4,lose;
+ const calls=[];
+ const trial=createHardwareTrial({makeTransport:()=>({
+  connect:async()=>({model:'EP-2350',firmware:'1.0.8',firmwareVerified:true}),
+  readState:async()=>({slot:0,list:[{effect:'LOWPASS',cutoff:value}],hasModulation:false}),
+  writeParameter:async update=>{calls.push(update);value=update.value;return true;},
+  onDisconnect:fn=>{lose=fn;},
+  disconnect:async()=>{}
+ })});
+ await trial.connect('1.0.8');
+ await trial.apply(true);
+ assert.equal(trial.snapshot().phase,'changed');
+ lose(Error('Serial disconnected'));
+ assert.equal(trial.snapshot().state,'disconnected');
+ assert.equal(trial.snapshot().current,null);
+ assert.equal(trial.snapshot().phase,'uncertain');
+ assert.equal(trial.snapshot().restorePending,true);
+ await assert.rejects(()=>trial.restore(),/recovery is unavailable/);
+ assert.equal(calls.length,1);
+ await trial.disconnect();
+});
+
+for(const stage of ['apply','restore'])test('loss between verified '+stage+' readback and trial completion cannot report success',async()=>{
+ let value=.4,reads=0,lose,lost=false;
+ const calls=[];
+ const trial=createHardwareTrial({makeTransport:()=>({
+  connect:async()=>({model:'EP-2350',firmware:'1.0.8',firmwareVerified:true}),
+  readState:async()=>{
+   if(++reads===(stage==='apply'?3:5)){
+    // Deliver disconnect in the microtask between the lower-level verified
+    // state and the caller receiving completion, without timers.
+    const loseWhenVerified=(remaining=20)=>{
+     if(trial.snapshot().state==='verified'){
+      const afterBoundary=hops=>{
+       if(hops>0)queueMicrotask(()=>afterBoundary(hops-1));
+       else{lost=true;lose(Error('Serial disconnected'));}
+      };
+      afterBoundary(4);
+     }else if(remaining>0)queueMicrotask(()=>loseWhenVerified(remaining-1));
+    };
+    queueMicrotask(()=>loseWhenVerified());
+   }
+   return{slot:0,list:[{effect:'LOWPASS',cutoff:value}],hasModulation:false};
+  },
+  writeParameter:async update=>{calls.push(update);value=update.value;return true;},
+  onDisconnect:fn=>{lose=fn;},
+  disconnect:async()=>{}
+ })});
+ await trial.connect('1.0.8');
+ if(stage==='restore')await trial.apply(true);
+ const failure=await (stage==='apply'?trial.apply(true):trial.restore()).then(()=>null,error=>error);
+ assert.equal(lost,true);
+ assert.match(failure?.message||'',/Serial disconnected|Live session lost/);
+ assert.equal(trial.snapshot().phase,'uncertain');
+ assert.equal(trial.snapshot().restorePending,true);
+ assert.equal(trial.snapshot().state,'disconnected');
+ await assert.rejects(()=>trial.restore(),/recovery is unavailable/);
+ assert.equal(calls.length,stage==='apply'?1:2);
+ await trial.disconnect();
+});

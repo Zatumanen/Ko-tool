@@ -1,3 +1,4 @@
+import{buildReferenceAudioMeta}from './referenceWavMetadata.js';
 import{quantizePcmSample}from './pcm.js';
 // Load the independent engine only when conversion needs it.
 async function loadDefaultReferenceModule(){
@@ -80,17 +81,7 @@ export async function resampleAudioBufferReference(buffer,{speed=1,targetSampleR
   return s16PcmToAudioBuffer(data,{sampleRate:targetRate,channels:flattened.channels});
 }
 
-export function buildReferenceAudioMeta(buffer,metadata={}){
-  if(!buffer?.getChannelData)throw new Error('Invalid audio buffer.');
-  const channels=validChannels(buffer.numberOfChannels),sampleRate=finitePositive(buffer.sampleRate,'Sample rate'),teenage={...(metadata||{})};
-  return{
-    channels,sample_rate:sampleRate,format:'s16',length:Number(buffer.length)/sampleRate,bit_rate:sampleRate*channels*16,container:'',
-    extra:{
-      midi_root_note:teenage['sound.rootnote'],loop_start:teenage['sound.loopstart'],loop_end:teenage['sound.loopend'],
-      bpm:teenage['sound.bpm'],json:JSON.stringify(teenage)
-    }
-  };
-}
+export {buildReferenceAudioMeta};
 
 export async function createReferenceWav(name,audioMeta,pcm,{module=null,moduleProvider=null}={}){
   const reference=await getReferenceAudioModule({module,moduleProvider}),bytes=asUint8(pcm);

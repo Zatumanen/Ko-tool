@@ -271,7 +271,7 @@ export function openSharedWaveformEditor(source,{
   const closeButton=editor.querySelector('[data-waveform-close]');
   const cancelButton=editor.querySelector('[data-waveform-cancel]');
   const close=()=>{
-    if(closed)return;closed=true;stopPlayback();window.removeEventListener('keydown',onKey,true);resizeObserver?.disconnect?.();editor.remove();
+    if(closed)return;closed=true;stopPlayback();window.removeEventListener('keydown',onKey,true);window.removeEventListener('pagehide',stopPlayback);resizeObserver?.disconnect?.();editor.remove();
     for(const el of background)el.inert=false;
     if(opener?.isConnected&&document.activeElement===document.body)opener.focus({preventScroll:true});
     try{onClose?.();}catch{}
@@ -363,6 +363,7 @@ export function openSharedWaveformEditor(source,{
   };
 
   window.addEventListener('keydown',onKey,true);
+  window.addEventListener('pagehide',stopPlayback);
   closeButton.focus();
   resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>draw({syncControls:false})):null;resizeObserver?.observe(canvas);draw();
   return Object.freeze({close,reset,draw,getState:model.getState});

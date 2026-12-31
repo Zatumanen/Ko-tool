@@ -96,6 +96,51 @@ does not establish the types or bounds of fields it does not show.
 The validators were written from the repository contracts, fixture evidence
 and regression cases. No U02 implementation was imported.
 
+
+### Reference WAV descriptor provenance (ZAT-70)
+
+31 December 2026: replace only the converter-facing descriptor adapter in
+`js/audio/audioEngine.js` with the separately authored
+`js/audio/referenceWavMetadata.js` implementation. The author worked in a
+fresh task with the functional input/output requirements, including field
+names/types, PCM16 descriptor dimensions, tag serialization order and
+synthetic project-contract examples, but without the previous adapter body,
+U02/P01 source, or their implementation history. The integration reviewer
+used black-box calls to the existing public project API and unchanged writer;
+the independent helper and its own test file are imported unmodified.
+
+- Authored V2 patch SHA-256:
+  `18b86dd1fa6497a1f20ef9732fefbfb5ef0a1652c60e9425a226b074cac678c7`.
+- Authored helper SHA-256:
+  `55008ba3b1eae1e9682b4039e2843c0d1305a0487676c9a1bc102d3d7f79a424`.
+  Authored tests SHA-256:
+  `8c7c1d66260143bbcfacf75b6fb018597e47787cd890200ae481b8a23b987c64`.
+- The independent comparison at main `73ad05046fc19011adac0988ec39425ca138a986`
+  found 96/96 valid descriptor cases deep-equal with identical public key
+  order and serialized tags, and 90/90 synthetic WAVs byte-identical using
+  the actual encoder's injected descriptor/PCM and the unchanged real writer.
+  `tests/reference-wav-metadata-integration.test.mjs` verifies the public
+  export and injected output after integration. The existing golden PCM,
+  WAV metadata and direct My EP fixtures remain authoritative.
+- The standalone descriptor now refuses non-callable channel access and
+  missing, nonpositive, nonintegral or nonfinite frame counts instead of
+  constructing metadata for an invalid buffer. The previous standalone API
+  accepted some malformed shapes; the actual encoder rejected the tested
+  malformed channel access/frame counts before reaching the writer.
+  Valid numeric strings, positive finite fractional rates and musical tags
+  retain prior compatibility. Unsupported Boolean, object and BigInt dimension
+  coercions are now refused, even where an undocumented old-shaped argument
+  could previously reach the writer. Real AudioBuffer dimensions are numeric.
+  This is not a claim of equivalence for all undocumented invalid arguments.
+
+No change to the encoder invocation, PCM quantization, DSP/resampling,
+quality, module provider, My EP direct download descriptor, or independent
+WASM bytes/notices is intended. This records a scoped provenance replacement
+and synthetic software compatibility evidence, not a clean-room attestation,
+license/legal conclusion, physical proof or distribution clearance.
+`distributionRights` remains BLOCKED; historical materials and published Pages
+are unchanged.
+
 ### My EP sample rate selection
 
 The ZAT-70 provenance review records the literal `samplerate.range` and
@@ -105,15 +150,34 @@ advertises those same keys. The recorded FILE fixture above confirms the
 sample's `samplerate` field. It does not contain a format descriptor.
 [ZAT-70 decision](https://linear.app/clouded/issue/ZAT-70#comment-a7ca7b3f-e73c-4159-9329-76257677fd38)
 
-- Use the first PCM `s16` entry for the source channel count. A valid range
-  keeps the source rate up to the upper endpoint. Rates below the lower
-  endpoint fail before conversion. A native rate alone is a ceiling.
-- If rate fields are absent, use the existing 46,875 Hz fallback. An invalid
-  applicable rate or range is an error. Source, target and bound rates are
-  whole Hz within the existing FILE write limits.
-- Synthetic regressions cover direct WAV byte preservation at HI/MID/LO
-  rates and no FILE PUT for an invalid advertised rate with My EP REPITCH
-  enabled or disabled. Compatibility on a physical EP remains HIL PENDING.
+Further public evidence: the registered EP-133 OS 2.0.5 capture
+[sniffer-readmeta.jsonl, lines 15–19](https://github.com/icherniukh/ep133-krate/blob/6f2a85b844387418a98f948cbd61431365c344ae/captures/sniffer-readmeta.jsonl#L15-L19)
+contains three complete `/sounds` metadata replies advertising PCM `format:["s16"]`,
+channels `[1,2]`, `samplerate.range:[1,65535]`, and `samplerate.native:46875`
+(capacity 62,853,120 bytes). Independent [kokoko OS 2.5.1 hardware report](https://github.com/lexfrei/kokoko/blob/4967ffbeaab19268f7c63797fb09b70b66127d52/docs/protocol.md#L256-L267)
+reports the same rate bounds on a 127,801,344-byte device. It is not a trace of
+this application's physical upload. Only the format facts, not source code,
+raw captured PCM or other device metadata, are used by the synthetic tests.
+
+- Use the first matching PCM entry that explicitly advertises `s16` as a
+  string or in a nonempty string array and the requested channel count.
+  A valid range keeps the source rate up to the upper endpoint. Rates below
+  the lower endpoint fail before conversion. A native rate alone is a ceiling.
+- The advertised range bounds are positive whole Hz within the supported
+  descriptor domain (1–768,000 Hz). Source and selected output retain the
+  separate application/FILE limits (3,000–768,000 Hz); a range with no valid
+  output fails. Malformed applicable format, channels or rate fields fail
+  closed. If no relevant advertised format/rate is provided, retain the
+  existing 46,875 Hz fallback.
+- Synthetic regressions cover direct WAV byte preservation at HI/MID/LO and
+  the actual advertised array-form descriptor with a 46 kHz WAV, and no FILE
+  PUT for an invalid advertised rate with My EP REPITCH enabled or disabled.
+  This corrects reproduced unintended resampling in Fake EP and rejection of
+  valid scalar-format range bounds; the historical physical import cause and
+  physical compatibility remain HIL PENDING. In the synthetic array-format
+  46 kHz case the old code selected the 46,875 Hz fallback, while the corrected
+  direct path retains 46 kHz and every PCM byte. The owner’s reported physical
+  preparation delay and any audible quality loss remain unproven.
 
 ## Ordered canonical stages
 
