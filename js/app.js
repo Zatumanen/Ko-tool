@@ -60,7 +60,15 @@ async function saveBlob(blob,name,{reportError=showError,canStartFallback=()=>tr
     return null;
   }
 }
-function progress(v,text,i,total){$('progress-fill').style.width=`${v*100}%`;$('progress-text').textContent=`${Math.round(v*100)}%`;$('current-file').textContent=text;$('file-count').textContent=`File: ${i}/${total}`;$('progress-time').textContent=`Time: ${Math.max(0,Math.round((performance.now()-state.startedAt)/1000))}s`;}
+function progress(v,text,i,total){
+  const resampling=v===.55;
+  $('progress-fill').hidden=resampling;
+  $('progress-fill').style.width=`${v*100}%`;
+  $('progress-text').textContent=resampling?'Resampling ×2':`${Math.round(v*100)}%`;
+  $('current-file').textContent=text;
+  $('file-count').textContent=`File: ${i}/${total}`;
+  $('progress-time').textContent=`Time: ${Math.max(0,Math.round((performance.now()-state.startedAt)/1000))}s`;
+}
 function updateStats(){
   const all=state.results;
   if(!all.length){$('stats-tab').innerHTML='<div><i class="fas fa-chart-pie"></i> No statistics yet.</div>';return;}
@@ -120,8 +128,8 @@ function createFolderZip({refresh=false}={}){
   const build=folderZipQueue.then(async()=>{
     if(generation!==state.folderZipGeneration)return;
     if(!refresh&&state.cancelled){state.folderZipEnabled=false;return;}
-    const folderName=state.folderName;
-    const usedNames=new Set();const files=state.folderResults.map(item=>{const original=item.file.webkitRelativePath||item.file.name;const parts=original.split('/');parts[parts.length-1]=folderOutputFileName(item.file.name);const relative=parts.length>1?parts.slice(1).join('/'):parts[0];const name=folderName+'_x2/'+relative;return{path:uniqueOutputPath(name,usedNames),blob:item.result.blob};});
+    const root=state.folderName,folderName=root||'Processed Folder';
+    const usedNames=new Set();const files=state.folderResults.map(item=>{const original=item.file.webkitRelativePath||item.file.name;const parts=original.split('/');parts[parts.length-1]=folderOutputFileName(item.file.name);const relative=(root?parts.slice(1):parts).join('/');const name=folderName+'_x2/'+relative;return{path:uniqueOutputPath(name,usedNames),blob:item.result.blob};});
     if(!refresh)status('Creating processed folder ZIP...');
     try{
       const blob=await createZip(files,{strictPaths:true,shouldCancel:()=>!refresh&&state.cancelled});
@@ -141,7 +149,10 @@ function createFolderZip({refresh=false}={}){
   folderZipQueue=build.catch(()=>{});
   return build;
 }
-function getFolderName(files){const path=files.find(f=>f.webkitRelativePath)?.webkitRelativePath||'';return path.split('/')[0]||'Processed Folder';}
+function commonFolderRoot(files){
+  const first=files[0]?.webkitRelativePath?.split('/')[0];
+  return first&&files.every(file=>file.webkitRelativePath?.startsWith(first+'/'))?first:null;
+}
 async function filesFromDropEntries(entries){
   const files=[],readFailures=[];
   const walk=async(entry,relative='')=>{
@@ -150,7 +161,7 @@ async function filesFromDropEntries(entries){
     try{
       if(entry.isFile){
         const file=await new Promise((resolve,reject)=>entry.file(resolve,reject));
-        try{Object.defineProperty(file,'webkitRelativePath',{value:relative+file.name,configurable:true});}catch{}
+        try{Object.defineProperty(file,'webkitRelativePath',{value:relative?relative+file.name:'',configurable:true});}catch{}
         files.push(file);
       }else if(entry.isDirectory){
         const reader=entry.createReader();
@@ -191,7 +202,7 @@ function addFiles(list,fromFolder=false,readFailures=[]){
     return;
   }
   if(fromFolder){
-    state.folderResults=[];state.folderName=getFolderName(files);resetFolderZip();
+    state.folderResults=[];state.folderName=commonFolderRoot(files);resetFolderZip();
   }
   state.cancelled=false;
   $('memory-warning').style.display=files.reduce((n,f)=>n+f.size,0)>150*1024*1024?'block':'none';
@@ -205,6 +216,7 @@ async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
   if(!files.length||$('overlay').style.display==='flex')return;
   state.cancelled=false;
   state.startedAt=performance.now();
+  const initialIntent=resultWindowIntent;
   $('overlay').style.display='flex';
   const failures=[],batch=[];
   // Ordinary downloads share one visible result list across imports.
@@ -214,6 +226,7 @@ async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
   let srcSession;
   try{
     srcSession=createConverterSrcSession();
+    state.srcSession=srcSession;
     state.ctx=state.ctx||createAudioContext();
     const fidelity=selected('fidelity'),channels=selected('channels');
     const playmode=selectedPlaymode(),p=getPreset(fidelity);
@@ -248,12 +261,12 @@ async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
          (playmode==='original'?'original → '+r.playmode+(r.sourcePlaymodeDetected?'':' (no source mode; default)'):playmode)+'</div>');
     }
     srcSession.dispose();
-    srcSession=null;
+    state.srcSession=srcSession=null;
     updateStats();
     // Preserve an exportable ZIP containing only successfully decoded inputs.
     if(isFolder&&batch.length&&!state.cancelled)await createFolderZip();
     if(state.cancelled)throw new DOMException('Processing cancelled','AbortError');
-    if(!isFolder&&batch.length===1&&!state.cancelled&&failures.length===0){
+    if(initialIntent===resultWindowIntent&&!$('waveform-editor')&&!isFolder&&batch.length===1&&!state.cancelled&&failures.length===0){
       const intent=++resultWindowIntent;
       const openPreview=await loadPreview().catch(error=>{
         if(!state.cancelled&&intent===resultWindowIntent)throw error;
@@ -280,6 +293,7 @@ async function process(files,isFolder,{ignored=0,readFailures=[]}={}){
       status('Error: '+message);
     }
   }finally{
+    state.srcSession=null;
     try{srcSession?.dispose();}finally{$('overlay').style.display='none';}
   }
 }
@@ -305,8 +319,7 @@ function updatePlatformNotice(){
 }
 function clearAll(){if($('overlay').style.display==='flex')return;importIntent++;resultWindowIntent++;document.querySelector('#preview-window .preview-close')?.click();document.querySelector('#waveform-editor [data-waveform-close]')?.click();if(state.ctx){try{state.ctx.close?.()}catch(e){}state.ctx=null}state.results=[];state.folderResults=[];state.folderName='';for(const u of state.urls)URL.revokeObjectURL(u);state.urls.clear();window.__speedUpperCutFiles?.clear();resetFolderZip();$('log-tab').innerHTML='<div><i class="fas fa-info-circle"></i> Drop or select audio files to begin.</div><div><i class="fas fa-tachometer-alt"></i> Files are processed at x2 speed.</div>';$('errors-tab').innerHTML='<div><i class="fas fa-check-circle"></i> No errors yet.</div>';$('stats-tab').innerHTML='<div><i class="fas fa-chart-pie"></i> No statistics yet.</div>';$('results-list').innerHTML='<div class="empty-results">Processed files will appear here with download buttons.</div>';$('memory-warning').style.display='none';status('File list cleared');}
 function closeMain(){$('main-window').style.display='none';}function openMain(){$('main-window').style.display='';}
-function makeMainWindowDraggable(){
-  const win=$('main-window'),bar=win?.querySelector('.title-bar');
+function makeDraggable(win,bar){
   if(!win||!bar||bar.dataset.dragReady)return;
   bar.dataset.dragReady='1';
   const taskbar=document.querySelector('.taskbar');
@@ -353,7 +366,7 @@ function makeMainWindowDraggable(){
   // A batch may grow after a drag or while the viewport stays unchanged.
   new ResizeObserver(()=>{if(win.style.position==='fixed')fit();}).observe(win);
 }
-window.addEventListener('DOMContentLoaded',()=>{openMain();makeMainWindowDraggable();updatePlatformNotice();const drop=$('drop-zone'),fi=$('audio-upload'),folder=$('folder-upload');drop.setAttribute('role','button');drop.setAttribute('tabindex','0');drop.setAttribute('aria-label','Select or drop audio files and folders');drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}});drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover')});drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));drop.addEventListener('drop',async e=>{e.preventDefault();drop.classList.remove('dragover');const intent=++importIntent;try{const fallback=[...e.dataTransfer.files];const entries=[...e.dataTransfer.items||[]].map(item=>item.webkitGetAsEntry?.()).filter(Boolean);const {files:traversed,readFailures}=entries.length?await filesFromDropEntries(entries):{files:[],readFailures:[]};if(intent!==importIntent)return;const files=traversed.length||readFailures.length?traversed:fallback;const fromFolder=files.some(f=>f.webkitRelativePath)||entries.some(entry=>entry.isDirectory);addFiles(files,fromFolder,readFailures);}catch(err){if(intent===importIntent)showError(err?.message||err);}});drop.addEventListener('click',e=>{if(e.target!==fi)fi.click()});fi.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,false);e.target.value=''});folder.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,true);e.target.value=''});$('select-file-button').onclick=()=>fi.click();$('select-folder-button').onclick=()=>folder.click();$('clear-button').onclick=clearAll;$('cancel-button').onclick=()=>{state.cancelled=true;status('Cancelling…')};$('error-ok').onclick=hideError;$('error-close').onclick=hideError;$('app-icon').onclick=openMain;$('app-icon').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMain();}});$('main-window').querySelector('.close').onclick=closeMain;$('main-window').querySelector('.minimize').onclick=closeMain;document.querySelectorAll('.win95-list').forEach(g=>{
+window.addEventListener('DOMContentLoaded',()=>{openMain();makeDraggable($('main-window'),document.querySelector('#main-window .title-bar'));makeDraggable($('win95-loader'),$('processing-title'));updatePlatformNotice();const drop=$('drop-zone'),fi=$('audio-upload'),folder=$('folder-upload');drop.setAttribute('role','button');drop.setAttribute('tabindex','0');drop.setAttribute('aria-label','Select or drop audio files and folders');drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}});drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover')});drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));drop.addEventListener('drop',async e=>{e.preventDefault();drop.classList.remove('dragover');const intent=++importIntent;try{const fallback=[...e.dataTransfer.files];const entries=[...e.dataTransfer.items||[]].map(item=>item.webkitGetAsEntry?.()).filter(Boolean);const {files:traversed,readFailures}=entries.length?await filesFromDropEntries(entries):{files:[],readFailures:[]};if(intent!==importIntent)return;const files=traversed.length||readFailures.length?traversed:fallback;const fromFolder=files.some(f=>f.webkitRelativePath)||entries.some(entry=>entry.isDirectory);addFiles(files,fromFolder,readFailures);}catch(err){if(intent===importIntent)showError(err?.message||err);}});drop.addEventListener('click',e=>{if(e.target!==fi)fi.click()});fi.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,false);e.target.value=''});folder.addEventListener('change',e=>{if(e.target.files?.length)importIntent++;addFiles(e.target.files,true);e.target.value=''});$('select-file-button').onclick=()=>fi.click();$('select-folder-button').onclick=()=>folder.click();$('clear-button').onclick=clearAll;$('cancel-button').onclick=()=>{state.cancelled=true;status('Cancelling…');state.srcSession?.cancel()};$('error-ok').onclick=hideError;$('error-close').onclick=hideError;$('app-icon').onclick=openMain;$('app-icon').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMain();}});$('main-window').querySelector('.close').onclick=closeMain;$('main-window').querySelector('.minimize').onclick=closeMain;document.querySelectorAll('.win95-list').forEach(g=>{
   const items=[...g.querySelectorAll('.list-item')];
   g.setAttribute('role','listbox');
   items.forEach((item,i)=>{

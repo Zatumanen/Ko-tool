@@ -79,8 +79,9 @@ test('Cancel responds while the SRC worker loads and the next batch converts',as
     ]);
     await expect(page.locator('#overlay')).toBeVisible();
     await page.locator('#cancel-button').click();
-    await expect(page.locator('#status-bar')).toContainText('Cancelling');
-    await expect(page.locator('#overlay')).toBeVisible();
+    // Cancellation must finish even while the response is still withheld.
+    await expect(page.locator('#overlay')).toBeHidden();
+    await expect(page.locator('#status-bar')).toContainText('Processing cancelled');
   }finally{release();}
   await expect(page.locator('#overlay')).toBeHidden();
   await expect(page.locator('#status-bar')).toContainText('Processing cancelled');
@@ -158,4 +159,37 @@ test('UX-11 result actions identify files with matching long prefixes',async({pa
       await expect(row.getByRole('button',{name:action,exact:true})).toHaveAccessibleDescription(name);
     }
   }
+});
+
+test('busy SRC reports its stage, leaves results usable and cancels without a worker reply',async({page})=>{
+  await page.setViewportSize({width:1061,height:626});
+  await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
+  // Exercise the real first conversion, then hold the next request indefinitely.
+  await page.route(url=>url.pathname===workerPath,async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:`let count=0;
+      self.addEventListener('message',e=>{if(++count===2)e.stopImmediatePropagation()});
+      `+await response.text()});
+  });
+  await page.goto('/');
+  const closed=page.waitForEvent('worker').then(worker=>worker.waitForEvent('close'));
+  const buffer=inputWav(2400);
+  await page.locator('#audio-upload').setInputFiles(['ready','busy'].map(name=>({name:name+'.wav',mimeType:'audio/wav',buffer})));
+  await expect(page.locator('#file-count')).toHaveText('File: 2/2');
+  await expect(page.locator('#progress-text')).toHaveText('Resampling ×2');
+  await page.locator('#main-window .title-bar').click({trial:true});
+  const handle=page.locator('#processing-title');
+  const box=await handle.boundingBox();
+  await page.mouse.move(box.x+10,box.y+10);
+  await page.mouse.down();
+  await page.mouse.move(14,14,{steps:4});
+  await page.mouse.up();
+  expect((await handle.boundingBox()).x).toBeLessThan(box.x);
+  const [file]=await Promise.all([page.waitForEvent('download'),page.locator('.result-item').getByRole('button',{name:'Download',exact:true}).click()]);
+  expect(file.suggestedFilename()).toBe('ready_x2.wav');
+  await page.locator('#cancel-button').click();
+  await expect(page.locator('#overlay')).toBeHidden({timeout:3000});
+  await closed;
+  await expect(page.locator('.result-name')).toHaveText('ready_x2.wav');
+  await expect(page.locator('#status-bar')).toContainText('Processing cancelled');
 });

@@ -114,3 +114,20 @@ test('keyboard Clear cannot reset a running conversion behind the progress overl
  await expect(page.locator('.result-item')).toHaveCount(2);
  expect(statusAfterKey).not.toBe('File list cleared');
 });
+
+test('finishing a conversion respects the editor opened during processing',async({page})=>{
+ await importBatch(page);
+ let release;
+ const gate=new Promise(resolve=>release=resolve);
+ await page.route(url=>url.pathname.endsWith('/src.wasm'),async route=>{await gate;await route.continue();});
+ await page.locator('#audio-upload').setInputFiles({name:'new.wav',mimeType:'audio/wav',buffer:wav()});
+ try{
+  await expect(page.locator('#progress-text')).toHaveText('Resampling ×2');
+  await page.locator('.edit-waveform').first().click();
+  await expect(page.locator('#waveform-editor')).toBeVisible();
+ }finally{release();}
+ await expect(page.locator('#overlay')).toBeHidden();
+ await expect(page.locator('.result-item')).toHaveCount(3);
+ await expect(page.locator('#waveform-editor')).toBeVisible();
+ await expect(page.locator('#preview-window')).toHaveCount(0);
+});
