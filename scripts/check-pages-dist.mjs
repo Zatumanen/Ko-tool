@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const BANNED=['tests','fixtures','scratch','corpus','docs','node_modules','.github','.agents','.codex'];
 const AUDIO_WASM='js/audio/independent/src.wasm';
-const AUDIO_WASM_SHA256='143a4ca25791ade2889643a0b03299553b5e35d1050530fdbb97f4be486654c3';
+const AUDIO_WASM_SHA256='ea61a9e4b376e0811b68423808ceeb0447ab319c8b5454d98bcc2302df2f8679';
 const LEGACY_AUDIO=/^(?:libsamplerate|libsndfile|libtag(?:_c)?|resample)\.wasm$|^resample(?:r|Module)\.js$/i;
 // ZAT-70: known historical WinPlay3 bytes, never included in the artifact.
 const BLOCKED_RASTER_DIGESTS=[

@@ -65,6 +65,16 @@ function decodeWav(arrayBuffer,wav){
   const frames=dataSize/bytesPerFrame,out=makeBuffer(frames,rate,channels);
   const srcChannels=channels,dstChannels=out.numberOfChannels;
   const destinations=Array.from({length:dstChannels},(_,channel)=>out.getChannelData(channel));
+  if(subtype===1&&bits===16&&srcChannels===dstChannels){
+    for(let c=0;c<channels;c++){
+      const lane=destinations[c];
+      for(let i=0,pos=dataOffset+2*c;i<frames;i++,pos+=bytesPerFrame){
+        const value=v.getInt16(pos,true);
+        lane[i]=value<0?value/32768:value/32767;
+      }
+    }
+    return out;
+  }
   const readSample=pos=>{if(subtype===3)return v.getFloat32(pos,true);if(bits===8)return (v.getUint8(pos)-128)/128;if(bits===16){const x=v.getInt16(pos,true);return x<0?x/32768:x/32767;}if(bits===24){let x=v.getUint8(pos)|(v.getUint8(pos+1)<<8)|(v.getUint8(pos+2)<<16);if(x&0x800000)x|=0xff000000;return x<0?x/8388608:x/8388607;}const x=v.getInt32(pos,true);return x<0?x/2147483648:x/2147483647;};
   for(let i=0;i<frames;i++)for(let c=0;c<dstChannels;c++){let x=0;if(dstChannels===1){for(let sc=0;sc<srcChannels;sc++)x+=readSample(dataOffset+i*bytesPerFrame+sc*bytesPerSample);x/=srcChannels;}else x=readSample(dataOffset+i*bytesPerFrame+Math.min(c,srcChannels-1)*bytesPerSample);destinations[c][i]=Math.max(-1,Math.min(1,x));}
   return out;

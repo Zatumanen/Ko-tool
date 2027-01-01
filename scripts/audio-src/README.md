@@ -2,7 +2,7 @@
 
 The only distributed WASM, `js/audio/independent/src.wasm`, is built from
 [libsamplerate 0.2.2](https://github.com/libsndfile/libsamplerate/tree/c96f5e3de9c4488f4e6c97f59f5245f22fda22f7)
-and this project's `bridge.c`. It has no WASM imports. The browser requests it
+and this project's `phase-cache.h` and `bridge.c`. It has no WASM imports. The browser requests it
 at the first resampling call. WAV containers and AIFF/AIFC decoding use project
 JavaScript. The only JavaScript dependency for other audio decoding is the
 browser's Web Audio API.
@@ -28,7 +28,7 @@ cmp /tmp/ko-src.wasm js/audio/independent/src.wasm
   The flags are in `build.sh`, including `-O3`, `-ffp-contract=off`, and
   standalone linking. The two observed output builds matched byte-for-byte.
 - Output SHA-256
-  `143a4ca25791ade2889643a0b03299553b5e35d1050530fdbb97f4be486654c3`.
+  `ea61a9e4b376e0811b68423808ceeb0447ab319c8b5454d98bcc2302df2f8679`.
 
 The bridge uses `SRC_SINC_BEST_QUALITY` and blocks of 4096 interleaved samples.
 A full last block is followed by the empty end-of-input call and the bridge
@@ -49,3 +49,15 @@ The JavaScript writer, container readers and adapter are project code. The
 old loader, the five old WASM files, and the private fixtures and captures are
 absent from the new bundle. This inventory applies to the replacement and
 does not clear redistribution rights for historical artifacts or deployments.
+
+## Exact coefficient reuse
+
+The build inserts two guarded calls into the hash-pinned mono and stereo
+kernels in staging. For at least 65536 frames the synchronous single-stream
+bridge can reuse double weights for an identical integer phase and step.
+The two sums retain upstream tap order and precision. No fast math or SIMD
+requirement. Per instance the index occupies 32 KiB. Up to 4 MiB of scratch
+is freed at the end of each stream, including errors. A miss with no space,
+missing history, allocation failure or unsupported phase falls back to the
+original calculation. Compare raw Float32 and s16 against #311 using
+`node --test tests/converter-exact-src.test.mjs`.
