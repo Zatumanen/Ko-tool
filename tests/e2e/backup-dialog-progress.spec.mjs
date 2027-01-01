@@ -312,6 +312,22 @@ test('oversized legacy TAR is rejected before reading file contents or contactin
     {start:before,fileCommand:TE_SYSEX_FILE})).toEqual({reads:0,requests:[]});
 });
 
+test('plain project TAR remains downloadable when the unrelated sounds listing fails',async({page})=>{
+  await openBackup(page,{selectProject02:true});
+  const expected=await page.evaluate(()=>{
+    const ep=window.__fakeEp;
+    ep.rejectListPage(0);
+    window.showSaveFilePicker=async({suggestedName})=>({async createWritable(){return{
+      async write(blob){window.__plainTar={name:suggestedName,bytes:blob.size};},async close(){}
+    };}});
+    return ep.projectSnapshot().find(project=>project.id===3002).size;
+  });
+  await page.locator('#ep133-backup-project').click();
+  await expectSaveOutcome(page,'RESULT');
+  await expect(page.locator('#ep133-backup-detail')).toContainText('FILE WRITTEN');
+  expect(await page.evaluate(()=>window.__plainTar)).toEqual({name:'P02.tar',bytes:expected});
+});
+
 test('an ordinary project TAR backup remains eligible for restore without a write during selection',async({page})=>{
   await openBackup(page,{selectProject02:true});
   await page.evaluate(()=>{

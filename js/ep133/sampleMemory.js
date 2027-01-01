@@ -789,7 +789,13 @@ export function createSampleMemory({
       }
       render();
     },
-    setMetadata(nodeId,meta){applySampleMetadata(slots,nodeId,meta);render();},
+    setMetadata(nodeId,meta){
+      applySampleMetadata(slots,nodeId,meta);
+      // Off-bank hydration changes the model, not the visible rows. Global
+      // search is different: any slot can enter or leave the result set.
+      const tab=sampleTabs[activeTab]||sampleTabs[0];
+      if(query()||(tab&&nodeId>=tab.range[0]&&nodeId<=tab.range[1]))render();
+    },
     mergeMetadata(nodeId,meta){
       const slot=slots[Number(nodeId)-1];
       if(!slot)return;
@@ -852,7 +858,12 @@ export function createSampleMemory({
       renderTabs();render();
       if(followSelection)scrollSelectedIntoView();
     },
-    setMutationsEnabled(enabled){mutationsEnabled=!!enabled;if(!mutationsEnabled)dragIntent=null;render();},
+    setMutationsEnabled(enabled){
+      const next=!!enabled;
+      if(!next)dragIntent=null;
+      if(next===mutationsEnabled)return;
+      mutationsEnabled=next;render();
+    },
     setPreviewing(id){previewingId=Number(id)||null;render();},
     refresh(){render();},
     selectSlots(ids,{activeId=null,preview=false,navigate=true}={}){setSelection(ids,activeId??ids?.[0],{preview,navigate});},
