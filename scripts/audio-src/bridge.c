@@ -1,3 +1,4 @@
+void begin_bank(int);void end_bank(void);
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -13,6 +14,7 @@ int resample(const float *input, int frames, int channels, double ratio,
     int error = 0, consumed = 0, generated = 0;
     SRC_STATE *state = src_new(SRC_SINC_BEST_QUALITY, channels, &error);
     if (!state) return -2;
+    begin_bank(frames);
 
     int remaining;
     do {
@@ -38,9 +40,11 @@ int resample(const float *input, int frames, int channels, double ratio,
     } while (1);
 
 complete:
+    end_bank();
     src_delete(state);
     return generated;
 failed:
+    end_bank();
     src_delete(state);
     return -3;
 }

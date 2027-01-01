@@ -9,7 +9,7 @@ test('standalone resampler WASM is pinned and has no dynamic imports',async()=>{
   const bytes=await fs.readFile(new URL('../js/audio/independent/src.wasm',import.meta.url));
   assert.equal(
     crypto.createHash('sha256').update(bytes).digest('hex'),
-    '143a4ca25791ade2889643a0b03299553b5e35d1050530fdbb97f4be486654c3'
+    'ea61a9e4b376e0811b68423808ceeb0447ab319c8b5454d98bcc2302df2f8679'
   );
   const module=new WebAssembly.Module(bytes);
   assert.deepEqual(WebAssembly.Module.imports(module),[]);

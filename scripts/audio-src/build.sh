@@ -11,8 +11,15 @@ trap 'rm -rf -- "$staging"' EXIT
 tar -xf "$source_archive" -C "$staging"
 tar -xf "$sdk_archive" -C "$staging"
 cd "$staging/libsamplerate-0.2.2"
+# Only patch the verified upstream archive in staging. Keep stock kernels as fallback.
+grep -q '^calc_output_single ' <(sed -n '371p' src/src_sinc.c)
+grep -q '^calc_output_stereo ' <(sed -n '524p' src/src_sinc.c)
+sed -i '370i#include "phase-cache.h"
+376i\    double sums[2]; if (cached_output(filter, increment, start_filter_index, 1, sums)) return sums[0];
+529i\    double sums[2]; if (cached_output(filter, increment, start_filter_index, 2, sums)) { output[0] = (float)(scale * sums[0]); output[1] = (float)(scale * sums[1]); return; }
+' src/src_sinc.c
 "$staging/wasi-sdk-25.0-x86_64-linux/bin/clang" -O3 -ffp-contract=off -DNDEBUG -DHAVE_STDBOOL_H \
-  -DENABLE_SINC_BEST_CONVERTER '-DPACKAGE="libsamplerate"' '-DVERSION="0.2.2"' -Iinclude \
+  -DENABLE_SINC_BEST_CONVERTER '-DPACKAGE="libsamplerate"' '-DVERSION="0.2.2"' -Iinclude -I"$root/scripts/audio-src" \
   -nostartfiles -Wl,--no-entry,--export=malloc,--export=free,--export=resample,--export=quantize,--strip-all \
   src/samplerate.c src/src_sinc.c src/src_linear.c src/src_zoh.c "$root/scripts/audio-src/bridge.c" -o "$output"
 sha256sum "$output"

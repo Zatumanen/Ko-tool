@@ -41,9 +41,14 @@ export function flattenAudioBuffer(buffer){
 }
 
 export function audioBufferToS16(buffer){
-  const flattened=flattenAudioBuffer(buffer),bytes=new Uint8Array(flattened.data.length*2),view=new DataView(bytes.buffer);
-  for(let index=0;index<flattened.data.length;index++){
-    view.setInt16(index*2,quantizePcmSample(flattened.data[index],16),true);
+  if(!buffer?.getChannelData)throw new Error("Invalid audio buffer.");
+  const channels=validChannels(buffer.numberOfChannels),frames=Number(buffer.length);
+  if(!Number.isInteger(frames)||frames<1)throw new Error("Invalid audio buffer frame count.");
+  const bytes=new Uint8Array(frames*channels*2),view=new DataView(bytes.buffer);
+  for(let c=0;c<channels;c++){
+    const lane=buffer.getChannelData(c);
+    for(let i=0,pos=2*c;i<frames;i++,pos+=channels*2)
+      view.setInt16(pos,quantizePcmSample(Math.fround(lane[i]||0),16),true);
   }
   return bytes;
 }
@@ -52,9 +57,12 @@ export function s16PcmToAudioBuffer(data,{sampleRate,channels}={}){
   const bytes=asUint8(data),rate=finitePositive(sampleRate,'Sample rate'),channelCount=validChannels(channels),bytesPerFrame=channelCount*2;
   if(bytes.byteLength<bytesPerFrame||bytes.byteLength%bytesPerFrame!==0)throw new Error('Reference resampler returned invalid s16 PCM length.');
   const frames=bytes.byteLength/bytesPerFrame,output=makeBuffer(frames,rate,channelCount),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  for(let frame=0;frame<frames;frame++)for(let channel=0;channel<channelCount;channel++){
-    const value=view.getInt16((frame*channelCount+channel)*2,true);
-    output.getChannelData(channel)[frame]=value<0?value/32768:value/32767;
+  for(let c=0;c<channelCount;c++){
+    const lane=output.getChannelData(c);
+    for(let i=0,pos=2*c;i<frames;i++,pos+=bytesPerFrame){
+      const value=view.getInt16(pos,true);
+      lane[i]=value<0?value/32768:value/32767;
+    }
   }
   return output;
 }
