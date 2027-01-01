@@ -121,6 +121,7 @@ export function createSampleMemory({
   canRename=()=>false,
   onContext,
   onDragStart,
+  onDropAttempt=()=>true,onInternalDragAttempt=()=>true,onIntentChange=()=>{},
   getDeviceSession=()=>null,
   onUserError
 }){
@@ -211,6 +212,7 @@ export function createSampleMemory({
     pendingNameClickTimer=null;
   };
   const setSelection=(ids,activeId,{preview=false,navigate=true,anchor=true}={})=>{
+    onIntentChange();
     cancelPendingNameClick();
     const valid=[...new Set((ids||[]).map(Number).filter(id=>Number.isInteger(id)&&id>=1&&id<=EP_SAMPLE_SLOT_COUNT))];
     if(!valid.length){
@@ -256,6 +258,7 @@ export function createSampleMemory({
     setSelection([slot.id],slot.id,{preview:!!slot.file});
   };
   const syncSearch=()=>{
+    onIntentChange();
     cancelPendingNameClick();
     const q=query();
     if(!q){
@@ -320,6 +323,7 @@ export function createSampleMemory({
     releaseDragParking();
   };
   const renderTabs=()=>{
+    onIntentChange();
     if(!tabsEl)return;
     tabsEl.style.setProperty('--ep-tab-count',String(Math.max(1,sampleTabs.length)));
     tabsEl.innerHTML=sampleTabs.map((tab,index)=>{
@@ -579,6 +583,7 @@ export function createSampleMemory({
       });
 
       row.addEventListener('dragstart',event=>{
+        if(onInternalDragAttempt()===false){event.preventDefault();return;}
         if(!mutationsEnabled||!slot.file||slots[slot.id-1]!==slot){event.preventDefault();return;}
         // A superseded gesture cannot retain hover/parking state into the next one.
         if(dragGesture)clearDragDecorations();
@@ -653,6 +658,7 @@ export function createSampleMemory({
         row.classList.remove('dragover','drag-blocked');
         delete row.dataset.transferAction;
         delete row.dataset.transferLabel;
+        if(onDropAttempt()===false)return;
         if(!mutationsEnabled)return;
         const payload=event.dataTransfer?.getData(slotDragType);
         if(payload){
@@ -677,7 +683,7 @@ export function createSampleMemory({
           return;
         }
         const dt=event.dataTransfer;
-        if(!dt?.files?.length&&!dt?.getData('application/x-speeduppercut-result')&&!dt?.getData('application/x-speeduppercut-results'))return;
+        if(!dt?.files?.length&&!Array.from(dt?.items||[]).some(item=>item?.kind==='file')&&!dt?.getData('application/x-speeduppercut-result')&&!dt?.getData('application/x-speeduppercut-results'))return;
         try{await onDrop?.(slot,event);}catch(error){onUserError?.('COULD NOT UPLOAD SAMPLE.',error);}
       });
     });
@@ -769,7 +775,7 @@ export function createSampleMemory({
   render();
 
   const projection={
-    setSlots(next){
+    setSlots(next){onIntentChange();
       dragIntent=null;
       cancelPendingNameClick();
       slots=Array.isArray(next)&&next.length?next:createSampleSlots([]);
@@ -777,7 +783,7 @@ export function createSampleMemory({
       activeTab=Math.min(activeTab,Math.max(0,sampleTabs.length-1));
       renderTabs();render();
     },
-    patchSlots(changed){
+    patchSlots(changed){onIntentChange();
       if(!Array.isArray(changed)||!changed.length)return;
       for(const slot of changed){
         const id=Number(slot?.id);
@@ -789,20 +795,20 @@ export function createSampleMemory({
       }
       render();
     },
-    setMetadata(nodeId,meta){
+    setMetadata(nodeId,meta){onIntentChange();
       applySampleMetadata(slots,nodeId,meta);
       // Off-bank hydration changes the model, not the visible rows. Global
       // search is different: any slot can enter or leave the result set.
       const tab=sampleTabs[activeTab]||sampleTabs[0];
       if(query()||(tab&&nodeId>=tab.range[0]&&nodeId<=tab.range[1]))render();
     },
-    mergeMetadata(nodeId,meta){
+    mergeMetadata(nodeId,meta){onIntentChange();
       const slot=slots[Number(nodeId)-1];
       if(!slot)return;
       slot.meta={...(slot.meta||{}),...(meta||{})};
       render();
     },
-    setSlot(entry){
+    setSlot(entry){onIntentChange();
       const nodeId=Number(entry?.nodeId);
       if(!Number.isInteger(nodeId)||nodeId<1||nodeId>EP_SAMPLE_SLOT_COUNT)return;
       const next=createSampleSlots([entry])[nodeId-1];
@@ -811,8 +817,8 @@ export function createSampleMemory({
       if(previous?.meta)next.meta=previous.meta;
       slots[nodeId-1]=next;render();
     },
-    clearSlot(id){clearSlotInternal(id);render();},
-    setOperation(id,{status='pending',label='',progress=null}={}){
+    clearSlot(id){onIntentChange();clearSlotInternal(id);render();},
+    setOperation(id,{status='pending',label='',progress=null}={}){onIntentChange();
       const nodeId=Number(id);
       if(!Number.isInteger(nodeId)||nodeId<1||nodeId>EP_SAMPLE_SLOT_COUNT)return;
       const numericProgress=Number(progress);
@@ -823,11 +829,11 @@ export function createSampleMemory({
       });
       render();
     },
-    clearOperation(id){
+    clearOperation(id){onIntentChange();
       const nodeId=Number(id);
       slotOperations.delete(nodeId);clearOperationCell(nodeId);
     },
-    clearOperations(){
+    clearOperations(){onIntentChange();
       const ids=[...slotOperations.keys()];
       slotOperations.clear();
       for(const id of ids)clearOperationCell(id);
