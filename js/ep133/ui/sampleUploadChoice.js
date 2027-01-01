@@ -11,9 +11,11 @@ export function chooseSampleUploadTargets({
  sequentialError='',
  numberedError='',
  availableMemoryBytes=null,
- repitchEnabled=false
+ repitchEnabled=false,
+ sourcePaths,excludedCount=0,signal
 }={}){
  return new Promise(resolve=>{
+  if(signal?.aborted){resolve(null);return;}
   const doc=documentRef;
   const overlay=doc.createElement('div');
   overlay.className='ep133-confirm-dialog ep133-upload-choice-dialog';
@@ -31,7 +33,8 @@ export function chooseSampleUploadTargets({
   const explanation=doc.createElement('p');
   explanation.textContent=files.length+' file(s) in this batch. '+
     (numberedCount?numberedCount+' have 1–999 slot prefixes. Choose the mapping.':
-      'Review the free-slot mapping before confirming any upload.');
+      'Review the free-slot mapping before confirming any upload.')+
+    (excludedCount?' '+excludedCount+' non-audio file(s) ignored.':'');
   const sourceBytes=files.reduce((sum,file)=>sum+(Number.isFinite(file?.size)?file.size:0),0);
   const memory=doc.createElement('p');
   memory.className='ep133-upload-choice-memory';
@@ -47,7 +50,7 @@ export function chooseSampleUploadTargets({
   preview.setAttribute('role','region');
   preview.setAttribute('aria-label','Upload destination mappings');
   const planText=(label,plan)=>plan?.targets?.length?[
-    label,...plan.targets.map(item=>String(item.slot.id).padStart(3,'0')+' ← '+String(item.file.name||'audio file'))
+    label,...plan.targets.map(item=>String(item.slot.id).padStart(3,'0')+' ← '+String(sourcePaths?.get(item.file)||item.file.name||'audio file'))
   ].join('\n'):'';
   preview.textContent=[
     planText('USE NUMBERED SLOTS',numberedPlan),
@@ -101,10 +104,13 @@ export function chooseSampleUploadTargets({
    if(finished)return;
    finished=true;
    doc.removeEventListener('keydown',keydown,true);
+   signal?.removeEventListener('abort',abort);
    overlay.remove();
    if(previousFocus?.isConnected&&typeof previousFocus.focus==='function')previousFocus.focus();
    resolve(choice==='numbered'||choice==='sequential'?choice:null);
   };
+  const abort=()=>finish(null);
+  signal?.addEventListener('abort',abort,{once:true});
   overlay.addEventListener('click',event=>{if(event.target===overlay)finish(null);});
   doc.body.append(overlay);
   doc.addEventListener('keydown',keydown,true);

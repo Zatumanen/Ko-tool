@@ -109,7 +109,7 @@ export function createProjectReadOnlyController({
   listProjectArchivesReadOnly,readProjectArchiveReadOnly,
   getSampleSlot=()=>null,
   onProjectLoaded=()=>{},
-  onProjectCleared=()=>{},
+  onProjectCleared=()=>{},onModeChange=()=>{},
   isConnected=()=>false,
   setStatus=()=>{},
   setGlobalProgress=()=>{},
@@ -454,7 +454,9 @@ export function createProjectReadOnlyController({
   };
 
   const setMode=next=>{
-    mode=next==='projects'?'projects':'samples';
+    const nextMode=next==='projects'?'projects':'samples';
+    if(mode!==nextMode)onModeChange();
+    mode=nextMode;
     samplesPanel.hidden=mode!=='samples';
     projectsPanel.hidden=mode!=='projects';
     samplesButton.classList.toggle('selected',mode==='samples');

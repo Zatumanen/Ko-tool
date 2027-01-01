@@ -79,7 +79,8 @@ export function createSampleUploadController({
   const runUploadTransaction=operation=>typeof withFileTransaction==='function'
     ?withFileTransaction('sample upload batch',operation,{strict:true})
     :operation({uploadSampleToSlot,deleteFile,getFileInfo,getFileMetadata,getFile});
-  const uploadFilesToSlot=async(slot,files)=>{
+  const uploadFilesToSlot=async(slot,files,{folderIngress,sourcePaths,excludedCount}={})=>{
+    folderIngress?.assertCurrent();
     if(placementChoiceOpen)throw new Error('Finish or cancel the open upload destination choice first.');
     if(!isConnected())throw new Error('EP device is disconnected.');
     if(!isSynchronized()||!getSoundsParentId())throw new Error('Sample library is still synchronizing.');
@@ -101,7 +102,7 @@ export function createSampleUploadController({
     // Every multi-file upload must preview its exact free-slot mapping, not
     // only batches with explicitly numbered names. This includes
     // SpeedUpperCut multi-drag and ordinary clipboard/file batches.
-    if(numberedCount || audioFiles.length>1){
+    if(folderIngress || numberedCount || audioFiles.length>1){
       let sequentialPlan=null,numberedPlan=null,sequentialError='',numberedError='';
       try{sequentialPlan=planSampleUploadTargets(audioFiles,{startSlot:slot.id,sampleStore,mode:'sequential'});}
       catch(error){sequentialError=String(error?.message||error);}
@@ -115,10 +116,12 @@ export function createSampleUploadController({
         mode=await chooseUploadTargets({
           files:audioFiles,numberedCount,sequentialPlan,numberedPlan,sequentialError,numberedError,
           availableMemoryBytes:getSoundsMetadata()?.free_space_in_bytes,
-          repitchEnabled:getRepitchEnabled()===true
+          repitchEnabled:getRepitchEnabled()===true,
+          ...(folderIngress?{signal:folderIngress.signal,sourcePaths,excludedCount}:{})
         });
       }finally{placementChoiceOpen=false;}
       if(mode==null)return{successes:[],failures:[],cancelled:true};
+      folderIngress?.assertCurrent();
       if(mode!=='numbered'&&mode!=='sequential')throw new Error('Invalid upload destination selection.');
       originGuard.assertOrigin(origin);
       approvedDestinations=mode==='numbered'?numberedDestinations:sequentialDestinations;
@@ -162,8 +165,8 @@ export function createSampleUploadController({
       placementChoiceOpen=true;
       try{
         approvedLegacy=await preflightRepitchBatch(targets.map(item=>item.file),{
-          assertSession:()=>originGuard.assertOrigin(origin),
-          confirmAmbiguous:confirmAmbiguousRepitch
+          assertSession:()=>{folderIngress?.assertCurrent();originGuard.assertOrigin(origin);},
+          confirmAmbiguous:folderIngress?options=>confirmAmbiguousRepitch({...options,signal:folderIngress.signal}):confirmAmbiguousRepitch
         });
         if(approvedLegacy===null)return{successes:[],failures:[],cancelled:true};
       }finally{placementChoiceOpen=false;}
@@ -171,6 +174,7 @@ export function createSampleUploadController({
     originGuard.assertOrigin(origin);
     const preflightMs=repitchMode?Math.max(0,clock()-preflightStart):0;
     const soundsParentId=origin.parentId;
+    folderIngress?.consume();
     setMutating(true);
     const successes=[];
     const failures=[];
@@ -464,5 +468,5 @@ export function createSampleUploadController({
     }
   };
 
-  return{uploadFilesToSlot,hydrateUploadedFileItem,observeFileEvent,observeRuntime:originGuard.observeRuntime};
+  return{uploadFilesToSlot,hydrateUploadedFileItem,observeFileEvent,observeRuntime:originGuard.observeRuntime,hasPendingAdmission:()=>placementChoiceOpen};
 }

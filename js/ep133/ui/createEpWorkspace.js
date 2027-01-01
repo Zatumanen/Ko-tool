@@ -26,6 +26,8 @@ import{createSampleReadController}from './sampleReadController.js?v=20261001-1';
 import{createSampleDeleteController}from './sampleDeleteController.js?v=20261001-1';
 import{createSampleUploadController}from './sampleUploadController.js?v=20261001-1';
 import{chooseSampleUploadTargets}from './sampleUploadChoice.js?v=20261001-1';
+import{captureSampleFolderDrop,discoverSampleFolderFiles}from './sampleFolderDiscovery.js';
+import{createSampleFolderIngress}from './sampleFolderIngress.js';
 import{createSampleMoveController}from './sampleMoveController.js?v=20261001-1';
 import{verifyNativeProjectSlotMove}from '../sampleMoveProjectVerification.js?v=20261021-1';
 import{createSampleCopyController}from './sampleCopyController.js?v=20261001-1';
@@ -180,6 +182,36 @@ export function createEpWorkspace({
   const runtimeReady=()=>runtimeSnapshot?.status==='ready';
   const sampleStore=createSampleStore();
   const{captureBatchSession,assertBatchSession}=createSessionGuard(getDeviceSessionToken);
+  // The folder picker is asynchronous local input discovery. Its intent
+  // must not acquire a fresh device/session or slot after discovery.
+  const folderReady=()=>isConnected()&&synchronized&&!metadataHydrating&&!mutating&&
+    !legacyConnectionUnsafe&&!libraryStaleAfterCopy&&runtimeReady()&&
+    runtimeSnapshot?.connection?.status==='connected'&&
+    runtimeSnapshot?.connection?.device?.recoveryProofAvailable===true&&
+    runtimeSnapshot?.ownership?.status==='owned'&&runtimeSnapshot?.safety?.status==='safe'&&
+    runtimeSnapshot?.recovery?.hydrated===true&&panel.style.display!=='none'&&
+    !samplesPanel?.hidden&&documentRef?.visibilityState!=='hidden';
+  const repitchForIngress=()=>repitchCheckbox?.isConnected===true&&repitchCheckbox.checked===true;
+  const folderIngress=createSampleFolderIngress({
+    capture:slot=>{
+      if(!folderReady()||sampleUploadController?.hasPendingAdmission()||
+        confirmDialog?.hidden===false||memory?.getSlot(slot?.id)!==slot)
+        throw new Error('Finish the current operation and drop the folder again.');
+      const parentId=sampleStore.getSoundsParentId();
+      if(!parentId)throw new Error('Sample library is not ready.');
+      return Object.freeze({slot,session:captureBatchSession(),epoch:runtimeSnapshot.connection.epoch,
+        parentId,repitch:repitchForIngress()});
+    },
+    isCurrent:origin=>folderReady()&&
+      getDeviceSessionToken()===origin.session&&runtimeSnapshot.connection.epoch===origin.epoch&&
+      sampleStore.getSoundsParentId()===origin.parentId&&memory?.getSlot(origin.slot.id)===origin.slot&&
+      repitchForIngress()===origin.repitch
+  });
+  const unsubscribeFolderStore=sampleStore.subscribe(folderIngress.invalidate);
+  const onFolderVisibility=()=>{if(documentRef?.visibilityState==='hidden')folderIngress.invalidate();};
+  windowRef?.addEventListener?.('pagehide',folderIngress.invalidate);
+  documentRef?.addEventListener?.('visibilitychange',onFolderVisibility);
+  documentRef?.addEventListener?.('drop',folderIngress.invalidate,true);
   const waitForMetadataUpdate=nodeId=>waitForFileEvent(
     event=>event?.type===TE_SYSEX_FILE_EVENT_METADATA_UPDATED&&Number(event?.data?.nodeId)===Number(nodeId),
     {timeout:500}
@@ -209,6 +241,7 @@ export function createEpWorkspace({
       runtimeReady()&&!legacyConnectionUnsafe);
   };
   const updateMutationAvailability=()=>{
+    if(!folderReady())folderIngress.invalidate();
     memory?.setMutationsEnabled?.(!!(runtimeReady()&&runtimeSnapshot?.connection?.device?.recoveryProofAvailable===true&&synchronized&&!metadataHydrating&&!mutating));
     updatePadReadAvailability();
   };
@@ -222,6 +255,9 @@ export function createEpWorkspace({
   };
   const unsubscribeRuntime=onDeviceRuntimeChange(snapshot=>{
     runtimeSnapshot=snapshot;
+    // Any runtime transition while a local admission is pending invalidates
+    // it, including readiness/identity changes that return to the same value.
+    folderIngress.invalidate();
     sampleDeleteController?.observeRuntime(snapshot);
     sampleMoveController?.observeRuntime(snapshot);
     sampleUploadController?.observeRuntime(snapshot);
@@ -251,6 +287,8 @@ export function createEpWorkspace({
     repitchCheckbox.type='checkbox';
     repitchCheckbox.id='ep133-repitch-enabled';
     repitchCheckbox.checked=true;
+    repitchCheckbox.addEventListener?.('input',folderIngress.invalidate);
+    repitchCheckbox.addEventListener?.('change',folderIngress.invalidate);
     repitchCheckbox.setAttribute('aria-label','Automatically REPITCH new uploads ×2 with −12 compensation');
     repitchLabel.className='ep133-repitch-toggle';
     repitchLabel.title='When enabled, raw audio is accelerated ×2. Verified SpeedUpperCut audio is not processed twice.';
@@ -263,7 +301,7 @@ export function createEpWorkspace({
   let projectSequencerController=null;
   const projectReadOnlyController=createProjectReadOnlyController({
     samplesPanel,projectsPanel,
-    samplesButton:samplesViewButton,projectsButton:projectsViewButton,
+    samplesButton:samplesViewButton,projectsButton:projectsViewButton,onModeChange:folderIngress.invalidate,
     projectList,projectInspector,refreshButton:projectRefresh,autoRefreshButton:projectAutoRefresh,
     listProjectArchivesReadOnly,readProjectArchiveReadOnly,
     getSampleSlot:slot=>sampleStore.getSlot(slot),
@@ -462,14 +500,38 @@ export function createEpWorkspace({
     onUploadTiming:logUploadTiming,showError:message=>showError?.(message),
     chooseUploadTargets:options=>chooseSampleUploadTargets({documentRef,...options}),
     getRepitchEnabled:()=>repitchCheckbox?.isConnected===true&&repitchCheckbox.checked===true,
-    confirmAmbiguousRepitch:({count,total})=>confirmAction(
+    confirmAmbiguousRepitch:({count,total,signal})=>confirmAction(
       'REPITCH: '+count+' of '+total+' WAV files contain PITCH -12 with no verified ×2 provenance. '+
       'UPLOAD THESE '+count+' FILES WITHOUT ×2 (format conversion may still occur)? '+
       'Cancel to stop the whole batch with no device writes.',
-      {confirmLabel:'UPLOAD WITHOUT ×2'}
+      {confirmLabel:'UPLOAD WITHOUT ×2',signal}
     )
   });
   const uploadFilesToSlot=(slot,files)=>sampleUploadController.uploadFilesToSlot(slot,files);
+  const uploadDroppedFiles=(slot,event)=>{
+    const transfer=event.dataTransfer;
+    // Internal prepared-result payloads keep their existing synchronous path.
+    const prepared=transfer?.getData('application/x-speeduppercut-result')||
+      transfer?.getData('application/x-speeduppercut-results');
+    // Genuine SpeedUpperCut drags contain only string IDs. Never let a
+    // stale/foreign marker suppress native directory discovery or load just
+    // one loose file from an otherwise unreviewed mixed drop.
+    const mixedPreparedDrop=prepared&&(transfer?.files?.length||
+      Array.from(transfer?.items||[]).some(item=>item?.kind==='file')||
+      Array.from(transfer?.types||[]).includes('Files'));
+    if(mixedPreparedDrop)throw new Error('Mixed prepared-result and native file drop. Drop prepared results or local files/folders separately.');
+    if(prepared)return uploadFilesToSlot(slot,getDroppedFiles(event));
+    const folder=captureSampleFolderDrop(transfer);
+    if(!folder)return uploadFilesToSlot(slot,getDroppedFiles(event));
+    return folderIngress.run(slot,async token=>{
+      const {files,sourcePaths,excludedCount}=await discoverSampleFolderFiles(folder,{
+        assertCurrent:token.assertCurrent,signal:token.signal});
+      token.assertCurrent();
+      return sampleUploadController.uploadFilesToSlot(slot,files,{folderIngress:token,
+        sourcePaths:new Map(files.map((file,index)=>[file,sourcePaths[index]])),excludedCount});
+    });
+  };
+
   sampleMoveController=createSampleMoveController({
     sampleStore,getSoundsParentId:()=>sampleStore.getSoundsParentId(),getSoundsMetadata:()=>sampleStore.getSoundsMetadata(),
     fileItemFromInfo,remapCurrentPropertySlot:(oldId,newId)=>propertiesController.remapCurrentSlot(oldId,newId),
@@ -503,7 +565,8 @@ export function createEpWorkspace({
     onDownload:slot=>{requireLibraryReady();return sampleReadController.downloadOne(slot);},
     onDownloadMany:selectedSlots=>{requireLibraryReady();return sampleReadController.downloadMany(selectedSlots);},
     canRename:()=>getRenameProfile()?.advancedSampleMetadataWrites===true,onTransfer:transactionalTransfer,
-    onDrop:async(slot,event)=>uploadFilesToSlot(slot,getDroppedFiles(event)),onContext:(slot,event)=>openProperties(slot,event),
+    onDrop:uploadDroppedFiles,onDropAttempt:()=>!folderIngress.conflict(),
+    onInternalDragAttempt:()=>!folderIngress.conflict(),onIntentChange:folderIngress.invalidate,onContext:(slot,event)=>openProperties(slot,event),
     onDragStart:closeProperties,getDeviceSession:getDeviceSessionToken,onUserError:(message,error)=>reportError(message,error)
   });
   sampleStore.bindMemory(memory);
@@ -561,6 +624,7 @@ export function createEpWorkspace({
     captureBatchSession,assertBatchSession,logTechnical
   });
   onFileEvent(event=>{
+    folderIngress.invalidate();
     backupRestoreController.observeFileEvent(event);
     sampleCopyController.observeFileEvent(event);
     sampleMoveController.observeFileEvent(event);
@@ -612,13 +676,16 @@ export function createEpWorkspace({
   connectionLifecycle.start();
 
   const closePanel=()=>{
+    folderIngress.invalidate();
     closeProperties();padReadController.close();stopPreviewInBackground();panel.style.display='none';panel.setAttribute('aria-hidden','true');
   };
   const openPanel=()=>{
+    folderIngress.invalidate();
     connectionLifecycle.arm();panel.style.display='flex';panel.setAttribute('aria-hidden','false');
     if(!isConnected())void connectionLifecycle.autoConnect();
   };
   const handleConnection=state=>{
+    folderIngress.invalidate();
     renderConnection(state);
     if(state?.connected&&!state?.unsafe){
       void readDevice();
@@ -626,6 +693,7 @@ export function createEpWorkspace({
     }
   };
   const handlePaste=event=>{
+    if(folderIngress.conflict())return;
     if(dom.padDialog?.hidden===false||panel.style.display==='none'||!synchronized||mutating)return;
     const files=getClipboardAudioFiles(event);const slot=memory.getSelected();
     if(files.length&&slot)void uploadFilesToSlot(slot,files).catch(error=>reportError('COULD NOT UPLOAD SAMPLE.',error));
@@ -634,7 +702,7 @@ export function createEpWorkspace({
     const target=event.target;
     const insideProperties=properties?.contains(target);
     if(properties&&!properties.hidden&&!insideProperties&&!target.closest?.('.ep133-sample-row'))closeProperties();
-    const insideDialog=[confirmDialog,projectEditorDialog,sequencerDialog,backupDialog,dom.padDialog]
+    const insideDialog=(folderIngress.isPending()&&target.closest?.('.ep133-upload-choice-dialog'))||[confirmDialog,projectEditorDialog,sequencerDialog,backupDialog,dom.padDialog]
       .some(dialog=>dialog&&!dialog.hidden&&dialog.contains(target))||target.closest?.('#waveform-editor');
     if(panel.style.display!=='none'&&!panel.contains(target)&&!insideProperties&&!insideDialog&&memory?.getSelectedSlots().length)
       memory.selectSlots([],{preview:false,navigate:false});
@@ -650,7 +718,7 @@ export function createEpWorkspace({
     if(panel.style.display!=='none'){event.preventDefault();closePanel();}
   };
   const handleMidiActivity=({direction})=>deviceView.pulseMidiActivity(direction);
-  const dispose=()=>{dom.padOpen?.removeEventListener('click',openPadProperties);repitchLabel?.remove?.();disposeDiagnosticExport();padReadController.dispose();propertiesController.reset();devicePadSelectionController.reset();projectReadOnlyController.dispose?.();unsubscribeRuntime?.();connectionLifecycle.dispose?.();};
+  const dispose=()=>{folderIngress.invalidate();unsubscribeFolderStore();windowRef?.removeEventListener?.('pagehide',folderIngress.invalidate);documentRef?.removeEventListener?.('visibilitychange',onFolderVisibility);documentRef?.removeEventListener?.('drop',folderIngress.invalidate,true);dom.padOpen?.removeEventListener('click',openPadProperties);repitchLabel?.remove?.();disposeDiagnosticExport();padReadController.dispose();propertiesController.reset();devicePadSelectionController.reset();projectReadOnlyController.dispose?.();unsubscribeRuntime?.();connectionLifecycle.dispose?.();};
 
   renderConnection({connected:false});
   return Object.freeze({

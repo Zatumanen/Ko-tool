@@ -2171,7 +2171,12 @@ test('My EP pastes and drops audio into the shared forward-only uploader',async(
   assert.match(entry,/window\.addEventListener\('paste',workspace\.handlePaste\)/);
   assert.match(ui,/const slot=memory\.getSelected\(\)/);
   assert.match(ui,/uploadFilesToSlot\(slot,files\)/);
-  assert.match(ui,/onDrop:async\(slot,event\)=>uploadFilesToSlot\(slot,getDroppedFiles\(event\)\)/);
+  assert.match(ui,/onDrop:uploadDroppedFiles/);
+  assert.match(ui,/const mixedPreparedDrop=prepared&&\(transfer\?\.files\?\.length\|\|\s*Array\.from\(transfer\?\.items\|\|\[\]\)\.some\(item=>item\?\.kind==='file'\)\|\|\s*Array\.from\(transfer\?\.types\|\|\[\]\)\.includes\('Files'\)\)/);
+  assert.match(ui,/if\(mixedPreparedDrop\)throw new Error\([^\n]+\);\s*if\(prepared\)return uploadFilesToSlot\(slot,getDroppedFiles\(event\)\)/);
+  assert.match(ui,/if\(!folder\)return uploadFilesToSlot\(slot,getDroppedFiles\(event\)\)/);
+  assert.match(ui,/return sampleUploadController\.uploadFilesToSlot\(slot,files,\{folderIngress:token,/);
+  assert.match(uploads,/folderIngress\?\.consume\(\);\s*setMutating\(true\)/);
   const plan=await fs.readFile(new URL('../js/ep133/ui/sampleUploadPlan.js',import.meta.url),'utf8');
   assert.match(uploads,/planSampleUploadTargets\(audioFiles,\{startSlot:slot\.id,sampleStore,mode\}\)/);
   assert.match(uploads,/await assertSlotsEmpty\(\[target\.id\],fileOps\)/);
