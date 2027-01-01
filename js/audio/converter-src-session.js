@@ -2,7 +2,7 @@ import {getReferenceAudioModule} from './audioEngine.js?v=20261001-1';
 
 /** Converter-only transport. The input is the converter's owned, flattened Float32 buffer. */
 export function createConverterSrcSession({WorkerClass=globalThis.Worker}={}){
-  if(typeof WorkerClass!=='function')return {moduleProvider:undefined,dispose(){}};
+  if(typeof WorkerClass!=='function')return {moduleProvider:undefined,cancel(){},dispose(){}};
 
   let worker=null,pending=null,failure=null,moduleUnsupported=false,requestId=0;
 
@@ -75,6 +75,7 @@ export function createConverterSrcSession({WorkerClass=globalThis.Worker}={}){
       const reference=await getReferenceAudioModule();
       return {resampleAudioData:(...args)=>resampleAudioData(reference,...args),createWav:(...args)=>reference.createWav(...args)};
     },
+    cancel(){fail(new DOMException("Processing cancelled","AbortError"));},
     dispose(){fail(new Error('Converter resampler session closed.'));}
   };
 }

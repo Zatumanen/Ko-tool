@@ -248,3 +248,28 @@ test('different WAVs imported under the same name keep distinct export names in 
  expect([firstRow.suggestedName,secondRow.suggestedName]).toEqual(names);
  await expect(rows.locator('.result-name')).toHaveText(names);
 });
+
+test('native loose drops stay individual and sibling directories retain both roots',async({page,context},info)=>{
+ await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
+ await page.goto('/');
+ const cdp=await context.newCDPSession(page);
+ const drop=async files=>{
+  const box=await page.locator('#drop-zone').boundingBox();
+  for(const type of ['dragEnter','dragOver','drop'])
+   await cdp.send('Input.dispatchDragEvent',{type,x:box.x+box.width/2,y:box.y+box.height/2,data:{items:[],files,dragOperationsMask:1}});
+ };
+ const loose=info.outputPath('001 Kick.wav');
+ await fs.writeFile(loose,sineWav());
+ await drop([loose]);
+ await expect(page.locator('.result-name')).toHaveText('001 Kick_x2.wav');
+ await expect(page.locator('#folder-download-area button')).toHaveCount(0);
+ await page.locator('#preview-window .preview-close').click();
+ const roots=['A','B'].map(root=>info.outputPath(root));
+ for(const root of roots){
+  await fs.mkdir(root+'/Room',{recursive:true});
+  await fs.writeFile(root+'/Room/001 Kick.wav',sineWav());
+ }
+ await drop(roots);
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#folder-download-area button').click()]);
+ expect(zipPaths(await fs.readFile(await download.path())).sort()).toEqual(['Processed Folder_x2/A/Room/001 Kick.wav','Processed Folder_x2/B/Room/001 Kick.wav']);
+});
