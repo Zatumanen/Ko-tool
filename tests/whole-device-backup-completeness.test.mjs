@@ -74,3 +74,11 @@ test('project-only TAR remains available when /sounds is absent, without claimin
  assert.deepEqual(f.archives.map(item=>item.name),['P02.tar']);
  assert.deepEqual(f.statuses,['BACKUP P02 FILE WRITTEN']);
 });
+
+test('plain project TAR reads its selected project, not active metadata or sample inventory',async()=>{
+ const f=fixture({soundsNode:1000});
+ await f.tar.click();
+ assert.deepEqual(f.archives.map(item=>item.name),['P02.tar']);
+ assert.deepEqual(new Uint8Array(await f.archives[0].blob.arrayBuffer()),new Uint8Array(1024));
+ assert.deepEqual(f.events,[['LIST',0,'/'],['LIST',2000,'/projects'],['GET',3002]]);
+});

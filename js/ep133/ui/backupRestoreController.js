@@ -330,7 +330,8 @@ export function createBackupRestoreController({
       snapshotScope=scope;
       snapshotSoundsRoot=null;
       readingSnapshot=true;
-      updateBackupProgress('PREPARING',{detail:'LISTING PROJECTS AND SOUNDS · READ ONLY',percent:0,current:'—'});
+      const plainTar=scope==='project';
+      updateBackupProgress('PREPARING',{detail:plainTar?'LISTING PROJECTS · READ ONLY':'LISTING PROJECTS AND SOUNDS · READ ONLY',percent:0,current:'—'});
       const root=await fileOps.listDirectory(0,'/');
       assertBackupContinuing();
       const projectsRoot=root.find(item=>item.fileName==='/projects'&&item.fileType==='folder');
@@ -348,7 +349,10 @@ export function createBackupRestoreController({
         .filter(item=>item.fileType==='folder'&&/^\/projects\/\d{2}$/.test(item.fileName))
         .sort((a,b)=>a.fileName.localeCompare(b.fileName));
       assertBackupContinuing();
-      const activeMeta=await fileOps.getFileMetadata(projectsRoot.nodeId,'active');
+      // A standalone TAR contains only the chosen project bytes, not a manifest
+      // or sample payloads. Keep fresh project discovery and validation, but
+      // do not make that download depend on unrelated device reads.
+      const activeMeta=plainTar?null:await fileOps.getFileMetadata(projectsRoot.nodeId,'active');
       assertBackupContinuing();
       const activeFid=Number(activeMeta?.active)||null;
       const selected=projectNumber==null?null:safeProject(projectNumber);
@@ -357,7 +361,7 @@ export function createBackupRestoreController({
         :projectNodes.filter(item=>item.fileName===`/projects/${selected}`);
       if(!nodes.length)throw new Error('Selected project is not available on the connected EP.');
 
-      const soundNodes=soundsRoot
+      const soundNodes=!plainTar&&soundsRoot
         ?await fileOps.listDirectory(soundsRoot.nodeId,'/sounds')
         :[];
       assertBackupContinuing();
