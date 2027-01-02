@@ -15,6 +15,27 @@ const number=(label,value,attrs='')=>`<label>${esc(label)}<input aria-label="${e
 export function initFxMicApp({documentRef=document,windowRef=window}={}){
  const doc=documentRef,win=windowRef,icon=doc.getElementById('fx-mic-icon');if(!icon)return;
  const root=doc.createElement('section');root.id='fx-mic-window';root.className='window fx-mic-window';root.hidden=true;root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-label','FX-MIC Studio');doc.body.append(root);
+ // FX is taller than the other desktop windows. Preserve the shared
+ // drag behavior, but keep this window above the actual taskbar.
+ const containAboveTaskbar=()=>{
+  if(root.hidden||!root.offsetWidth)return;
+  const rect=root.getBoundingClientRect();
+  const bottom=doc.querySelector('.taskbar')?.getBoundingClientRect().top??win.innerHeight;
+  const top=Math.max(0,Math.min(rect.top,bottom-rect.height));
+  if(top!==rect.top)root.style.top=top+'px';
+ };
+ // Native focus scrolling honors scroll-padding, including keyboard Tab.
+ // Measure the whole wrapped sticky stack, not a guessed single-row offset.
+ const syncStickyFocusInset=()=>{
+  const header=root.querySelector('.fx-sticky-header'),body=root.querySelector('.fx-body');
+  if(!header||!body||root.hidden)return;
+  const sticky=win.getComputedStyle(header).position==='sticky';
+  body.style.scrollPaddingTop=(sticky?Math.ceil(header.getBoundingClientRect().height+5):0)+'px';
+ };
+ const headerObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(syncStickyFocusInset):null;
+ if(!headerObserver)root.classList.add('fx-static-header');
+ root.addEventListener('pointermove',event=>{if(event.target.closest?.('.title-bar'))containAboveTaskbar();});
+ win.addEventListener('resize',()=>{containAboveTaskbar();syncStickyFocusInset();});
  const store=createPackStore(),local=createLocalPacks(),history=[];
  let selected=0,workspace='presets',mode='emulation',opened=false,lifecycle=0,error='',status='Offline · your files stay in this browser',localNames=[],selectedLocal='',route='mic',previewSlot=0;
  let draggedRow=-1,controls={handle:0,shake:0},liveFirmware='',liveConfirmed=false,liveReplConsent=false,inspectSlot=0;
@@ -118,14 +139,15 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
   if(!opened)return;
   const pack=store.snapshot(),p=currentPreset(),stats=validatePack(pack),validation=validateConfig(pack.config),coverage=previewCoverage(p);
   const position={left:root.style.left,top:root.style.top,transform:root.style.transform};
+  headerObserver?.disconnect();
   root.innerHTML=`<div class="title-bar"><span>FX-MIC STUDIO · EP-2350</span><button type="button" aria-label="Close FX-MIC Studio" data-action="close">×</button></div>
-   <div class="fx-body"><nav class="fx-toolbar fx-primary-nav" aria-label="FX-MIC modes"><button data-action="emulation" aria-pressed="${mode==='emulation'}">Emulation</button><button data-action="live" aria-pressed="${mode==='live'}">Live</button><button data-action="undo" ${history.length?'':'disabled'}>Undo edit</button><span data-fx-status role="status">${esc(status)}</span></nav>
+   <div class="fx-body"><div class="fx-sticky-header"><nav class="fx-toolbar fx-primary-nav" aria-label="FX-MIC modes"><button data-action="emulation" aria-pressed="${mode==='emulation'}">Emulation</button><button data-action="live" aria-pressed="${mode==='live'}">Live</button><button data-action="undo" ${history.length?'':'disabled'}>Undo edit</button><span data-fx-status role="status">${esc(status)}</span></nav>
+   <nav class="fx-workspace-tabs" aria-label="FX-MIC workspace" ${mode==='emulation'?'':'hidden'}>
+    ${[['presets','Presets'],['samples','Samples'],['preview','Audition'],['all','All sections']].map(([key,label])=>`<button type="button" data-workspace="${key}" aria-pressed="${workspace===key}">${esc(label)}</button>`).join('')}
+   </nav></div>
    <p data-fx-error role="alert">${esc(error)}</p>
    <section data-fx-live ${mode==='live'?'':'hidden'}>${mode==='live'?livePanel():''}</section>
    <div ${mode==='emulation'?'':'hidden'} data-fx-offline>
-   <nav class="fx-workspace-tabs" aria-label="FX-MIC workspace">
-    ${[['presets','Presets'],['samples','Samples'],['preview','Audition'],['all','All sections']].map(([key,label])=>`<button type="button" data-workspace="${key}" aria-pressed="${workspace===key}">${esc(label)}</button>`).join('')}
-   </nav>
    <div class="fx-toolbar fx-pack-toolbar"><label>Pack name<input aria-label="Pack name" data-pack-name maxlength="128" value="${esc(pack.config.name||'')}"></label><label>Import ZIP / config.json<input aria-label="Import ZIP or config" data-import type="file" accept=".zip,.json"></label><button data-action="export">Export ZIP</button><button data-action="json">Export config</button></div>
    <p class="fx-budget">${packBudget(stats)}</p>
    <details class="fx-install-guide"><summary>Install a finished pack on the physical FX-MIC</summary><ol>
@@ -156,7 +178,8 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    <div class="fx-toolbar"><select aria-label="Preview WAV slot" data-preview-slot>${Array.from({length:4},(_,i)=>option(i,'WAV '+(i+1),previewSlot)).join('')}</select><select aria-label="Preview route" data-route>${option('mic','Mic route (WAV as voice)',route)}${option('sample','Sample route',route)}</select><button data-action="audition" ${coverage.playable&&sampleFor(pack,previewSlot)?'':'disabled'}>Audition sample through FX</button><button data-action="monitor-mic" ${coverage.playable&&win.navigator?.mediaDevices?.getUserMedia?'':'disabled'}>Monitor browser microphone</button><button data-action="stop">Stop audio</button><label>Handle<input aria-label="Handle preview" type="range" min="0" max="1" step="0.01" value="${controls.handle}" data-control="handle"></label><label>Shake<input aria-label="Shake preview" type="range" min="0" max="1" step="0.01" value="${controls.shake}" data-control="shake"></label></div><p class="fx-shortcuts">Shortcuts in this panel: Space = play/stop WAV · H = handle on/off · hold S = shake. Arrow buttons or the drag handle reorder effects.</p></section>
    ${validation.warnings.length?`<details><summary>Profile limitations (${validation.warnings.length})</summary><ul>${validation.warnings.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></details>`:''}
    <details><summary>config.json</summary><textarea aria-label="Config JSON" data-config spellcheck="false">${esc(configText(pack.config))}</textarea><button data-action="apply-json">Apply config</button></details></div></div>`;
-  Object.assign(root.style,position);makeDraggableWindow(root,{windowRef:win});
+  Object.assign(root.style,position);makeDraggableWindow(root,{windowRef:win});containAboveTaskbar();
+  headerObserver?.observe(q('.fx-sticky-header'));syncStickyFocusInset();
  }
  async function open(){
   if(opened){root.focus();return;}
@@ -169,7 +192,7 @@ export function initFxMicApp({documentRef=document,windowRef=window}={}){
    q('[data-local]').innerHTML=option('','Choose saved pack',selectedLocal)+names.map(n=>option(n,n,selectedLocal)).join('');
   });
  }
- function close(){opened=false;lifecycle++;draggedRow=-1;audio.stop();void trial.disconnect();liveConfirmed=false;liveReplConsent=false;root.hidden=true;mode='emulation';status='Stopped · offline work retained';}
+ function close(){headerObserver?.disconnect();opened=false;lifecycle++;draggedRow=-1;audio.stop();void trial.disconnect();liveConfirmed=false;liveReplConsent=false;root.hidden=true;mode='emulation';status='Stopped · offline work retained';}
  root.addEventListener('click',event=>{const b=event.target.closest('button');if(!b||b.disabled)return;void run(async token=>{
   const action=b.dataset.action;
   if(action==='close'){close();return;}
